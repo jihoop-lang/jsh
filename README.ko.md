@@ -9,6 +9,22 @@ jsh는 [jihoop](https://github.com/jihoop-lang/jihoop)으로 만든 실험적인
 Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패한 단계를 찾고, 지금 있는 디렉터리에서 썼던 명령을 검색할 수 있습니다.
 입력 편집, 명령 해석과 프로세스 실행을 jsh가 직접 처리합니다.
 
+## jpm으로 설치하기
+
+[jpm](https://github.com/jihoop-lang/jpm)과 jihoop을 설치한 뒤
+`jpm sync`와 `jpm install jsh`를 차례로 실행하고 jpm의 bin 디렉터리를
+PATH에 추가하세요. [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)가
+있으면 스크립트를 컴파일한 단어 집계 도구도 함께 써 볼 수 있습니다.
+
+```sh
+jpm install jtop
+jsh --plan 'echo red blue red | jtop 1'
+jsh -c 'echo red blue red | jtop 1'
+```
+
+마지막 명령은 `red 2`를 출력합니다. 소스 파일은 `jihoop-script file.jhps`로
+바로 실행하세요. `jihoop-script rep` 뒤에 Tab을 누르면 `repl`이 완성됩니다.
+
 ## 명령 미리보기
 
 ```sh

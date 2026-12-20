@@ -47,7 +47,7 @@ install -m 755 "jsh-$(uname -m)-linux" "$HOME/.local/bin/jsh"
 
 ## 소스에서 빌드하기
 
-[jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0을 사용하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다. 테스트에는 Python 3.10 이상과 기본 Linux 도구, 가상 터미널이 필요합니다.
+[jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0을 사용하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다. 명령 테스트에는 Jihoop Script가 필요합니다. 터미널 테스트에는 Python 3.10 이상과 기본 Linux 도구, 가상 터미널이 필요합니다.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
@@ -75,3 +75,19 @@ fn greet { echo "Hello, $1!"; }
 ## 호환성
 
 기존 bash, zsh, fish 스크립트는 원래 인터프리터로 실행하세요. jsh에는 고유한 확장 규칙과 함수 문법이 있습니다. 다른 셸의 시작 파일을 읽지 않으며 POSIX 셸 언어의 일부만 지원합니다. 익숙해질 때까지 기존 셸과 함께 사용하세요.
+
+## jpm으로 설치하기
+
+[jpm](https://github.com/jihoop-lang/jpm)과 jihoop을 설치한 뒤
+`jpm sync`와 `jpm install jsh`를 차례로 실행하고 jpm의 bin 디렉터리를
+PATH에 추가하세요. [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)가
+있으면 스크립트를 컴파일한 단어 집계 도구도 함께 써 볼 수 있습니다.
+
+```sh
+jpm install jtop
+jsh --plan 'echo red blue red | jtop 1'
+jsh -c 'echo red blue red | jtop 1'
+```
+
+마지막 명령은 `red 2`를 출력합니다. 소스 파일은 `jihoop-script file.jhps`로
+바로 실행하세요. `jihoop-script rep` 뒤에 Tab을 누르면 `repl`이 완성됩니다.

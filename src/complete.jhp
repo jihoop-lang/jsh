@@ -209,6 +209,8 @@ fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
         options(m, q, "add bisect blame branch checkout cherry-pick clone commit diff fetch grep init log merge mv pull push rebase reflog remote reset restore revert rm show stash status switch tag worktree", "git")
     } else if equal(cmd, "jihoop") {
         options(m, q, "add build check doc emit-core fetch init remove run search update --version --help", "jihoop")
+    } else if equal(cmd, "jihoop-script") {
+        options(m, q, "build check doc emit-core repl run search --version --help", "jihoop-script")
     } else if equal(cmd, "jpm") {
         options(m, q, "info install list path remove run search sync tui update", "jpm")
     } else if equal(cmd, "history") {

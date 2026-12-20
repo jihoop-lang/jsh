@@ -47,7 +47,7 @@ Use `jsh` by name if that directory is in `PATH`. To remove it, delete the execu
 
 ## Build from source
 
-Use [jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0. The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. The tests also need Python 3.10 or newer, standard Linux utilities and a working pseudo-terminal.
+Use [jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0. The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. The tests also need Jihoop Script for command checks, Python 3.10 or newer, standard Linux utilities and a working pseudo-terminal.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
@@ -75,3 +75,19 @@ Use `source ~/.config/jsh/config.jsh` to reload the default file. Start `jsh --n
 ## Compatibility
 
 Run existing bash, zsh and fish scripts with their original interpreter. jsh has its own expansion rules and function syntax. It does not read other shells’ startup files or implement the full POSIX shell language. Keep it as an additional shell while you try it.
+
+## Install with jpm
+
+With [jpm](https://github.com/jihoop-lang/jpm) and jihoop installed, run
+`jpm sync` followed by `jpm install jsh`. Add the jpm bin directory to
+your PATH. With [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
+installed, try a word counter compiled from a Script program.
+
+```sh
+jpm install jtop
+jsh --plan 'echo red blue red | jtop 1'
+jsh -c 'echo red blue red | jtop 1'
+```
+
+The last command prints `red 2`. Use `jihoop-script file.jhps` to run
+a source file directly. Press Tab after `jihoop-script rep` to complete `repl`.

@@ -37,6 +37,16 @@ jobs:
           persist-credentials: false
       - name: Build the pinned compiler
         run: ./out/jihoop/dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jihoop-lang/jihoop-script
+          ref: a75e95e88c59f55e7aef24b062c8e93e6dec6c74
+          path: out/jihoop-script
+          persist-credentials: false
+      - name: Bootstrap Jihoop Script with its locked compiler
+        run: |
+          ./out/jihoop-script/dev
+          echo "$PWD/out/jihoop-script/out" >> "$GITHUB_PATH"
       - name: Test both optimization levels in a controlling terminal
         run: ./dev test
       - name: Build manual, WebAssembly preview and Linux executables

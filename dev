@@ -24,7 +24,18 @@ case ${1:-build} in
     test)
         build -O0 jsh-debug
         build -O3 jsh
-        python3 -B "$root/tests/test.py" "$root/out/jsh-debug" "$root/out/jsh"
+        script=${JIHOOP_SCRIPT:-jihoop-script}
+        if [ -z "${JIHOOP_SCRIPT:-}" ] && [ -x "$root/../jihoop-script/out/jihoop-script" ]; then
+            script="$root/../jihoop-script/out/jihoop-script"
+        fi
+        bindir=$(dirname "$(realpath "$(command -v "$script")")")
+        work=$(mktemp -d "$root/out/test.XXXXXXXX")
+        trap 'rm -rf "$work"' EXIT
+        for binary in jsh-debug jsh; do
+            mkdir "$work/$binary"
+            "$script" "$root/tests/commands.jhps" "$root/out/$binary" "$work/$binary" "$bindir"
+        done
+        python3 -B "$root/tests/terminal.py" "$root/out/jsh-debug" "$root/out/jsh"
         ;;
     bench)
         shift

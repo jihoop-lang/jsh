@@ -10,6 +10,22 @@ Inspect a command before pressing Enter, see which pipeline stage failed,
 and find a command you ran in this directory. The editor, parser and process
 launcher are part of jsh. Shell input goes directly to the jsh evaluator.
 
+## Install with jpm
+
+With [jpm](https://github.com/jihoop-lang/jpm) and jihoop installed, run
+`jpm sync` followed by `jpm install jsh`. Add the jpm bin directory to
+your PATH. With [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
+installed, try a word counter compiled from a Script program.
+
+```sh
+jpm install jtop
+jsh --plan 'echo red blue red | jtop 1'
+jsh -c 'echo red blue red | jtop 1'
+```
+
+The last command prints `red 2`. Use `jihoop-script file.jhps` to run
+a source file directly. Press Tab after `jihoop-script rep` to complete `repl`.
+
 ## Preview a command
 
 ```sh
