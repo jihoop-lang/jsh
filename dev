@@ -18,16 +18,16 @@ build() {
     "$compiler" build --offline "$1" "$root/src/main.jhp" -o "$root/out/$2"
 }
 mkdir -p "$root/out"
+script=${JIHOOP_SCRIPT:-jihoop-script}
+if [ -z "${JIHOOP_SCRIPT:-}" ] && [ -x "$root/../jihoop-script/out/jihoop-script" ]; then
+    script="$root/../jihoop-script/out/jihoop-script"
+fi
 case ${1:-build} in
     build) build -O3 jsh; "$root/out/jsh" --version ;;
     run) shift; build -O3 jsh; exec "$root/out/jsh" "$@" ;;
     test)
         build -O0 jsh-debug
         build -O3 jsh
-        script=${JIHOOP_SCRIPT:-jihoop-script}
-        if [ -z "${JIHOOP_SCRIPT:-}" ] && [ -x "$root/../jihoop-script/out/jihoop-script" ]; then
-            script="$root/../jihoop-script/out/jihoop-script"
-        fi
         bindir=$(dirname "$(realpath "$(command -v "$script")")")
         work=$(mktemp -d "$root/out/test.XXXXXXXX")
         trap 'rm -rf "$work"' EXIT
@@ -43,7 +43,10 @@ case ${1:-build} in
     bench)
         shift
         build -O3 jsh
-        exec python3 -B "$root/tests/bench.py" "$root/out/jsh" "$@"
+        work=$(mktemp -d "$root/out/bench.XXXXXXXX")
+        trap 'rm -rf "$work"' EXIT
+        "$script" build "$root/tests/bench.jhps" -o "$work/bench"
+        (cd "$work" && ./bench "$root/out/jsh" "$@")
         ;;
     site)
         export JIHOOP

@@ -1,0 +1,108 @@
+// Interleaved startup measurements with an empty HOME and no user rc.
+import "@std/statistics.jhps" { median }
+import "@tui/testing/terminal.jhps" { send }
+import "@tui/testing/pty.jhp" { master_fd, slave_fd, resize, modes, controlling,
+    send_signal, finished, close_fd, receive }
+
+var runs = 101
+var tty = true
+var pos = 1
+while pos < len(args) {
+    let flag = args[pos]
+    if flag == "--no-tty" { tty = false }
+    else if flag == "--runs" { pos += 1; runs = int(args[pos]) }
+    else if flag.starts_with("--runs=") { runs = int(flag[7:]) }
+    else if flag in ["-h", "--help"] { println("usage: ./dev bench [--runs N] [--no-tty]"); exit(0) }
+    else { throw "unknown option {flag}" }
+    pos += 1
+}
+assert(runs >= 5, "use at least five runs")
+let options = {"env": {"PATH": env("PATH"), "HOME": cwd(), "LC_ALL": "C", "TERM": "xterm-256color",
+                       "HISTFILE": "/dev/null", "fish_history": ""}, "timeout_ms": 5000}
+let shells = {"jsh": [args[0], "--no-config", "--private"]}
+for name, flags in [["zsh", ["-f"]], ["fish", ["-N"]], ["bash", ["--noprofile", "--norc"]]] {
+    let lookup = run(["sh", "-c", "command -v " + name])
+    if lookup.status == 0 { shells[name] = [lookup.stdout.trim()] + flags }
+}
+let order = list(shells.keys())
+for name in order {
+    let version = run([shells[name][0], "--version"], options)
+    assert(version.status == 0, version.stderr)
+    println(version.stdout.split("\n")[0])
+}
+
+var seed = 42
+fn shuffle() {
+    for i in range(len(order)-1, 0, -1) {
+        seed = (48271 * seed) % 2147483647
+        let j = seed % (i+1)
+        let tmp = order[i]
+        order[i] = order[j]
+        order[j] = tmp
+    }
+}
+fn quote(word) { "'" + word.replace("'", "'\\''") + "'" }
+fn interactive(argv) {
+    let cmd = [quote(word) for word in argv].join(" ")
+    write_text("pty-program", `#!/bin/sh
+export HOME="$PWD" LC_ALL=C TERM=xterm-256color HISTFILE=/dev/null fish_history=""
+` + "export PATH=" + quote(env("PATH")) + "\nexec " + cmd + "\n")
+    assert(run(["chmod", "700", "pty-program"]).status == 0)
+    let fd = master_fd()
+    let slave = slave_fd(fd)
+    assert(fd >= 0 && slave >= 0 && resize(slave, 80, 24) == 0)
+    let start = monotonic_ns()
+    let pid = controlling(slave)
+    assert(pid > 0)
+    close_fd(slave)
+    var sent = false
+    var data = b""
+    while monotonic_ns() - start < 2000000000 {
+        let packet = receive(fd, 2000)
+        if packet < 0 { break }
+        let raw = to_bytes(packet, 8, "little")
+        if sent {
+            data += raw[:raw[7]]
+            if b"JSHBENCH\r\n" in data { break }
+        } else if (modes(fd, 1) & (2 << 32)) == 0 {
+            send(fd, b"echo JSH\"BENCH\"\r")
+            sent = true
+        }
+    }
+    let elapsed = monotonic_ns() - start
+    close_fd(fd)
+    if finished(pid) == -1 {
+        send_signal(pid, 9)
+        while finished(pid) == -1 { sleep_ms(1) }
+    }
+    assert(b"JSHBENCH\r\n" in data, "{argv} did not reach interactive echo")
+    elapsed
+}
+fn measure(argv, program, expected) {
+    if program == null { return interactive(argv) }
+    let cmd = argv + ["-c", program]
+    let start = monotonic_ns()
+    let result = run(cmd, options)
+    let elapsed = monotonic_ns() - start
+    assert(result.status == 0 && result.stdout == expected && result.stderr == "", str(result))
+    elapsed
+}
+let samples = [["echo", "echo ready", "ready\n"], ["200 builtins", "true; " * 200 + "echo done", "done\n"],
+               ["pipeline", "echo shell | tr a-z A-Z | cat", "SHELL\n"]]
+if tty { samples.push(["interactive echo (fork to output)", null, null]) }
+println("{runs} runs per case, wall time in ms including process startup")
+for label, program, expected in samples {
+    let timings = {name: [] for name in shells.keys()}
+    for i in range(-5, runs) {
+        shuffle()
+        for name in order {
+            let ns = measure(shells[name], program, expected)
+            if i >= 0 { timings[name].push(ns / 1000000.0) }
+        }
+    }
+    println(label)
+    for name, times in timings.items() {
+        let p95 = sorted(times)[(95 * runs - 1) / 100]
+        println("  {name:<6}  median {median(times):7.3f}  p95 {p95:7.3f}")
+    }
+}
