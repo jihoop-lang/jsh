@@ -17,13 +17,13 @@ use siblings named `jihoop` and `folio`. From the root of the jsh repository, ru
 ```sh
 ./dev test
 ./dev site
-python3 -B tests/site.py
+./tests/site
 node tests/preview.mjs
-python3 -m http.server --bind 127.0.0.1 --directory out/site/dist 8000
+npx --yes http-server@14.1.1 out/site/dist -a 127.0.0.1 -p 8000 -c-1
 ```
 
 The generated site is in `out/site/dist`. Visit `http://127.0.0.1:8000/`.
-Use Python 3.10+ and Node.js 20+ for the checks. The optional browser suite
+Use Jihoop Script and Node.js 20+ for the checks. The optional browser suite
 uses `playwright-core` and `axe-core`. Put those modules on `NODE_PATH` and
 set `BROWSER` to a Chromium executable. Run `node tests/browser.cjs` to
 serve a temporary local `/jsh/` site and test viewport sizes, keyboard actions,
