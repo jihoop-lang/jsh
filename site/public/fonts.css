@@ -1,0 +1,25 @@
+@font-face {
+  font-family: Inter;
+  src: url(assets/inter.woff2) format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url(assets/space-grotesk.woff2) format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url(assets/jetbrains-mono.woff2) format('woff2');
+  font-weight: 100 800;
+  font-display: swap;
+}
+:root {
+  --ui: Inter, 'Apple SD Gothic Neo', 'Noto Sans CJK KR', system-ui, sans-serif;
+  --display: 'Space Grotesk', var(--ui);
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+:lang(ko) { word-break: keep-all }
+:lang(ko) :is(code, pre, textarea, kbd) { word-break: normal }

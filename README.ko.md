@@ -1,0 +1,71 @@
+# jsh · Jihoop Shell
+
+[브라우저에서 미리보기](https://jihoop-lang.github.io/jsh/?lang=ko#preview) ·
+[한국어 문서](https://jihoop-lang.github.io/jsh/docs/ko/) ·
+[English](README.md) ·
+[Linux 다운로드](https://jihoop-lang.github.io/jsh/?lang=ko#install)
+
+jsh는 [jihoop](https://github.com/jihoop-lang/jihoop)으로 만든 실험적인 Linux용 네이티브 셸입니다.
+Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패한 단계를 찾고, 지금 있는 디렉터리에서 썼던 명령을 검색할 수 있습니다.
+입력 편집, 명령 해석과 프로세스 실행을 jsh가 직접 처리합니다.
+
+## 명령 미리보기
+
+```sh
+jsh --plan 'echo hello | tr a-z A-Z > greeting.txt'
+jsh -c 'false | true; why'
+```
+
+첫 줄은 파일을 만들지 않고 실행 계획을 보여줍니다. `/usr/bin/tr`가 있고
+`greeting.txt`가 아직 없다면 다음 결과가 나옵니다.
+
+```text
+1  builtin echo 'hello' |
+2  /usr/bin/tr 'a-z' 'A-Z'
+   stdout  create 'greeting.txt'
+```
+
+둘째 줄은 파이프라인을 실행하고 `false`가 실패했는데도 전체 종료 코드가 0이 된 이유를 표시합니다.
+`set -o pipefail`을 켜면 오른쪽에서 처음 만나는 실패 코드가 전체 상태가 됩니다.
+자세한 동작은 [파이프라인과 미리보기](docs/ko/pipelines.md)를 참고하세요.
+
+## 세션 시작하기
+
+Linux x86-64 또는 AArch64용 [실행 파일과 체크섬](https://jihoop-lang.github.io/jsh/?lang=ko#install)을 내려받거나 jihoop 0.9.0으로 빌드하세요.
+빌드 도구는 `$JIHOOP`, 형제 디렉터리 `../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다.
+
+```sh
+git clone https://github.com/jihoop-lang/jsh.git
+cd jsh
+./dev
+./out/jsh --private --no-config
+```
+
+- 명령을 입력하면서 **Ctrl-G**를 누르면 인자, 패턴에 맞는 파일과 출력 경로가 보입니다.
+- **Tab**으로 이름을 완성하고 줄 끝에서 **오른쪽 화살표**로 제안을 받아들입니다.
+- **Ctrl-R**로 기록을 검색합니다. **Ctrl-S**는 실패한 명령, **Alt-H**는 현재 디렉터리로 범위를 좁힙니다.
+- `jobs`, `fg`, `bg`, `wait`로 작업을 관리합니다. `help`로 더 많은 키를 볼 수 있습니다.
+- `exit`으로 원래 셸로 돌아갑니다.
+
+위 세션은 기록을 메모리에만 보관하고 시작 파일을 건너뜁니다.
+평소에 사용할 설정은 [설치 안내](docs/ko/install.md)와 [설정 예제](examples/config.jsh)를 참고하세요.
+기존 POSIX, bash, zsh, fish 스크립트는 각 인터프리터로 실행하세요.
+[jsh 스크립트](docs/ko/scripts.md)에는 고유한 문법과 확장 규칙이 있습니다.
+
+## 개발과 검증
+
+```sh
+./dev test
+./out/jsh examples/greet.jsh Ada "Grace Hopper"
+./dev bench --runs 61
+```
+
+테스트는 디버그 빌드와 최적화 빌드를 각각 별도 홈 디렉터리와 제어 터미널에서 실행합니다.
+[벤치마크](docs/ko/benchmarks.md)는 대화형 명령의 첫 출력까지 걸리는 시간 등 작은 작업을 비교합니다.
+
+[한국어 문서](docs/ko/README.md), [영어 문서](docs/README.md), [웹사이트](site/README.md)와
+[Pages 배포 설정](.github/workflows/pages.yml)을 이 저장소에서 함께 관리합니다.
+브라우저도 같은 실행 계획 코드를 WebAssembly로 컴파일해 사용합니다.
+
+[Apache-2.0](LICENSE)으로 배포합니다. 오프라인 빌드에 필요한 [TUI 모듈 두 개](vendor/tui/README.md)를 포함합니다.
+글꼴 라이선스는 사이트의 글꼴 파일과 함께 있습니다.

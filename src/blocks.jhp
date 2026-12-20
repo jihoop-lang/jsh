@@ -1,0 +1,107 @@
+fn stopping(sh: *Shell) -> bool { sh.exiting || sh.returning || sh.cancelled }
+
+fn call_function(sh: *Shell, a: *Arena, c: *Call) -> i64 {
+    if sh.depth >= 32 { return complain(c.args.v[0], "function nesting exceeds 32") }
+    let saved = sh.argv
+    let count = sh.argc
+    sh.argc = c.args.n
+    sh.argv = c.args.v
+    sh.depth += 1
+    let code = run(sh, syn.parse(a, c.function))
+    sh.returning = false
+    sh.depth -= 1
+    sh.argc = count
+    sh.argv = saved
+    code
+}
+
+// A loop composed entirely of builtins never hands off the terminal.
+// Check for Ctrl-C between iterations without an asynchronous handler.
+fn interrupted(sh: *Shell) -> bool {
+    if sh.guard == null { return false }
+    let w = sh.guard
+    while os_read(w.fd, w.event, 128) == 128 {
+        let sig = w.event[0] as i64
+        if sig == 17 || sig == 28 { continue }
+        sh.status = 128 + sig
+        sh.cancelled = true
+        if sig == 1 || sig == 15 { sh.exiting = true }
+        return true
+    }
+    false
+}
+
+fn iterations(sh: *Shell, src: *u8, b: *syn.Block, values: *Strings) -> i64 {
+    var result = 0
+    var i = 0
+    while !stopping(sh) {
+        if interrupted(sh) { return sh.status }
+        env.compact(&sh.vars)
+        if b.kind == syn.FOR {
+            if i == values.n { break }
+            env.set(&sh.vars, b.name, values.v[i], false)
+            i += 1
+        } else {
+            let code = evaluate(sh, src, b.condition)
+            if stopping(sh) { return code }
+            if sh.flow != 0 || (code == 0) == (b.kind == syn.UNTIL) { break }
+        }
+        result = evaluate(sh, src, b.body)
+        if sh.flow == 1 { break }
+        sh.flow = 0
+    }
+    result
+}
+
+fn run_loop(sh: *Shell, src: *u8, b: *syn.Block, a: *Arena) -> i64 {
+    var values = zeroed(Strings)
+    if b.kind == syn.FOR {
+        if b.positional {
+            values.v = sh.argv + 1
+            values.n = sh.argc - 1
+        } else {
+            var p = zeroed(Plan)
+            p.sh = sh
+            p.a = a
+            p.source = src
+            var w = b.values
+            while w != null {
+                expand(&p, w, &values, true)
+                if p.error != null { return complain(p.what, p.error) }
+                w = w.next
+            }
+        }
+    }
+    var watch = zeroed(sys.Watch)
+    let outer = sh.interactive && sh.guard == null
+    if outer {
+        watch = sys.watch()
+        if watch.fd < 0 { return failure("loop", watch.fd) }
+        sh.guard = &watch
+    }
+    sh.loops += 1
+    let rc = iterations(sh, src, b, &values)
+    sh.loops -= 1
+    sh.flow = 0
+    if outer { sys.unwatch(&watch); sh.guard = null }
+    rc
+}
+
+fn run_block(sh: *Shell, src: *u8, b: *syn.Block) -> i64 {
+    if b.kind == syn.FUNCTION {
+        if description(b.name) != null { return complain(b.name, "cannot redefine a builtin") }
+        env.set(&sh.functions, b.name, b.definition, false)
+        return 0
+    }
+    if b.kind == syn.IF {
+        let code = evaluate(sh, src, b.condition)
+        if stopping(sh) || sh.flow != 0 { return code }
+        if code == 0 { return evaluate(sh, src, b.body) }
+        if b.other != null { return evaluate(sh, src, b.other) }
+        return 0
+    }
+    let a = arena()
+    let rc = run_loop(sh, src, b, a)
+    release(a)
+    rc
+}

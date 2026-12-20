@@ -1,0 +1,237 @@
+fn help() {
+    println(`jsh  ·  Jihoop Shell
+
+  Tab / Shift-Tab    complete a command, path or variable
+  Right / Ctrl-F     accept the dim suggestion at the end
+  Up / Down          recall commands matching the current prefix
+  Ctrl-R             search history, Enter to edit, Esc to cancel
+  Ctrl-S / Alt-H     filter search by failure / current directory
+  Ctrl-G             inspect arguments, pipes and file writes
+  Ctrl-A / Ctrl-E    start / end        Alt-B / Alt-F   move a word
+  Ctrl-U / Ctrl-K    cut left / right  Ctrl-Y          paste cut text
+  Ctrl-C / Ctrl-D    cancel / exit on an empty line
+
+  why                inspect each stage of the previous pipeline
+  set -o pipefail    propagate the rightmost failure (+o to undo)
+  history --here     show commands from this directory
+  history --failed   find failures     z NAME          jump by name
+  jobs               show jobs         fg %1 / bg %1   resume a job
+  alias ll='ls -l'   define a shortcut, unalias ll to remove
+  type NAME          show where a command comes from
+
+  Start a line with a space to keep it out of history.
+  https://jihoop-lang.github.io/jsh/docs/`)
+}
+
+fn change_dir(sh: *Shell, a: *Arena, name: *u8, n: i64, v: **u8) -> i64 {
+    if n > 2 { return complain(name, "expected one directory") }
+    let old = sys.cwd(a)
+    var path = if n == 1 { variable(sh, "HOME") } else { v[1] }
+    var show = false
+    if equal(name, "z") {
+        path = hist.jump(&sh.history, if n == 1 { "" } else { v[1] }, old)
+        if path == null { return complain("z", "no matching directory in history") }
+        show = true
+    } else if equal(path, "-") {
+        path = variable(sh, "OLDPWD")
+        if path[0] == 0 { return complain("cd", "OLDPWD is unset") }
+        show = true
+    }
+    if n == 1 && path[0] == 0 { return complain("cd", "HOME is unset") }
+    let rc = sys.chdir(path)
+    if rc < 0 { return failure(path, rc) }
+    let dir = sys.cwd(a)
+    env.set(&sh.vars, "OLDPWD", old, true)
+    env.set(&sh.vars, "PWD", dir, true)
+    if show { println(dir) }
+    0
+}
+
+fn lookup_command(sh: *Shell, a: *Arena, name: *u8) -> i64 {
+    let alias = env.lookup(&sh.aliases, name)
+    if alias != null { print(name); print(" is an alias for "); println(alias.value); return 0 }
+    if description(name) != null { print(name); println(" is a jsh builtin"); return 0 }
+    if env.lookup(&sh.functions, name) != null { print(name); println(" is a jsh function"); return 0 }
+    var err = 0
+    let path = files.locate(a, files.split_path(a, variable(sh, "PATH")), name, &err)
+    if path == null { return complain(name, "command not found") }
+    println(path)
+    0
+}
+
+fn list_vars(a: *Arena, m: *env.Map, only_exported: bool) {
+    var it = m.head
+    while it != null {
+        if !only_exported || it.exported {
+            let b = buffer(a)
+            safe(b, it.name); push(b, 61); quote(b, it.value)
+            println(str(b))
+        }
+        it = it.next
+    }
+}
+
+fn assign(sh: *Shell, a: *Arena, cmd: *u8, arg: *u8) -> i64 {
+    let n = find(arg, '=')
+    let key = substring(a, arg, n)
+    if equal(cmd, "alias") {
+        if n == 0 || space(key[0]) { return complain(cmd, "expected name=command") }
+        if arg[n] == 0 {
+            let value = env.lookup(&sh.aliases, key)
+            if value == null { return complain(key, "no such alias") }
+            println(value.value)
+            return 0
+        }
+        let body = arg + n + 1
+        let parsed = syn.parse(a, body)
+        if parsed.error != null || parsed.first == null || parsed.first.next != null ||
+            parsed.first.background || parsed.first.count != 1 {
+            return complain(key, "an alias needs a single command")
+        }
+        env.set(&sh.aliases, key, body, false)
+        return 0
+    }
+    if equal(cmd, "unalias") {
+        if !env.unset(&sh.aliases, arg) { return complain(arg, "no such alias") }
+        return 0
+    }
+    if !valid_name(key) { return complain(key, "invalid variable name") }
+    if equal(cmd, "unset") {
+        if arg[n] != 0 { return complain(arg, "expected a variable name") }
+        env.unset(&sh.vars, key);
+    } else {
+        let value = if arg[n] == 0 { variable(sh, key) } else { arg + n + 1 }
+        env.set(&sh.vars, key, value, true)
+    }
+    0
+}
+
+fn read_line(sh: *Shell, a: *Arena, key: *u8) -> i64 {
+    if !valid_name(key) { return complain(key, "invalid variable name") }
+    let b = buffer(a)
+    var code = 0
+    var w = zeroed(sys.Watch)
+    if sh.interactive {
+        w = sys.watch()
+        if w.fd < 0 { return failure("read", w.fd) }
+    }
+    while true {
+        if sh.interactive {
+            let sig = sys.await_signal(&w, true)
+            if sig == 17 { jobs.poll(sh); continue }
+            if sig != 0 {
+                sys.unwatch(&w)
+                if sig == 1 || sig == 15 { sh.exiting = true }
+                return 128 + sig
+            }
+        }
+        var c: u8 = 0
+        let n = os_read(0, &c, 1)
+        if n == -4 { continue }
+        if n <= 0 { code = 1; break }
+        if c == '\n' { break }
+        if b.len == 1048576 { code = complain("read", "line exceeds 1 MiB"); break }
+        if c != 0 { push(b, c as i64) }
+    }
+    if sh.interactive { sys.unwatch(&w) }
+    env.set(&sh.vars, key, str(b), false)
+    code
+}
+
+fn history(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
+    var here = false
+    var failed = false
+    var query = ""
+    var i = 1
+    while i < n {
+        if equal(v[i], "--here") { here = true }
+        else if equal(v[i], "--failed") { failed = true }
+        else { query = v[i] }
+        i += 1
+    }
+    let dir = sys.cwd(a)
+    i = 0
+    while i < sh.history.n {
+        let e = sh.history.entries + i
+        i += 1
+        if (here && !equal(e.dir, dir)) || (failed && !hist.failed(e)) || score(e.line, query) == 0 {
+            continue
+        }
+        let b = buffer(a)
+        number(b, i); add(b, "  ")
+        if e.stages[0] != 0 { push(b, 91); add(b, e.stages); push(b, 93) }
+        else { number(b, e.status) }
+        add(b, "  ")
+        number(b, e.ms); add(b, "ms  "); safe(b, e.dir); add(b, "  "); safe(b, e.line)
+        println(str(b))
+    }
+    0
+}
+
+fn builtin(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
+    let cmd = v[0]
+    if equal(cmd, "true") || equal(cmd, ":") { return 0 }
+    if equal(cmd, "false") { return 1 }
+    if equal(cmd, "help") { help(); return 0 }
+    if equal(cmd, "why") { return jobs.explain(sh, a) }
+    if equal(cmd, "echo") {
+        let newline = n < 2 || !equal(v[1], "-n")
+        let start = if newline { 1 } else { 2 }
+        let text = words(a, v + start, n - start)
+        if !write_all(1, text, length(text)) || (newline && !write_all(1, "\n", 1)) { return 1 }
+        return 0
+    }
+    if equal(cmd, "pwd") { println(sys.cwd(a)); return 0 }
+    if equal(cmd, "cd") || equal(cmd, "z") { return change_dir(sh, a, cmd, n, v) }
+    if equal(cmd, "break") || equal(cmd, "continue") {
+        if sh.loops == 0 || n != 1 { return complain(cmd, "expected a loop and no arguments") }
+        sh.flow = if equal(cmd, "break") { 1 } else { 2 }
+        return 0
+    }
+    if equal(cmd, "exit") || equal(cmd, "return") {
+        if n > 2 { return complain(cmd, "expected at most one exit status") }
+        let code = if n == 1 { sh.status } else { natural(v[1]) }
+        if code < 0 || code > 255 { complain(cmd, "expected a status from 0 to 255"); return 2 }
+        if equal(cmd, "exit") { sh.exiting = true }
+        else {
+            if sh.depth == 0 { return complain(cmd, "expected a function or sourced file") }
+            sh.returning = true
+        }
+        return code
+    }
+    if equal(cmd, "set") {
+        if n == 1 { list_vars(a, &sh.vars, false); return 0 }
+        if n == 3 && equal(v[2], "pipefail") && (equal(v[1], "-o") || equal(v[1], "+o")) {
+            sh.pipefail = equal(v[1], "-o")
+            return 0
+        }
+        return complain("set", "use set -o pipefail or set +o pipefail")
+    }
+    if equal(cmd, "source") || equal(cmd, ".") {
+        if n != 2 { return complain(cmd, "expected a script path") }
+        return source(sh, v[1])
+    }
+    if equal(cmd, "read") {
+        if n == 2 { return read_line(sh, a, v[1]) }
+        if n == 3 && equal(v[1], "-r") { return read_line(sh, a, v[2]) }
+        return complain(cmd, "expected read [-r] NAME")
+    }
+    if equal(cmd, "history") { return history(sh, a, n, v) }
+    if equal(cmd, "jobs") { jobs.listing(sh, a, 1, false); return 0 }
+    if equal(cmd, "wait") && n == 1 { return jobs.wait_all(sh) }
+    if equal(cmd, "fg") || equal(cmd, "bg") || equal(cmd, "wait") {
+        if n > 2 { return complain(cmd, "expected one job or PID") }
+        return jobs.control(sh, a, cmd, if n == 1 { "" } else { v[1] })
+    }
+    if n == 1 && equal(cmd, "export") { list_vars(a, &sh.vars, true); return 0 }
+    if n == 1 && equal(cmd, "alias") { list_vars(a, &sh.aliases, false); return 0 }
+    if n == 1 { return complain(cmd, "expected an argument") }
+    var rc = 0
+    var i = 1
+    while i < n {
+        if equal(cmd, "type") || equal(cmd, "which") { rc = rc | lookup_command(sh, a, v[i]) }
+        else { rc = rc | assign(sh, a, cmd, v[i]) }
+        i += 1
+    }
+    rc
+}

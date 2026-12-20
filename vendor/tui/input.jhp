@@ -1,0 +1,164 @@
+// A byte stream can split a key or a paste terminator at any byte.
+// The caller retains the unconsumed tail. Key.text borrows that input.
+pub const SHIFT: i64 = 1
+pub const ALT: i64 = 2
+pub const CTRL: i64 = 4
+pub const ESCAPE: i64 = 0x110000
+pub const ENTER: i64 = 0x110001
+pub const BACKSPACE: i64 = 0x110002
+pub const TAB: i64 = 0x110003
+pub const UP: i64 = 0x110004
+pub const DOWN: i64 = 0x110005
+pub const RIGHT: i64 = 0x110006
+pub const LEFT: i64 = 0x110007
+pub const HOME: i64 = 0x110008
+pub const END: i64 = 0x110009
+pub const INSERT: i64 = 0x11000a
+pub const DELETE: i64 = 0x11000b
+pub const PAGE_UP: i64 = 0x11000c
+pub const PAGE_DOWN: i64 = 0x11000d
+pub const F1: i64 = 0x110010
+pub const PASTE_BEGIN: i64 = 0x110020
+pub const PASTE: i64 = 0x110021
+pub const PASTE_END: i64 = 0x110022
+pub const UNKNOWN: i64 = 0x110023
+pub const RESIZE: i64 = 0x110024
+pub const CLOSE: i64 = 0x110025
+pub const WAKE: i64 = 0x110026
+
+import "unicode.jhp" { scalar, scalar_bytes, expected_bytes }
+
+pub struct Key {
+    code: i64
+    mods: i64
+    text: *u8
+    bytes: i64
+}
+
+pub struct Decoder { pasting: bool }
+
+fn pasted(d: *Decoder, s: *u8, n: i64, key: *Key) -> i64 {
+    var i = 0
+    let stop = "\x1b[201~"
+    while i < n {
+        if s[i] == 27 {
+            var j = 1
+            while j < 6 && i + j < n && s[i + j] == stop[j] { j += 1 }
+            if j == 6 {
+                if i > 0 { break }
+                d.pasting = false
+                key.code = PASTE_END
+                return 6
+            }
+            if i + j == n { break }
+        }
+        i += 1
+    }
+    key.code = PASTE
+    key.text = s
+    key.bytes = i
+    i
+}
+
+fn control(cp: i64, k: *Key) {
+    k.code = cp
+    if cp == 9 { k.code = TAB }
+    else if cp == 13 { k.code = ENTER }
+    else if cp == 27 { k.code = ESCAPE }
+    else if cp == 127 || cp == 8 { k.code = BACKSPACE }
+    else if cp < 32 {
+        k.mods = k.mods | CTRL
+        if cp == 0 { k.code = 32 }
+        else if cp < 27 { k.code = cp + 96 }
+        else { k.code = cp + 64 }
+    }
+}
+
+fn named(final: i64, param: i64) -> i64 {
+    if final == 65 { return UP }
+    if final == 66 { return DOWN }
+    if final == 67 { return RIGHT }
+    if final == 68 { return LEFT }
+    if final == 72 { return HOME }
+    if final == 70 { return END }
+    if final == 90 { return TAB }
+    if final >= 80 && final <= 83 { return F1 + final - 80 }
+    if final != 126 { return UNKNOWN }
+    if param == 1 || param == 7 { return HOME }
+    if param == 4 || param == 8 { return END }
+    if param == 2 { return INSERT }
+    if param == 3 { return DELETE }
+    if param == 5 { return PAGE_UP }
+    if param == 6 { return PAGE_DOWN }
+    if param >= 11 && param <= 15 { return F1 + param - 11 }
+    if param >= 17 && param <= 21 { return F1 + param - 12 }
+    if param == 23 || param == 24 { return F1 + param - 13 }
+    if param == 200 { return PASTE_BEGIN }
+    UNKNOWN
+}
+
+fn sequence(d: *Decoder, s: *u8, n: i64, key: *Key) -> i64 {
+    var i = 2
+    var first = 0
+    var extra = false
+    var value = 0
+    var known = true
+    while i < n && i < 64 {
+        let ch = s[i] as i64
+        i += 1
+        if ch >= 64 && ch <= 126 {
+            key.code = UNKNOWN
+            if !known { return i }
+            if !extra { first = value }
+            else if value >= 1 && value <= 8 { key.mods = value - 1 }
+            else { return i }
+            if ch == 117 && first > 0 && first < 0x110000 {
+                control(first, key)
+            } else { key.code = named(ch, first) }
+            if ch == 90 { key.mods = key.mods | SHIFT }
+            if key.code == PASTE_BEGIN { d.pasting = true }
+            return i
+        }
+        if ch >= 48 && ch <= 57 && value <= 0x110000 { value = value * 10 + ch - 48 }
+        else if ch == 59 && !extra { first = value; value = 0; extra = true }
+        else { known = false }
+    }
+    if i == 64 { key.code = UNKNOWN; return i }
+    0
+}
+
+// Return the number of bytes consumed, or zero for an incomplete event.
+// Set expired after waiting briefly to disambiguate a standalone Escape.
+pub fn decode(d: *Decoder, s: *u8, n: i64, expired: bool, key: *Key) -> i64 {
+    *key = zeroed(Key)
+    if n < 1 { return 0 }
+    if d.pasting { return pasted(d, s, n, key) }
+    var p = 0
+    if s[0] == 27 {
+        // An Escape may be followed immediately by another escape
+        // sequence. Leave that introducer for the next decode.
+        if n == 1 || s[1] == 27 {
+            if n == 1 && !expired { return 0 }
+            key.code = ESCAPE
+            return 1
+        }
+        if s[1] == '[' || s[1] == 'O' {
+            let count = sequence(d, s, n, key)
+            if count > 0 || !expired { return count }
+            key.code = UNKNOWN
+            return n
+        }
+        key.mods = ALT
+        p = 1
+    }
+    let first = s[p] as i64
+    if expected_bytes(first) > n - p && !expired { return 0 }
+    let cp = scalar(s + p, n - p)
+    if cp < 0 { key.code = UNKNOWN; return p + 1 }
+    control(cp, key)
+    if cp >= 32 && cp != 127 {
+        key.text = s + p
+        key.bytes = scalar_bytes(cp)
+    }
+    p + scalar_bytes(cp)
+}

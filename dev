@@ -1,0 +1,40 @@
+#!/bin/sh
+# Keep the caller's working directory for "dev run".
+set -eu
+root=$(CDPATH='' cd "$(dirname "$0")" && pwd)
+compiler=${JIHOOP:-}
+if [ -z "$compiler" ]; then
+    if [ -x "$root/../jihoop/out/jihoop" ]; then
+        compiler="$root/../jihoop/out/jihoop"
+    else
+        compiler=jihoop
+    fi
+fi
+if ! command -v "$compiler" >/dev/null 2>&1; then
+    echo 'Install jihoop 0.9.0 or set JIHOOP to its executable. See docs/install.md.' >&2
+    exit 1
+fi
+build() {
+    "$compiler" build --offline "$1" "$root/src/main.jhp" -o "$root/out/$2"
+}
+mkdir -p "$root/out"
+case ${1:-build} in
+    build) build -O3 jsh; "$root/out/jsh" --version ;;
+    run) shift; build -O3 jsh; exec "$root/out/jsh" "$@" ;;
+    test)
+        build -O0 jsh-debug
+        build -O3 jsh
+        python3 -B "$root/tests/test.py" "$root/out/jsh-debug" "$root/out/jsh"
+        ;;
+    bench)
+        shift
+        build -O3 jsh
+        exec python3 -B "$root/tests/bench.py" "$root/out/jsh" "$@"
+        ;;
+    site)
+        export JIHOOP
+        JIHOOP=$(realpath "$(command -v "$compiler")")
+        exec "$root/site/build"
+        ;;
+    *) echo 'usage: ./dev [build | run [ARGS ...] | test | bench [OPTIONS] | site]' >&2; exit 2 ;;
+esac

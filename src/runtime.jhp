@@ -1,0 +1,81 @@
+import "common.jhp" *
+import "state.jhp" *
+pub import "catalog.jhp" *
+import "syntax.jhp" as syn
+import "files.jhp" as files
+import "system.jhp" as sys
+import "env.jhp" as env
+import "history.jhp" as hist
+import "jobs.jhp" as jobs
+import "arithmetic.jhp" as arithmetic
+import "spelling.jhp" as spelling
+import "../vendor/tui/unicode.jhp" as uni
+
+// Expansion can execute a nested pipeline, and source can enter the
+// parser again. Keep these mutually recursive parts in a single module.
+include "expand.jhp"
+include "builtins.jhp"
+include "launch.jhp"
+include "blocks.jhp"
+
+pub fn run(sh: *Shell, p: *syn.Parse) -> i64 {
+    if p.error != null {
+        syn.report(p)
+        jobs.builtin_result(sh, "syntax", 2, sys.millis())
+        sh.status = 2
+        return 2
+    }
+    evaluate(sh, p.s, p.first)
+}
+
+fn evaluate(sh: *Shell, s: *u8, first: *syn.Pipeline) -> i64 {
+    var pipe = first
+    while pipe != null && !stopping(sh) && sh.flow == 0 {
+        let skip = (pipe.gate == syn.ON_SUCCESS && sh.status != 0) ||
+            (pipe.gate == syn.ON_FAILURE && sh.status == 0)
+        if !skip && pipe.block != null && pipe.first == null {
+            sh.status = run_block(sh, s, pipe.block)
+        } else if !skip {
+            jobs.poll(sh)
+            jobs.prune(sh)
+            let scratch = borrow(sh)
+            let a = scratch.a
+            let plan = prepare(sh, a, pipe, s, false)
+            if plan.error != null {
+                complain(plan.what, plan.error)
+                sh.status = if sh.cancelled { 130 } else { 1 }
+                jobs.builtin_result(sh, "expansion", sh.status, sys.millis())
+            } else if pipe.block != null {
+                sh.status = in_shell(sh, a, plan, plan.first)
+            } else {
+                let label = substring(a, s + pipe.start, pipe.end - pipe.start)
+                sh.status = launch(sh, a, plan, pipe, label)
+            }
+            recycle(sh, scratch)
+            if sh.interactive && sh.status == 130 { sh.cancelled = true }
+        }
+        pipe = pipe.next
+    }
+    sh.status
+}
+
+pub fn source(sh: *Shell, path: *u8) -> i64 {
+    if sh.depth >= 32 { return complain(path, "source nesting exceeds 32") }
+    let fd = sys.open_file(path, 0, 0)
+    if fd < 0 { return failure(path, fd) }
+    let a = arena()
+    let s = sys.read_all(a, fd, 8388608)
+    os_close(fd)
+    if s == null {
+        release(a)
+        return complain(path, "expected text up to 8 MiB without NUL bytes")
+    }
+    sh.depth += 1
+    let code = run(sh, syn.parse(a, s))
+    sh.returning = false
+    sh.depth -= 1
+    release(a)
+    code
+}
+
+pub fn preview(sh: *Shell, parsed: *syn.Parse) -> *u8 { inspect_plan(sh, parsed) }

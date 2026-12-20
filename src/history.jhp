@@ -1,0 +1,219 @@
+import "common.jhp" *
+import "system.jhp" as sys
+import "files.jhp" as files
+import "env.jhp" as env
+import "nr.jhp" as nr
+
+pub import "state.jhp" { Entry, History }
+
+pub fn failed(e: *Entry) -> bool { e.status != 0 || e.stages[0] != 0 }
+
+const LIMIT = 2048
+const BYTES = 2097152
+const NOFOLLOW_NONBLOCK = nr.O_NOFOLLOW | 0x800
+
+fn init(h: *History) {
+    h.a = arena()
+    h.entries = alloc(h.a, LIMIT * size_of(Entry)) as *Entry
+}
+
+fn store(h: *History, e: *Entry) {
+    let size = length(e.line) + length(e.dir) + length(e.dest) + length(e.stages)
+    if size > 65536 || e.line[0] == 0 || space(e.line[0]) { return }
+    if h.n == LIMIT || h.bytes + size > BYTES {
+        let old = h.a
+        let previous = h.entries
+        var i = h.n / 2
+        let end = h.n
+        h.n = 0
+        h.bytes = 0
+        init(h)
+        while i < end {
+            store(h, previous + i)
+            i += 1
+        }
+        release(old)
+    }
+    let item = h.entries + h.n
+    *item = *e
+    item.line = dup(h.a, e.line)
+    item.dir = dup(h.a, e.dir)
+    item.dest = dup(h.a, e.dest)
+    item.stages = dup(h.a, e.stages)
+    h.n += 1
+    h.bytes += size
+}
+
+fn encode(b: *Buffer, s: *u8) {
+    var i = 0
+    while s[i] != 0 {
+        let c = s[i]
+        if c == '\\' { add(b, "\\\\") }
+        else if c == '\n' { add(b, "\\n") }
+        else if c == '\t' { add(b, "\\t") }
+        else { push(b, c as i64) }
+        i += 1
+    }
+}
+
+fn decode(s: *u8) {
+    var i = 0
+    var j = 0
+    while s[i] != 0 {
+        var c = s[i]
+        if c == '\\' && s[i + 1] != 0 {
+            i += 1
+            c = s[i]
+            if c == 'n' { c = '\n' }
+            else if c == 't' { c = '\t' }
+        }
+        s[j] = c
+        i += 1
+        j += 1
+    }
+    s[j] = 0
+}
+
+fn load_line(h: *History, line: *u8) {
+    var e = zeroed(Entry)
+    var p = line
+    var i = 0
+    while i < 4 {
+        let n = find(p, '\t')
+        if p[n] == 0 { return }
+        p[n] = 0
+        if i == 0 {
+            let split = find(p, ':')
+            e.stages = ""
+            if p[split] != 0 {
+                p[split] = 0
+                e.stages = p + split + 1
+                var j = 0
+                while e.stages[j] != 0 {
+                    if !digit(e.stages[j]) && e.stages[j] != '|' { return }
+                    j += 1
+                }
+            }
+            e.status = natural(p)
+        }
+        if i == 1 { e.ms = natural(p) }
+        if i == 2 { e.dir = p; decode(p) }
+        if i == 3 { e.dest = p; decode(p) }
+        p = p + n + 1
+        i += 1
+    }
+    if e.status < 0 || e.status > 255 || e.ms < 0 { return }
+    e.line = p
+    decode(p)
+    store(h, &e)
+}
+
+pub fn load(a: *Arena, h: *History, vars: *env.Map, private: bool) {
+    init(h)
+    if private { return }
+    let path = env.lookup(vars, "JSH_HISTORY")
+    if path != null {
+        if path.value[0] == 0 { return }
+        h.path = dup(a, path.value)
+        if h.path[0] != '/' { h.path = files.child(a, sys.cwd(a), h.path) }
+    } else {
+        var base = env.get(vars, "XDG_STATE_HOME")
+        let home = env.get(vars, "HOME")
+        if base[0] != '/' && home[0] == '/' { base = files.child(a, home, ".local/state") }
+        if base[0] != '/' { return }
+        h.path = files.child(a, base, "jsh/history")
+    }
+    let fd = sys.open_file(h.path, NOFOLLOW_NONBLOCK, 0)
+    if fd < 0 { return }
+    if sys.private_file(fd) {
+        let temp = arena()
+        let partial = sys.seek(fd, -BYTES, 2) > 0
+        let text = sys.read_all(temp, fd, BYTES + 65536)
+        if text != null {
+            var p = text
+            var skip = partial
+            while p[0] != 0 {
+                let n = find(p, '\n')
+                if p[n] == 0 { break }
+                p[n] = 0
+                if !skip { load_line(h, p) }
+                skip = false
+                p = p + n + 1
+            }
+        }
+        release(temp)
+    }
+    os_close(fd)
+}
+
+fn mkdirs(a: *Arena, path: *u8) {
+    var i = 1
+    while path[i] != 0 {
+        if path[i] == '/' { os_mkdir(substring(a, path, i)) }
+        i += 1
+    }
+}
+
+pub fn record(a: *Arena, h: *History, e: *Entry) {
+    if e.line[0] == 0 || space(e.line[0]) || length(e.line) > 65536 { return }
+    store(h, e)
+    if h.path == null || h.warned { return }
+    let flags = sys.APPEND | NOFOLLOW_NONBLOCK
+    var fd = sys.open_file(h.path, flags, 0o600)
+    if fd == -2 {
+        mkdirs(a, h.path)
+        fd = sys.open_file(h.path, flags, 0o600)
+    }
+    var ok = false
+    if fd >= 0 {
+        if sys.private_file(fd) {
+            let b = buffer(a)
+            number(b, e.status)
+            if e.stages[0] != 0 { push(b, 58); add(b, e.stages) }
+            push(b, 9)
+            number(b, e.ms); push(b, 9)
+            encode(b, e.dir); push(b, 9)
+            encode(b, e.dest); push(b, 9)
+            encode(b, e.line); push(b, 10)
+            ok = write_all(fd, b.data, b.len)
+        }
+        os_close(fd)
+    }
+    if !ok {
+        h.warned = true
+        complain(h.path, "history is memory-only (use a private regular file with mode 0600)")
+    }
+}
+
+pub fn suggest(h: *History, line: *u8, dir: *u8) -> *u8 {
+    if line[0] == 0 || space(line[0]) { return "" }
+    var fallback: *u8 = null
+    var i = h.n
+    while i > 0 {
+        i -= 1
+        let e = h.entries + i
+        if !failed(e) && starts(e.line, line) && !equal(e.line, line) {
+            if equal(e.dir, dir) { return e.line + length(line) }
+            if fallback == null { fallback = e.line }
+        }
+    }
+    if fallback == null { return "" }
+    fallback + length(line)
+}
+
+pub fn jump(h: *History, query: *u8, here: *u8) -> *u8 {
+    var best: *u8 = null
+    var rank = 0
+    var i = h.n
+    while i > 0 {
+        i -= 1
+        let e = h.entries + i
+        let path = e.dest
+        if path[0] != '/' || equal(path, here) { continue }
+        var r = score(path, query)
+        let leaf = score(files.basename(path), query)
+        if leaf > 0 { r = 10000 + leaf }
+        if r > rank && sys.kind(path) == sys.DIRECTORY { best = path; rank = r }
+    }
+    best
+}

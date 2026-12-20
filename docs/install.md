@@ -1,0 +1,77 @@
+# Install and run
+
+jsh 0.1 runs on Linux x86-64 and AArch64. It is a standalone executable.
+External programs such as `ls`, `tr` and `git` come from your `PATH`.
+
+## Try a private session
+
+Use a new, empty directory and a POSIX-style host shell such as bash or zsh. The commands below need `curl` and GNU `sha256sum`. If you use fish, first open `sh`. The files come from the latest successful main build.
+
+```sh
+(
+  set -eu
+  base=https://jihoop-lang.github.io/jsh/downloads
+  file="jsh-$(uname -m)-linux"
+  curl -fLO "$base/$file"
+  curl -fsSL "$base/SHA256SUMS" |
+    sha256sum --check --ignore-missing
+  chmod u+x "$file"
+  "./$file" --private --no-config
+)
+```
+
+The [checksum file](https://jihoop-lang.github.io/jsh/downloads/SHA256SUMS) travels with the builds. It detects a corrupt or mismatched download and is not a separate signature.
+The session skips your startup file and keeps its own history in memory. Programs you run can still read and write files.
+
+Try these commands one line at a time. The first prints `HELLO`. The last explains how the middle line returned success despite a failed stage.
+
+```jsh
+echo hello | tr a-z A-Z
+false | true
+why
+```
+
+Type `exit` or press Ctrl-D on an empty prompt to return to your previous shell.
+
+## Keep a local copy
+
+After checking the download, you can install the file under your home directory. Choose a different name if `~/.local/bin/jsh` already exists. This leaves the login shell unchanged.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 "jsh-$(uname -m)-linux" "$HOME/.local/bin/jsh"
+"$HOME/.local/bin/jsh"
+```
+
+Use `jsh` by name if that directory is in `PATH`. To remove it, delete the executable you installed. Your configuration and history are separate.
+
+## Build from source
+
+Use [jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0. The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. The tests also need Python 3.10 or newer, standard Linux utilities and a working pseudo-terminal.
+
+```sh
+git clone https://github.com/jihoop-lang/jsh.git
+cd jsh
+./dev
+./out/jsh --version
+./out/jsh examples/greet.jsh Ada "Grace Hopper"
+./dev test
+```
+
+The example prints two greetings. `Grace Hopper` stays one argument. Use `./dev run --private` to build and start jsh from the caller’s directory.
+
+## Configure the prompt session
+
+Interactive startup reads `$XDG_CONFIG_HOME/jsh/config.jsh` or `~/.config/jsh/config.jsh` when the base is unset or relative. Create that file and add only the commands you want. It runs as ordinary jsh code.
+
+```jsh
+alias ll='ls -lah'
+alias recent='history --here'
+fn greet { echo "Hello, $1!"; }
+```
+
+Use `source ~/.config/jsh/config.jsh` to reload the default file. Start `jsh --no-config` to bypass it. Command strings, script files and redirected input skip it automatically. See the [sample configuration](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jsh) and [history settings](history.md).
+
+## Compatibility
+
+Run existing bash, zsh and fish scripts with their original interpreter. jsh has its own expansion rules and function syntax. It does not read other shells’ startup files or implement the full POSIX shell language. Keep it as an additional shell while you try it.

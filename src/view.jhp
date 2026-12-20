@@ -1,0 +1,361 @@
+import "common.jhp" *
+import "state.jhp" *
+import "env.jhp" as env
+import "history.jhp" as hist
+import "files.jhp" as files
+import "system.jhp" as sys
+import "terminal.jhp" as term
+import "syntax.jhp" as syn
+import "runtime.jhp" as rt
+import "complete.jhp" as complete
+import "../vendor/tui/unicode.jhp" as uni
+import "nr.jhp" as nr
+
+pub struct Editor {
+    sh: *Shell, tty: term.Terminal, frame: *Arena, choices: *Arena
+    text: *Buffer, pos: i64, kill: *Buffer, undo: *Buffer, undo_pos: i64, can_undo: bool
+    draft: *Buffer, draft_pos: i64, index: i64
+    menu: *complete.Menu, query: *Buffer, search: bool, here: bool, failed: bool
+    dir: *u8, path: *u8, branch: *u8, message: *u8, color: bool
+    preview: bool, scroll: i64, more: bool, continued: bool
+}
+
+const RESET = 0
+const DIM = 1
+const PATH = 2
+const SUCCESS = 3
+const ERROR = 4
+const STRING = 5
+const OPERATOR = 6
+const ACCENT = 7
+const SELECTED = 8
+const FLAG = 9
+
+fn paint(b: *Buffer, e: *Editor, style: i64) {
+    if !e.color {
+        if style == DIM { add(b, "\x1b[2m") }
+        if style == RESET { add(b, "\x1b[0m") }
+        return
+    }
+    if style == DIM { add(b, "\x1b[0;38;5;245m") }
+    else if style == PATH { add(b, "\x1b[1;38;5;80m") }
+    else if style == SUCCESS { add(b, "\x1b[0;38;5;114m") }
+    else if style == ERROR { add(b, "\x1b[0;38;5;210m") }
+    else if style == STRING { add(b, "\x1b[0;38;5;222m") }
+    else if style == OPERATOR { add(b, "\x1b[0;38;5;176m") }
+    else if style == ACCENT { add(b, "\x1b[0;38;5;111m") }
+    else if style == SELECTED { add(b, "\x1b[1;38;5;80m") }
+    else if style == FLAG { add(b, "\x1b[0;38;5;150m") }
+    else { add(b, "\x1b[0m") }
+}
+
+pub fn shorten(a: *Arena, path: *u8, home: *u8) -> *u8 {
+    if home[0] != 0 && starts(path, home) {
+        let tail = path + length(home)
+        if tail[0] == '/' || tail[0] == 0 { return join(a, "~", tail) }
+    }
+    path
+}
+
+// No subprocess on the prompt path. Only read a small regular HEAD.
+pub fn branch(a: *Arena, dir: *u8) -> *u8 {
+    var base = dir
+    while base[0] == '/' {
+        let path = files.child(a, base, ".git/HEAD")
+        if sys.kind(path) == sys.REGULAR {
+            let fd = sys.open_file(path, nr.O_NOFOLLOW | 0x800, 0)
+            if fd < 0 { return "" }
+            let data = sys.read_all(a, fd, 1024)
+            os_close(fd)
+            if data == null { return "" }
+            data[find(data, '\n')] = 0
+            if starts(data, "ref: refs/heads/") { return data + 16 }
+            if length(data) >= 8 { return substring(a, data, 8) }
+            return ""
+        }
+        if equal(base, "/") { break }
+        base = files.parent(a, base)
+    }
+    ""
+}
+
+fn glyph(b: *Buffer, text: *u8, g: uni.Glyph) {
+    if g.safe { append(b, text, g.bytes) }
+    else if text[0] == '\n' { add(b, "↵") }
+    else if text[0] == '\t' { add(b, "⇥") }
+    else { push(b, 63) }
+}
+
+fn clip(b: *Buffer, text: *u8, width: i64) -> i64 {
+    let n = length(text)
+    var i = 0
+    var used = 0
+    while i < n && used < width {
+        let g = uni.glyph(text + i, n - i)
+        if used + g.cells > width || (used + g.cells == width && i + g.bytes < n) {
+            add(b, "…")
+            used += 1
+            break
+        }
+        glyph(b, text + i, g)
+        used += g.cells
+        i += g.bytes
+    }
+    used
+}
+
+fn indicator(e: *Editor) -> *u8 {
+    let sh = e.sh
+    let stages = stage_codes(sh, e.frame, true)
+    if stages[0] != 0 { return stages }
+    if sh.status != 0 { return decimal(e.frame, sh.status) }
+    ""
+}
+
+fn prompt(b: *Buffer, e: *Editor) -> i64 {
+    let cols = e.tty.cols
+    if cols < 12 { add(b, "> "); return 2 }
+    var used = 0
+    if e.search {
+        paint(b, e, ACCENT)
+        add(b, "find ")
+        used = 5
+        if e.here && cols > 28 { add(b, "[here] "); used += 7 }
+        if e.failed && cols > 28 { add(b, "[failed] "); used += 9 }
+    } else {
+        var path = e.path
+        if uni.width(path, length(path)) > cols / 3 {
+            path = join(e.frame, "…/", files.basename(path))
+        }
+        paint(b, e, PATH)
+        used = clip(b, path, cols / 3)
+        if e.branch[0] != 0 && cols >= 40 {
+            paint(b, e, OPERATOR)
+            add(b, "  ")
+            used += 2 + clip(b, e.branch, cols / 5)
+        }
+        let code = indicator(e)
+        if code[0] != 0 && cols - used > 14 {
+            paint(b, e, ERROR)
+            add(b, "  [")
+            used += 4 + clip(b, code, cols - used - 12)
+            push(b, 93)
+        }
+        paint(b, e, if e.sh.status == 0 { SUCCESS } else { ERROR })
+        add(b, " ❯ ")
+        used += 3
+    }
+    paint(b, e, RESET)
+    used
+}
+
+fn command_style(e: *Editor, s: *u8) -> i64 {
+    if rt.description(s) != null || env.lookup(&e.sh.aliases, s) != null ||
+        env.lookup(&e.sh.functions, s) != null { return SUCCESS }
+    if s[0] == '$' || s[0] == '\'' || s[0] == '"' || s[0] == '~' { return ACCENT }
+    var err = 0
+    let dirs = files.split_path(e.frame, variable(e.sh, "PATH"))
+    if files.locate(e.frame, dirs, s, &err) != null { return SUCCESS }
+    ERROR
+}
+
+fn colors(e: *Editor, p: *syn.Parse, n: i64) -> *u8 {
+    let style = alloc(e.frame, n + 1)
+    if !e.color || n > 4096 { return style }
+    var i = 0
+    while i < n {
+        if syn.operator(p.s[i]) { style[i] = OPERATOR as u8 }
+        i += 1
+    }
+    var pipe = p.first
+    while pipe != null {
+        var cmd = pipe.first
+        while cmd != null {
+            var w = cmd.words
+            var head = true
+            while w != null {
+                if w.raw != null {
+                    var kind = RESET
+                    if w.red == 0 && head && !w.assignment {
+                        kind = command_style(e, w.raw)
+                        head = false
+                    } else if w.assignment || w.raw[0] == '$' { kind = ACCENT }
+                    else if w.raw[0] == '-' { kind = FLAG }
+                    else if w.raw[0] == '"' || w.raw[0] == '\'' { kind = STRING }
+                    i = w.end - length(w.raw)
+                    while i < w.end { style[i] = kind as u8; i += 1 }
+                }
+                w = w.next
+            }
+            cmd = cmd.next
+        }
+        pipe = pipe.next
+    }
+    style
+}
+
+fn input(b: *Buffer, e: *Editor, p: *syn.Parse, width: i64, commit: bool) -> i64 {
+    let data = if e.search { e.query } else { e.text }
+    let s = str(data)
+    let n = data.len
+    let pos = if e.search { n } else { e.pos }
+    let style = if e.search { alloc(e.frame, n + 1) } else { colors(e, p, n) }
+    var cursor = uni.width(s, pos)
+    var i = 0
+    var used = 0
+    if !commit && cursor >= width {
+        while i < pos && cursor > width - 3 {
+            let g = uni.glyph(s + i, pos - i)
+            i += g.bytes
+            cursor -= g.cells
+        }
+        add(b, "‹")
+        cursor += 1
+        used = 1
+    }
+    var last = RESET
+    while i < n {
+        let g = uni.glyph(s + i, n - i)
+        if !commit && used + g.cells >= width && i + g.bytes != n {
+            add(b, "›")
+            break
+        }
+        if style[i] as i64 != last {
+            last = style[i] as i64
+            paint(b, e, last)
+        }
+        if commit && s[i] == '\n' { add(b, "\r\n  ↳ ") }
+        else { glyph(b, s + i, g) }
+        used += g.cells
+        i += g.bytes
+    }
+    paint(b, e, RESET)
+    if !commit && !e.search && !e.preview && e.menu == null && pos == n {
+        var ghost = hist.suggest(&e.sh.history, s, e.dir)
+        if n == 0 && e.sh.history.n == 0 && width >= 46 {
+            ghost = "Tab complete   Ctrl-R history   Ctrl-G preview"
+        }
+        paint(b, e, DIM)
+        clip(b, ghost, width - used)
+        paint(b, e, RESET)
+    }
+    cursor
+}
+
+fn row(b: *Buffer, e: *Editor, text: *u8, style: i64) {
+    add(b, "\r\n")
+    paint(b, e, style)
+    clip(b, text, e.tty.cols - 1)
+    paint(b, e, RESET)
+}
+
+fn menu(b: *Buffer, e: *Editor, room: i64) -> i64 {
+    var rows = room
+    let m = e.menu
+    var header = 0
+    if m.search && rows >= 3 {
+        row(b, e, "  Ctrl-S failures   Alt-H here   Enter edit   Esc cancel", DIM)
+        header = 1
+        rows -= 1
+    }
+    if m.count == 0 {
+        row(b, e, "  No match", DIM)
+        return 1 + header
+    }
+    let width = e.tty.cols - 1
+    var start = 0
+    if m.index >= rows { start = m.index - rows + 1 }
+    var i = start
+    while i < m.count && i - start < rows {
+        let c = m.choices + i
+        let selected = i == m.index
+        add(b, "\r\n")
+        paint(b, e, if selected { SELECTED } else { RESET })
+        add(b, if selected { "  › " } else { "    " })
+        let right = if width >= 42 { width / 3 } else { 0 }
+        let used = clip(b, c.label, width - right - 4)
+        if right > 0 {
+            paint(b, e, DIM)
+            var gap = width - right - 4 - used
+            while gap > 0 { push(b, 32); gap -= 1 }
+            add(b, "  ")
+            clip(b, c.detail, right - 2)
+        }
+        paint(b, e, RESET)
+        i += 1
+    }
+    i - start + header
+}
+
+fn preview(b: *Buffer, e: *Editor, p: *syn.Parse, rows: i64) -> i64 {
+    let text = rt.preview(e.sh, p)
+    var pos = text
+    var count = 0
+    var skip = e.scroll
+    e.more = false
+    if rows >= 2 {
+        row(b, e, "  Preview   Enter run   Esc close   PgUp/PgDn scroll", ACCENT)
+        count = 1
+    }
+    if pos[0] == 0 && count < rows {
+        row(b, e, "  Type a command to inspect it here", DIM)
+        return count + 1
+    }
+    let width = e.tty.cols - 4
+    while pos[0] != 0 {
+        let n = find(pos, '\n')
+        let line = substring(e.frame, pos, n)
+        let style = if p.error != null || score(line, "overwrite") > 0 ||
+            score(line, "not found") > 0 { ERROR } else { RESET }
+        var i = 0
+        while i < n {
+            if count == rows { e.more = true; return count }
+            let start = i
+            var used = 0
+            while i < n {
+                let g = uni.glyph(line + i, n - i)
+                if used + g.cells > width { break }
+                i += g.bytes
+                used += g.cells
+            }
+            if skip > 0 { skip -= 1; continue }
+            let prefix = if start == 0 { "  " } else { "  ·" }
+            let part = substring(e.frame, line + start, i - start)
+            row(b, e, join(e.frame, prefix, part), style)
+            count += 1
+        }
+        if pos[n] == 0 { break }
+        pos = pos + n + 1
+    }
+    if e.scroll > 0 && count <= 1 { e.scroll = 0; return preview(b, e, p, rows) }
+    count
+}
+
+pub fn draw(e: *Editor, commit: bool) {
+    reset_arena(e.frame)
+    let b = buffer(e.frame)
+    add(b, "\x1b[?25l\r\x1b[J")
+    let p = syn.parse(e.frame, str(e.text))
+    let prefix = prompt(b, e)
+    let cursor = prefix + input(b, e, p, e.tty.cols - prefix - 1, commit)
+    var rows = e.tty.rows - 1
+    if rows > 7 { rows = 7 }
+    var used = 0
+    if commit { add(b, "\r\n") }
+    else {
+        if rows > 0 && e.tty.cols > 8 {
+            if e.menu != null { used = menu(b, e, rows) }
+            else if e.preview { used = preview(b, e, p, rows) }
+            else if e.message != null { row(b, e, e.message, DIM); used = 1 }
+            else if e.continued && p.error != null {
+                row(b, e, join(e.frame, "  ↳ ", p.error), DIM)
+                used = 1
+            }
+        }
+        if used > 0 { add(b, "\x1b["); number(b, used); push(b, 65) }
+        push(b, 13)
+        if cursor > 0 { add(b, "\x1b["); number(b, cursor); push(b, 67) }
+    }
+    add(b, "\x1b[?25h")
+    write_all(2, b.data, b.len)
+}

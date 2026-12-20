@@ -1,0 +1,177 @@
+import "common.jhp" *
+import "state.jhp" *
+import "env.jhp" as env
+import "system.jhp" as sys
+import "files.jhp" as files
+import "syntax.jhp" as syn
+import "runtime.jhp" as runtime
+import "history.jhp" as history
+import "jobs.jhp" as jobs
+import "editor.jhp" as editor
+import std.terminal as tty
+
+fn usage(fd: i64) -> i64 {
+    put(fd, `jsh  ·  Jihoop Shell
+Usage
+  jsh [--private] [--no-config]
+  jsh [-n] [-c COMMAND [NAME [ARG ...]] | FILE [ARG ...] | -]
+  jsh --plan COMMAND
+
+  -n, --check    parse without running
+  --plan         preview arguments, pipelines and file writes
+  --private      keep interactive history in memory only
+  --no-config    skip the interactive startup file
+  --version      print version
+
+In a terminal, type help for keys and commands. Redirected input runs as a script.
+`)
+    if fd == 1 { return 0 }
+    2
+}
+
+fn startup(sh: *Shell, a: *Arena) {
+    let home = variable(sh, "HOME")
+    var dir = variable(sh, "XDG_CONFIG_HOME")
+    if dir[0] != '/' {
+        if home[0] != '/' { return }
+        dir = files.child(a, home, ".config")
+    }
+    let path = files.child(a, dir, "jsh/config.jsh")
+    if sys.kind(path) == sys.REGULAR { runtime.source(sh, path) }
+}
+
+fn interactive(sh: *Shell, a: *Arena, config: bool) -> i64 {
+    if config { startup(sh, a) }
+    history.load(a, &sh.history, &sh.vars, sh.private)
+    let scratch = arena()
+    while !sh.exiting {
+        reset_arena(scratch)
+        env.compact(&sh.vars)
+        env.compact(&sh.aliases)
+        env.compact(&sh.functions)
+        sh.cancelled = false
+        jobs.listing(sh, scratch, 2, true)
+        var e = zeroed(history.Entry)
+        e.dir = sys.cwd(scratch)
+        e.line = editor.line(sh, scratch, e.dir)
+        if e.line == null { break }
+        let parsed = syn.parse(scratch, e.line)
+        if parsed.first == null && parsed.error == null { continue }
+        let start = sys.millis()
+        let before = sh.reports
+        e.status = runtime.run(sh, parsed)
+        e.ms = sys.millis() - start
+        e.stages = if sh.reports == before { "" } else { stage_codes(sh, scratch, true) }
+        e.dest = sys.cwd(scratch)
+        if !sh.exiting { history.record(scratch, &sh.history, &e) }
+    }
+    jobs.close(sh)
+    sh.status
+}
+
+// Do not wait for a pipe writer to close stdin, or consume a line that
+// belongs to 'read' or the next external program. Hold incomplete
+// quotes, compound commands and continued pipelines until they parse.
+fn stream(sh: *Shell) -> i64 {
+    let input = arena()
+    let scratch = arena()
+    let b = buffer(input)
+    var lines = 0
+    var start = 0
+    while !sh.exiting {
+        var ch: u8 = 0
+        let count = os_read(0, &ch, 1)
+        if count == -4 { continue }
+        if count < 0 { return failure("stdin", count) }
+        if count == 0 && b.len == 0 { break }
+        if count > 0 {
+            if ch == 0 || b.len >= 8388608 {
+                complain("stdin", "expected a command up to 8 MiB without NUL bytes")
+                return 2
+            }
+            push(b, ch as i64)
+            if ch != '\n' { continue }
+            lines += 1
+            if b.len >= 2 && b.data[b.len - 2] == '\\' {
+                var i = b.len - 1
+                while i > 0 && b.data[i - 1] == '\\' { i -= 1 }
+                if (b.len - 1 - i) % 2 == 1 { continue }
+            }
+        }
+        reset_arena(scratch)
+        let p = syn.parse(scratch, str(b))
+        p.previous_lines = start
+        if count > 0 && p.incomplete { continue }
+        runtime.run(sh, p)
+        if p.error != null || count == 0 { break }
+        start = lines
+        b.len = 0
+        env.compact(&sh.vars)
+        env.compact(&sh.aliases)
+        env.compact(&sh.functions)
+    }
+    sh.status
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    if !sys.standard_streams() { return 1 }
+    let a = arena()
+    let sh = alloc(a, size_of(Shell)) as *Shell
+    sh.mem = a
+    sh.pid = os_id()
+    sh.tty = -1
+    sh.argv = argv
+    sh.argc = 1
+    var config = true
+    var check = false
+    var plan = false
+    var text: *u8 = null
+    var script: *u8 = null
+    var i = 1
+    while i < argc {
+        let flag = argv[i]
+        if equal(flag, "--version") { println("jsh 0.1.0"); return 0 }
+        if equal(flag, "--help") || equal(flag, "-h") { return usage(1) }
+        if equal(flag, "--private") { sh.private = true }
+        else if equal(flag, "--no-config") { config = false }
+        else if equal(flag, "-n") || equal(flag, "--check") { check = true }
+        else if equal(flag, "-c") || equal(flag, "--plan") {
+            plan = equal(flag, "--plan")
+            if i + 1 >= argc { return usage(2) }
+            text = argv[i + 1]
+            i += 2
+            break
+        } else if equal(flag, "--") { i += 1; break }
+        else if flag[0] == '-' && flag[1] != 0 { return usage(2) }
+        else { break }
+        i += 1
+    }
+    if i < argc {
+        sh.argv = argv + i
+        sh.argc = argc - i
+        if text == null { script = argv[i] }
+    }
+    env.init(a, &sh.vars, argv + argc + 1)
+    env.set(&sh.vars, "PWD", sys.cwd(a), true)
+    var size = zeroed(tty.Size)
+    sh.interactive = text == null && script == null && !check &&
+        tty.size(0, &size) == 0 && tty.size(2, &size) == 0
+    jobs.setup(sh)
+    if sh.interactive { return interactive(sh, a, config) }
+    if text == null && !check && (script == null || equal(script, "-")) { return stream(sh) }
+    if text == null {
+        var fd = 0
+        if script != null && !equal(script, "-") {
+            fd = sys.open_file(script, 0, 0)
+            if fd < 0 { failure(script, fd); return 127 }
+        }
+        text = sys.read_all(a, fd, 8388608)
+        if fd != 0 { os_close(fd) }
+        if text == null { complain("input", "expected text up to 8 MiB without NUL bytes"); return 2 }
+    }
+    let parsed = syn.parse(a, text)
+    if parsed.error != null { return runtime.run(sh, parsed) }
+    if plan { print(runtime.preview(sh, parsed)); return 0 }
+    if check { return 0 }
+    runtime.run(sh, parsed)
+}

@@ -1,0 +1,276 @@
+struct Redirect {
+    kind: i64, fd: i64, from: i64, target: *u8, next: *Redirect, deferred: bool
+}
+
+struct Call {
+    args: Strings, prefix: Strings, red: *Redirect, last: *Redirect
+    pipe_error: bool, builtin: bool, function: *u8, path: *u8, err: i64, next: *Call, deferred: bool
+}
+
+struct Plan {
+    a: *Arena, sh: *Shell, source: *u8, first: *Call, last: *Call
+    block: *syn.Block
+    preview: bool, deferred: i64, what: *u8, error: *u8, capture_status: i64
+}
+
+fn invalid(p: *Plan, what: *u8, error: *u8) {
+    if p.error == null { p.what = what; p.error = error }
+}
+
+fn capture(p: *Plan, t: *syn.Part) -> *u8 {
+    if p.preview {
+        p.deferred += 1
+        return join(p.a, "$(", join(p.a, t.text, ")"))
+    }
+    capture_output(p, t)
+}
+
+fn variable_text(p: *Plan, t: *syn.Part) -> *u8 {
+    let value = parameter(p.sh, p.a, t.text)
+    if t.kind == syn.LENGTH {
+        let n = length(value)
+        var i = 0
+        var count = 0
+        while i < n {
+            i += uni.scalar_bytes(uni.scalar(value + i, n - i))
+            count += 1
+        }
+        return decimal(p.a, count)
+    }
+    if t.fallback == null { return value }
+    if (value[0] == 0) == (t.action == '+') { return value }
+    // An unused fallback may contain a command substitution.
+    var fields = zeroed(Strings)
+    expand(p, t.fallback, &fields, false)
+    let alt = fields.v[0]
+    if t.action == '?' {
+        invalid(p, t.text, if alt[0] == 0 { "parameter is required" } else { alt })
+        return ""
+    }
+    alt
+}
+
+fn expand(p: *Plan, w: *syn.Word, out: *Strings, glob: bool) {
+    let a = p.a
+    let sh = p.sh
+    var t = w.parts
+    if t != null && t.next == null && (t.kind == syn.PLAIN || t.kind == syn.LITERAL) {
+        let s = t.text
+        if !glob || t.kind == syn.LITERAL ||
+            (s[find(s, '*')] == 0 && s[find(s, '?')] == 0 && s[find(s, '[')] == 0) {
+            insert(a, out, s)
+            return
+        }
+    }
+    if glob && t != null && t.next == null && t.kind == syn.VARIABLE &&
+        t.fallback == null && equal(t.text, "@") {
+        var i = 1
+        while i < sh.argc { insert(a, out, sh.argv[i]); i += 1 }
+        return
+    }
+    let b = buffer(a)
+    let mask = buffer(a)
+    let before = p.deferred
+    while t != null && p.error == null {
+        var value = t.text
+        if t.kind == syn.HOME {
+            let home = variable(sh, "HOME")
+            if home[0] != 0 { value = home }
+        } else if t.kind == syn.VARIABLE || t.kind == syn.LENGTH { value = variable_text(p, t) }
+        else if t.kind == syn.INTEGER {
+            var err: *u8 = null
+            value = arithmetic.evaluate(a, t.integer, &sh.vars, &err)
+            if err != null { invalid(p, t.text, err) }
+        } else if t.kind == syn.CAPTURE { value = capture(p, t) }
+        add(b, value)
+        if glob {
+            reserve(mask, b.len - mask.len)
+            if t.kind == syn.PLAIN {
+                while mask.len < b.len { mask.data[mask.len] = 1; mask.len += 1 }
+            } else { mask.len = b.len }
+        }
+        t = t.next
+    }
+    let text = str(b)
+    if glob && p.deferred == before && files.magic(text, mask.data, b.len) {
+        let matches = files.glob(a, text, mask.data)
+        if matches == null { invalid(p, text, "too many glob matches"); return }
+        if matches.n == 0 { invalid(p, text, "no matches (quote to keep literal)"); return }
+        var i = 0
+        while i < matches.n { insert(a, out, matches.v[i]); i += 1 }
+    } else { insert(a, out, text) }
+}
+
+fn redirect(p: *Plan, c: *Call, w: *syn.Word) {
+    let r = alloc(p.a, size_of(Redirect)) as *Redirect
+    r.kind = w.red
+    r.fd = w.fd
+    r.from = w.from
+    if w.red != syn.COPY {
+        var paths = zeroed(Strings)
+        let before = p.deferred
+        expand(p, w, &paths, w.red != syn.HERE)
+        r.deferred = p.deferred != before
+        if paths.n != 1 { invalid(p, w.raw, "ambiguous redirection"); return }
+        r.target = paths.v[0]
+    }
+    if c.red == null { c.red = r } else { c.last.next = r }
+    c.last = r
+}
+
+fn expand_words(p: *Plan, c: *Call, first: *syn.Word, aliases: bool) {
+    var w = first
+    while w != null && p.error == null {
+        if w.red != 0 { redirect(p, c, w) }
+        else if c.args.n == 0 && w.assignment {
+            let before = p.deferred
+            expand(p, w, &c.prefix, false)
+            if before != p.deferred && starts(w.raw, "PATH=") { c.deferred = true }
+        }
+        else {
+            let alias = if aliases && c.args.n == 0 { env.get(&p.sh.aliases, w.raw) } else { "" }
+            if alias[0] != 0 {
+                let body = syn.parse(p.a, alias)
+                let saved = p.source
+                p.source = alias
+                expand_words(p, c, body.first.first.words, false)
+                p.source = saved
+            } else {
+                let first_arg = c.args.n == 0
+                let before = p.deferred
+                expand(p, w, &c.args, true)
+                if first_arg && p.deferred != before { c.deferred = true }
+            }
+        }
+        w = w.next
+    }
+}
+
+fn prepare(sh: *Shell, a: *Arena, pipe: *syn.Pipeline, source_text: *u8, preview: bool) -> *Plan {
+    let p = alloc(a, size_of(Plan)) as *Plan
+    p.a = a
+    p.sh = sh
+    p.preview = preview
+    p.source = source_text
+    p.block = pipe.block
+    var cmd = pipe.first
+    while cmd != null && p.error == null {
+        let c = alloc(a, size_of(Call)) as *Call
+        if p.first == null { p.first = c } else { p.last.next = c }
+        p.last = c
+        c.pipe_error = cmd.pipe_error
+        expand_words(p, c, cmd.words, true)
+        c.builtin = c.args.n == 0 || description(c.args.v[0]) != null
+        if !c.builtin {
+            let fn_body = env.lookup(&sh.functions, c.args.v[0])
+            if fn_body != null { c.function = fn_body.value; c.builtin = true }
+        }
+        if !c.builtin && !c.deferred {
+            var path = variable(sh, "PATH")
+            var i = 0
+            while i < c.prefix.n {
+                if starts(c.prefix.v[i], "PATH=") { path = c.prefix.v[i] + 5 }
+                i += 1
+            }
+            c.path = files.locate(a, files.split_path(a, path), c.args.v[0], &c.err)
+        }
+        cmd = cmd.next
+    }
+    p
+}
+
+// A preview only reads the current environment and directory entries.
+// Do not open targets, change shell state, or run command substitutions.
+fn quote(b: *Buffer, value: *u8) {
+    push(b, 39)
+    var s = value
+    while true {
+        let end = find(s, '\'')
+        safe(b, substring(b.arena, s, end))
+        if s[end] == 0 { break }
+        add(b, "'\\''")
+        s = s + end + 1
+    }
+    push(b, 39)
+}
+
+fn preview_call(b: *Buffer, c: *Call) {
+    var i = 0
+    while i < c.prefix.n {
+        let prefix = c.prefix.v[i]
+        let split = find(prefix, '=') + 1
+        append(b, prefix, split); quote(b, prefix + split); push(b, 32)
+        i += 1
+    }
+    if c.args.n == 0 { add(b, "shell") }
+    else {
+        if c.deferred { add(b, "deferred "); safe(b, c.args.v[0]) }
+        else if c.function != null { add(b, "function "); safe(b, c.args.v[0]) }
+        else if c.builtin { add(b, "builtin "); safe(b, c.args.v[0]) }
+        else if c.path != null { safe(b, c.path) }
+        else {
+            safe(b, c.args.v[0])
+            add(b, if c.err == -2 { " [not found]" } else { " [not executable]" })
+        }
+        i = 1
+        while i < c.args.n {
+            push(b, 32); quote(b, c.args.v[i])
+            i += 1
+        }
+    }
+    var r = c.red
+    while r != null {
+        add(b, "\n   ")
+        if r.kind == syn.BOTH || r.kind == syn.BOTH_APPEND { add(b, "stdout + stderr") }
+        else if r.fd == 0 { add(b, "stdin") }
+        else if r.fd == 1 { add(b, "stdout") }
+        else { add(b, "stderr") }
+        if r.kind == syn.COPY { add(b, " = fd "); number(b, r.from) }
+        else {
+            if r.deferred { add(b, "  deferred target ") }
+            else if r.kind == syn.READ { add(b, "  read ") }
+            else if r.kind == syn.HERE { add(b, "  here-string ") }
+            else if r.kind == syn.APPEND || r.kind == syn.BOTH_APPEND { add(b, "  append ") }
+            else if sys.kind(r.target) == -2 { add(b, "  create ") }
+            else { add(b, "  overwrite ") }
+            quote(b, r.target)
+        }
+        r = r.next
+    }
+}
+
+fn inspect_plan(sh: *Shell, parsed: *syn.Parse) -> *u8 {
+    if parsed.error != null { return syn.diagnostic(parsed) }
+    let a = parsed.a
+    let b = buffer(a)
+    var pipe = parsed.first
+    if pipe != null && pipe.next != null { add(b, "Snapshot of current variables and directory\n") }
+    while pipe != null {
+        if pipe.block != null {
+            add(b, "Control flow (not evaluated)  ")
+            safe(b, substring(a, parsed.s + pipe.start, pipe.end - pipe.start))
+            push(b, 10)
+            if pipe.first == null { pipe = pipe.next; continue }
+        }
+        let p = prepare(sh, a, pipe, parsed.s, true)
+        if pipe.gate == syn.ON_SUCCESS { add(b, "if successful\n") }
+        if pipe.gate == syn.ON_FAILURE { add(b, "if failed\n") }
+        if pipe.background { add(b, "background\n") }
+        if p.error != null {
+            safe(b, p.what); add(b, ": "); safe(b, p.error); push(b, 10)
+        } else {
+            var c = p.first
+            var i = 1
+            while c != null {
+                number(b, i); add(b, "  "); preview_call(b, c)
+                if c.next != null { add(b, if c.pipe_error { " |&" } else { " |" }) }
+                push(b, 10)
+                i += 1
+                c = c.next
+            }
+        }
+        if p.deferred > 0 { add(b, "Deferred $(...) until execution\n") }
+        pipe = pipe.next
+    }
+    str(b)
+}

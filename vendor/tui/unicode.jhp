@@ -1,0 +1,125 @@
+// Byte offsets are always relative to the start of the supplied slice.
+// Invalid encodings consume one byte. A terminal must never see the
+// original bytes of an invalid sequence or of an embedded control.
+pub fn expected_bytes(b: i64) -> i64 {
+    if b >= 0xc2 && b < 0xe0 { return 2 }
+    if b >= 0xe0 && b < 0xf0 { return 3 }
+    if b >= 0xf0 && b < 0xf5 { return 4 }
+    1
+}
+
+pub fn scalar(s: *u8, n: i64) -> i64 {
+    if n <= 0 { return -1 }
+    let first = s[0] as i64
+    if first < 128 { return first }
+    let size = expected_bytes(first)
+    if size == 1 || n < size { return -1 }
+    var cp = first & (127 >> size)
+    var i = 1
+    while i < size {
+        let b = s[i] as i64
+        if (b & 0xc0) != 0x80 { return -1 }
+        cp = (cp << 6) | (b & 63)
+        i += 1
+    }
+    if (size == 3 && cp < 0x800) || (size == 4 && cp < 0x10000) ||
+        (cp >= 0xd800 && cp < 0xe000) || cp > 0x10ffff { return -1 }
+    cp
+}
+
+pub fn scalar_bytes(cp: i64) -> i64 {
+    if cp < 128 { return 1 }
+    if cp < 0x800 { return 2 }
+    if cp < 0x10000 { return 3 }
+    4
+}
+
+pub fn printable(cp: i64) -> bool {
+    cp >= 32 && (cp < 127 || cp >= 160) && !(cp >= 0x202a && cp <= 0x202e) &&
+        !(cp >= 0x2066 && cp <= 0x2069)
+}
+
+fn mark(cp: i64) -> bool {
+    (cp >= 0x300 && cp <= 0x36f) || (cp >= 0x1160 && cp <= 0x11ff) ||
+    (cp >= 0x1ab0 && cp <= 0x1aff) || (cp >= 0x1dc0 && cp <= 0x1dff) ||
+    (cp >= 0x20d0 && cp <= 0x20ff) || (cp >= 0xfe00 && cp <= 0xfe0f) ||
+    (cp >= 0xfe20 && cp <= 0xfe2f) || (cp >= 0x1f3fb && cp <= 0x1f3ff) ||
+    (cp >= 0xe0100 && cp <= 0xe01ef)
+}
+
+fn regional(cp: i64) -> bool { cp >= 0x1f1e6 && cp <= 0x1f1ff }
+
+fn wide(cp: i64) -> bool {
+    (cp >= 0x1100 && cp <= 0x115f) || cp == 0x2329 || cp == 0x232a ||
+    (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe10 && cp <= 0xfe19) ||
+    (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff01 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1faff) ||
+    (cp >= 0x20000 && cp <= 0x3fffd)
+}
+
+pub struct Glyph {
+    bytes: i64
+    cells: i64
+    safe: bool
+}
+
+// Common terminal clusters, including decomposed Hangul, combining
+// accents, flag pairs, emoji modifiers and joined emoji.
+pub fn glyph(s: *u8, n: i64) -> Glyph {
+    var g = zeroed(Glyph)
+    if n <= 0 { return g }
+    let cp = scalar(s, n)
+    g.bytes = scalar_bytes(cp)
+    g.cells = 1
+    if !printable(cp) || mark(cp) || cp == 0x200d { return g }
+    g.safe = true
+    if wide(cp) { g.cells = 2 }
+    var pair = regional(cp)
+    while g.bytes < n {
+        if s[g.bytes] < 128 { break }
+        let part = scalar(s + g.bytes, n - g.bytes)
+        if part == 0x200d && g.bytes + 3 < n && g.cells == 2 {
+            let next = scalar(s + g.bytes + 3, n - g.bytes - 3)
+            if !wide(next) { break }
+            g.bytes += 3 + scalar_bytes(next)
+        } else if pair && regional(part) {
+            g.cells = 2
+            pair = false
+            g.bytes += 4
+        } else if mark(part) {
+            if part == 0xfe0f { g.cells = 2 }
+            g.bytes += scalar_bytes(part)
+        } else { break }
+    }
+    g
+}
+
+pub fn previous(s: *u8, end: i64) -> i64 {
+    if end < 2 { return 0 }
+    if s[end - 1] < 128 { return end - 1 }
+    var p = end - 1
+    while p > 0 && (s[p] & 0xc0) == 0x80 { p -= 1 }
+    let cp = scalar(s + p, end - p)
+    if cp < 0 || p + scalar_bytes(cp) != end { return end - 1 }
+    if !mark(cp) && !regional(cp) && (p < 3 || scalar(s + p - 3, 3) != 0x200d) { return p }
+    // Use the forward boundary rule for sequences with ambiguous starts.
+    while p > 0 && s[p - 1] != 10 { p -= 1 }
+    while p < end {
+        let next = p + glyph(s + p, end - p).bytes
+        if next >= end { return p }
+        p = next
+    }
+    0
+}
+
+pub fn width(s: *u8, n: i64) -> i64 {
+    var count = 0
+    var p = 0
+    while p < n {
+        let g = glyph(s + p, n - p)
+        count += g.cells
+        p += g.bytes
+    }
+    count
+}

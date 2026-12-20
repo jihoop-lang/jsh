@@ -1,0 +1,338 @@
+import "common.jhp" *
+import "state.jhp" *
+import "system.jhp" as sys
+
+pub fn setup(sh: *Shell) {
+    sys.ignore(17, false)
+    sys.ignore(13, true)
+    if !sh.interactive { return }
+    sys.ignore(2, true)
+    sys.ignore(3, true)
+    sys.ignore(20, true)
+    sys.ignore(21, true)
+    sys.ignore(22, true)
+    if sys.foreground(0) != sys.group() { return }
+    let fd = sys.duplicate(0)
+    if fd < 0 { return }
+    if sys.group() != sh.pid { sys.set_group(0, 0) }
+    sh.group = sys.group()
+    if sys.give_terminal(fd, sh.group) < 0 { os_close(fd); return }
+    sh.tty = fd
+}
+
+pub fn child_mode(sh: *Shell) {
+    if sh.tty >= 0 { os_close(sh.tty); sh.tty = -1 }
+    if sh.guard != null {
+        sys.restore_mask(sh.guard.mask)
+        os_close(sh.guard.fd)
+        sh.guard = null
+    }
+    if sh.interactive {
+        sys.ignore(2, false)
+        sys.ignore(3, false)
+        sys.ignore(20, false)
+        sys.ignore(21, false)
+        sys.ignore(22, false)
+    }
+    sys.ignore(13, false)
+    sh.interactive = false
+    sh.child = true
+    sh.jobs = null
+    sh.loops = 0
+}
+
+fn initialize(a: *Arena, count: i64, label: *u8, start: i64) -> *Job {
+    let j = alloc(a, size_of(Job)) as *Job
+    j.a = a
+    j.count = count
+    j.label = dup(a, label)
+    j.stages = alloc(a, count * size_of(Stage)) as *Stage
+    j.start = start
+    var i = 0
+    while i < count { j.stages[i].code = -1; i += 1 }
+    j
+}
+
+pub fn create(count: i64, label: *u8) -> *Job { initialize(arena(), count, label, sys.millis()) }
+
+pub fn builtin_result(sh: *Shell, name: *u8, code: i64, start: i64) {
+    let a = if sh.last == null { arena() } else { sh.last.a }
+    reset_arena(a)
+    let report = initialize(a, 1, name, start)
+    report.stages[0].name = report.label
+    report.stages[0].code = code
+    report.stages[0].elapsed = sys.millis() - start
+    sh.last = report
+    sh.reports += 1
+}
+
+pub fn remember(sh: *Shell, j: *Job) {
+    if sh.last != null { release(sh.last.a) }
+    sh.last = j
+    sh.reports += 1
+}
+
+pub fn finished(j: *Job) -> bool {
+    var i = 0
+    while i < j.count {
+        let stage = j.stages + i
+        if stage.code < 0 || stage.stopped { return false }
+        i += 1
+    }
+    true
+}
+
+fn running(j: *Job) -> bool {
+    var i = 0
+    while i < j.count {
+        if j.stages[i].code < 0 { return true }
+        i += 1
+    }
+    false
+}
+
+pub fn result(j: *Job, pipefail: bool) -> i64 {
+    var i = j.count
+    while i > 0 {
+        i -= 1
+        let stage = j.stages + i
+        if stage.code != 0 || !pipefail { return stage.code }
+    }
+    0
+}
+
+fn update(j: *Job, pid: i64, status: i64) -> bool {
+    var i = 0
+    while i < j.count {
+        let s = j.stages + i
+        if s.pid == pid && (s.code < 0 || s.stopped) {
+            s.elapsed = sys.millis() - j.start
+            s.stopped = (status & 255) == 127
+            s.signal = status & 127
+            if (status & 65535) == 65535 {
+                s.code = -1
+                s.signal = 0
+            } else if s.stopped {
+                s.signal = (status >> 8) & 255
+                s.code = 128 + s.signal
+            } else if s.signal != 0 { s.code = 128 + s.signal }
+            else { s.code = (status >> 8) & 255 }
+            j.notified = false
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+// Reap background children even while a different pipeline owns the tty.
+fn collect(sh: *Shell, fg: *Job, block: bool) -> bool {
+    var status = 0
+    let pid = sys.wait(-1, &status, if block { 2 | 8 } else { 1 | 2 | 8 })
+    if pid <= 0 { return false }
+    if fg != null && update(fg, pid, status) { return true }
+    var j = sh.jobs
+    while j != null {
+        if update(j, pid, status) { break }
+        j = j.next
+    }
+    true
+}
+
+pub fn poll(sh: *Shell) {
+    while sh.jobs != null && collect(sh, null, false) {}
+}
+
+pub fn wait_for(sh: *Shell, j: *Job) -> i64 {
+    if sh.interactive && sh.tty >= 0 && sys.foreground(sh.tty) == sh.group {
+        var w = sys.watch()
+        if w.fd < 0 { return failure("wait", w.fd) }
+        while running(j) {
+            poll(sh)
+            if !running(j) { break }
+            let sig = sys.await_signal(&w, false)
+            if sig != 17 {
+                sys.unwatch(&w)
+                if sig == 1 || sig == 15 { sh.exiting = true }
+                return 128 + sig
+            }
+        }
+        sys.unwatch(&w)
+    }
+    while running(j) {
+        if !collect(sh, j, true) { return 1 }
+    }
+    if !finished(j) { return 148 }
+    result(j, sh.pipefail)
+}
+
+pub fn handoff(sh: *Shell, j: *Job) -> bool {
+    if sh.tty < 0 { return true }
+    sys.get_modes(sh.tty, &j.before)
+    if sys.give_terminal(sh.tty, j.pgid) < 0 { return false }
+    sys.set_modes(sh.tty, &j.suspended)
+    true
+}
+
+pub fn reclaim(sh: *Shell, j: *Job) {
+    if sh.tty < 0 { return }
+    sys.give_terminal(sh.tty, sh.group)
+    if !finished(j) { sys.get_modes(sh.tty, &j.suspended) }
+    var i = 0
+    while i < j.count {
+        if j.stages[i].signal != 0 {
+            sys.set_modes(sh.tty, &j.before)
+            return
+        }
+        i += 1
+    }
+}
+
+pub fn line(a: *Arena, j: *Job) -> *u8 {
+    let b = buffer(a)
+    push(b, 91); number(b, j.id); add(b, "] ")
+    if finished(j) { add(b, "done "); number(b, result(j, true)) }
+    else if running(j) { add(b, "running") }
+    else { add(b, "stopped") }
+    add(b, "  "); number(b, j.stages[j.count - 1].pid); add(b, "  ")
+    safe(b, j.label)
+    str(b)
+}
+
+// The raw editor uses CRLF. Move job notifications above its input
+// without dropping or accepting any of the current draft.
+pub fn notify(sh: *Shell, a: *Arena) {
+    poll(sh)
+    var j = sh.jobs
+    while j != null {
+        if !j.notified && !running(j) {
+            put(2, "\r\x1b[J"); put(2, line(a, j)); put(2, "\r\n")
+            j.notified = true
+        }
+        j = j.next
+    }
+}
+
+pub fn listing(sh: *Shell, a: *Arena, fd: i64, changes: bool) {
+    poll(sh)
+    var j = sh.jobs
+    while j != null {
+        if !changes || (!j.notified && !running(j)) {
+            put(fd, line(a, j)); put(fd, "\n")
+            j.notified = true
+        }
+        j = j.next
+    }
+}
+
+pub fn park(sh: *Shell, a: *Arena, j: *Job) {
+    if j.id == 0 { sh.next_id += 1; j.id = sh.next_id }
+    j.next = sh.jobs
+    sh.jobs = j
+    if sh.interactive {
+        put(2, line(a, j)); put(2, "\n")
+        j.notified = true
+    }
+}
+
+// Bound the number of completed reports kept for a later 'wait'.
+pub fn prune(sh: *Shell) {
+    var ptr = &sh.jobs
+    var done = 0
+    while *ptr != null {
+        let j = *ptr
+        if finished(j) { done += 1 }
+        if done > 64 && finished(j) {
+            *ptr = j.next
+            release(j.a)
+        } else { ptr = &j.next }
+    }
+}
+
+pub fn control(sh: *Shell, a: *Arena, mode: *u8, arg: *u8) -> i64 {
+    let fg = equal(mode, "fg")
+    let bg = equal(mode, "bg")
+    if (fg || bg) && sh.tty < 0 { return complain(mode, "job control needs a controlling terminal") }
+    poll(sh)
+    let any = arg[0] == 0
+    let by_id = arg[0] == '%'
+    let id = if by_id { natural(arg + 1) } else { natural(arg) }
+    var ptr = &sh.jobs
+    while *ptr != null {
+        let j = *ptr
+        let match_id = if by_id { j.id == id } else { j.stages[j.count - 1].pid == id }
+        if (any || match_id) && (!(fg || bg) || !finished(j)) { break }
+        ptr = &j.next
+    }
+    if *ptr == null { complain(mode, "no such job"); return 127 }
+    let j = *ptr
+    if fg && !handoff(sh, j) { return complain(mode, "cannot give the terminal to this job") }
+    if fg || bg {
+        var i = 0
+        while i < j.count {
+            let s = j.stages + i
+            if s.stopped { s.stopped = false; s.code = -1 }
+            i += 1
+        }
+        sys.signal(-j.pgid, 18)
+    }
+    if bg { println(line(a, j)); return 0 }
+    let code = wait_for(sh, j)
+    if fg { reclaim(sh, j) }
+    if finished(j) {
+        *ptr = j.next
+        j.next = null
+        remember(sh, j)
+    }
+    code
+}
+
+pub fn wait_all(sh: *Shell) -> i64 {
+    var ptr = &sh.jobs
+    while *ptr != null {
+        let j = *ptr
+        let rc = wait_for(sh, j)
+        if running(j) { return rc }
+        if finished(j) {
+            *ptr = j.next
+            release(j.a)
+        } else { ptr = &j.next }
+    }
+    0
+}
+
+pub fn close(sh: *Shell) {
+    if sh.tty < 0 { return }
+    poll(sh)
+    var j = sh.jobs
+    while j != null {
+        if !finished(j) && j.pgid > 0 {
+            sys.signal(-j.pgid, 1)
+            sys.signal(-j.pgid, 18)
+        }
+        j = j.next
+    }
+    os_close(sh.tty)
+}
+
+pub fn explain(sh: *Shell, a: *Arena) -> i64 {
+    let j = sh.last
+    if j == null { println("No foreground command yet."); return 0 }
+    let b = buffer(a)
+    var i = 0
+    while i < j.count {
+        let s = j.stages + i
+        number(b, i + 1); add(b, "  "); safe(b, s.name)
+        add(b, "  exit "); number(b, s.code)
+        if s.signal > 0 { add(b, " (signal "); number(b, s.signal); push(b, 41) }
+        add(b, "  "); number(b, s.elapsed); add(b, " ms\n")
+        i += 1
+    }
+    add(b, "status "); number(b, result(j, sh.pipefail))
+    if j.count > 1 { add(b, if sh.pipefail { "  (pipefail)" } else { "  (last stage)" }) }
+    if !sh.pipefail && result(j, false) == 0 && result(j, true) != 0 {
+        add(b, "\nAn earlier stage failed. Use set -o pipefail to propagate its status.")
+    }
+    println(str(b))
+    0
+}

@@ -1,0 +1,7 @@
+*.jhp text eol=lf
+*.jsh text eol=lf
+*.jihoop text eol=lf
+*.woff2 binary
+*.webp binary
+dev text eol=lf
+site/build text eol=lf

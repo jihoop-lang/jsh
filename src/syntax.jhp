@@ -1,0 +1,487 @@
+// The parser records expansions without performing them. A syntax error,
+// short-circuited pipeline or preview must never run a substitution.
+import "common.jhp" *
+import "arithmetic.jhp" as arithmetic
+import "../vendor/tui/unicode.jhp" as uni
+
+pub const PLAIN = 1
+pub const LITERAL = 2
+pub const VARIABLE = 3
+pub const CAPTURE = 4
+pub const HOME = 5
+pub const INTEGER = 6
+pub const LENGTH = 7
+
+pub const READ = 1
+pub const WRITE = 2
+pub const APPEND = 3
+pub const COPY = 4
+pub const HERE = 5
+pub const BOTH = 6
+pub const BOTH_APPEND = 7
+
+pub const ALWAYS = 0
+pub const ON_SUCCESS = 1
+pub const ON_FAILURE = 2
+
+pub const IF = 1
+pub const WHILE = 2
+pub const UNTIL = 3
+pub const FOR = 4
+pub const FUNCTION = 5
+
+pub struct Part {
+    kind: i64, text: *u8, body: *Pipeline, next: *Part
+    integer: *arithmetic.Tree, fallback: *Word, action: u8
+}
+
+pub struct Word {
+    start: i64, end: i64, raw: *u8
+    red: i64, fd: i64, from: i64, assignment: bool
+    parts: *Part, tail: *Part, next: *Word
+}
+
+pub struct Command {
+    words: *Word, last: *Word, pipe_error: bool, next: *Command
+}
+
+pub struct Pipeline {
+    gate: i64, background: bool, start: i64, end: i64, count: i64
+    first: *Command, last: *Command, next: *Pipeline
+    block: *Block
+}
+
+pub struct Block {
+    kind: i64, name: *u8, condition: *Pipeline, body: *Pipeline, other: *Pipeline
+    values: *Word, positional: bool, definition: *u8
+}
+
+pub struct Parse {
+    a: *Arena, s: *u8, pos: i64, depth: i64
+    first: *Pipeline, error: *u8, incomplete: bool
+    previous_lines: i64
+}
+
+fn fail(p: *Parse, msg: *u8) {
+    if p.error == null {
+        p.error = msg
+        p.incomplete = p.s[p.pos] == 0
+    }
+}
+
+pub fn operator(c: u8) -> bool {
+    c == ';' || c == '|' || c == '&' || c == '<' || c == '>' || c == '(' || c == ')'
+}
+
+fn skip(p: *Parse, newline: bool) {
+    let s = p.s
+    while true {
+        let c = s[p.pos]
+        if c == '#' {
+            while s[p.pos] != 0 && s[p.pos] != '\n' { p.pos += 1 }
+        } else if c == '\\' && s[p.pos + 1] == '\n' { p.pos += 2 }
+        else if space(c) && (newline || c != '\n') { p.pos += 1 }
+        else { break }
+    }
+}
+
+fn part(p: *Parse, w: *Word, kind: i64, start: i64, end: i64) -> *Part {
+    let t = alloc(p.a, size_of(Part)) as *Part
+    t.kind = kind
+    t.text = substring(p.a, p.s + start, end - start)
+    if w.parts == null { w.parts = t } else { w.tail.next = t }
+    w.tail = t
+    t
+}
+
+fn parameter(p: *Parse, w: *Word) {
+    let s = p.s
+    p.pos += 1
+    let c = s[p.pos]
+    if c == '(' && s[p.pos + 1] == '(' {
+        let start = p.pos + 2
+        let tree = arithmetic.parse(p.a, s + start)
+        p.pos = start + tree.at
+        if tree.error != null { fail(p, tree.error); return }
+        let t = part(p, w, INTEGER, start, p.pos - 2)
+        t.integer = tree
+        return
+    }
+    if c == '(' {
+        if p.depth >= 32 { fail(p, "substitution nesting exceeds 32"); return }
+        p.pos += 1
+        let start = p.pos
+        p.depth += 1
+        let body = pipeline_list(p)
+        p.depth -= 1
+        if p.error != null { return }
+        if s[p.pos] != ')' { fail(p, "expected ')' after command substitution"); return }
+        if body == null { fail(p, "empty command substitution"); return }
+        let t = part(p, w, CAPTURE, start, p.pos)
+        t.body = body
+        p.pos += 1
+        return
+    }
+    let braced = c == '{'
+    if braced { p.pos += 1 }
+    let count = braced && s[p.pos] == '#' && alpha(s[p.pos + 1])
+    if count { p.pos += 1 }
+    let start = p.pos
+    let v = s[start]
+    if digit(v) || v == '?' || v == '$' || v == '!' || v == '#' || v == '@' || v == '*' {
+        p.pos += 1
+        if braced && digit(v) {
+            while digit(s[p.pos]) { p.pos += 1 }
+        }
+    } else { p.pos += name_end(s + start) }
+    if braced && start != p.pos && !count && s[p.pos] == ':' &&
+        (s[p.pos + 1] == '-' || s[p.pos + 1] == '+' || s[p.pos + 1] == '?') {
+        if p.depth >= 32 { fail(p, "parameter nesting exceeds 32"); return }
+        let t = part(p, w, VARIABLE, start, p.pos)
+        t.action = s[p.pos + 1]
+        t.fallback = alloc(p.a, size_of(Word)) as *Word
+        p.pos += 2
+        p.depth += 1
+        read_word(p, t.fallback, true)
+        p.depth -= 1
+        if s[p.pos] != '}' { fail(p, "expected '}' after parameter"); return }
+        p.pos += 1
+        return
+    }
+    if braced && (start == p.pos || s[p.pos] != '}') {
+        fail(p, "expected a parameter name followed by '}'")
+        return
+    }
+    if start == p.pos { part(p, w, LITERAL, start - 1, start) }
+    else { part(p, w, if count { LENGTH } else { VARIABLE }, start, p.pos) }
+    if braced { p.pos += 1 }
+}
+
+fn word(p: *Parse, w: *Word) { read_word(p, w, false) }
+
+fn read_word(p: *Parse, w: *Word, brace: bool) {
+    let s = p.s
+    let begin = p.pos
+    let id = name_end(s + begin)
+    w.assignment = id > 0 && s[begin + id] == '=' && w.red == 0
+    var quoted = false
+    while p.error == null {
+        let c = s[p.pos]
+        if c == 0 || (!quoted && ((brace && c == '}') || (!brace && (space(c) || operator(c))))) { break }
+        let start = p.pos
+        if c == '"' {
+            quoted = !quoted
+            p.pos += 1
+            if quoted && s[p.pos] == '"' { part(p, w, LITERAL, start, start) }
+        } else if c == '\'' && !quoted {
+            p.pos += 1
+            while s[p.pos] != 0 && s[p.pos] != '\'' { p.pos += 1 }
+            part(p, w, LITERAL, start + 1, p.pos);
+            if s[p.pos] == 0 { fail(p, "unclosed single quote"); break }
+            p.pos += 1
+        } else if c == '\\' {
+            p.pos += 1
+            let esc = s[p.pos]
+            if esc == 0 { fail(p, "expected a character after '\\'"); break }
+            if esc == '\n' { p.pos += 1; continue }
+            if quoted && esc != '"' && esc != '\\' && esc != '$' && esc != 96 {
+                part(p, w, LITERAL, start, p.pos);
+            } else {
+                part(p, w, LITERAL, p.pos, p.pos + 1);
+                p.pos += 1
+            }
+        } else if c == '$' { parameter(p, w) }
+        else if c == 96 { fail(p, "use $(command) for command substitution") }
+        else if !quoted && c == '~' && (start == begin || (w.assignment && start == begin + id + 1)) &&
+            (s[start + 1] == '/' || s[start + 1] == 0 || space(s[start + 1]) || operator(s[start + 1])) {
+            p.pos += 1
+            part(p, w, HOME, start, p.pos);
+        } else {
+            p.pos += 1
+            while s[p.pos] != 0 {
+                let ch = s[p.pos]
+                if ch == '"' || ch == '$' || ch == '\\' || ch == 96 { break }
+                if !quoted && (ch == '\'' || (brace && ch == '}') || (!brace && (space(ch) || operator(ch))) ||
+                    (ch == '~' && w.assignment && p.pos == begin + id + 1)) { break }
+                p.pos += 1
+            }
+            part(p, w, if quoted { LITERAL } else { PLAIN }, start, p.pos);
+        }
+    }
+    if quoted { fail(p, "unclosed double quote") }
+    w.end = p.pos
+    w.raw = substring(p.a, s + begin, p.pos - begin)
+}
+
+fn argument(p: *Parse, cmd: *Command) {
+    let s = p.s
+    let w = alloc(p.a, size_of(Word)) as *Word
+    w.start = p.pos
+    if cmd.words == null { cmd.words = w } else { cmd.last.next = w }
+    cmd.last = w
+    let both = s[p.pos] == '&'
+    if both { p.pos += 1 }
+    var fd = -1
+    if digit(s[p.pos]) {
+        var i = p.pos + 1
+        while digit(s[i]) { i += 1 }
+        if s[i] == '<' || s[i] == '>' {
+            if i != p.pos + 1 || s[p.pos] > '2' { fail(p, "only descriptors 0, 1 and 2 are supported"); return }
+            fd = s[p.pos] as i64 - 48
+            p.pos = i
+        }
+    }
+    let c = s[p.pos]
+    if c == '<' || c == '>' {
+        p.pos += 1
+        w.fd = if fd >= 0 { fd } else if c == '<' { 0 } else { 1 }
+        if s[p.pos] == '&' && !both {
+            p.pos += 1
+            if s[p.pos] < '0' || s[p.pos] > '2' {
+                fail(p, "expected 0, 1 or 2 after '&'")
+                return
+            }
+            w.red = COPY
+            w.from = s[p.pos] as i64 - 48
+            p.pos += 1
+            if s[p.pos] != 0 && !space(s[p.pos]) && !operator(s[p.pos]) {
+                fail(p, "expected a separator after the file descriptor")
+            }
+            w.end = p.pos
+            return
+        }
+        if c == '<' {
+            w.red = READ
+            if s[p.pos] == '<' {
+                if s[p.pos + 1] != '<' { fail(p, "use <<< for a here-string"); return }
+                w.red = HERE
+                p.pos += 2
+            }
+        } else if s[p.pos] == '>' {
+            p.pos += 1
+            w.red = if both { BOTH_APPEND } else { APPEND }
+        } else { w.red = if both { BOTH } else { WRITE } }
+        skip(p, true)
+        if s[p.pos] == 0 || space(s[p.pos]) || operator(s[p.pos]) {
+            fail(p, "expected a redirection target")
+            return
+        }
+    }
+    word(p, w)
+}
+
+fn parse_pipeline(p: *Parse, pipe: *Pipeline) {
+    let s = p.s
+    pipe.start = p.pos
+    while p.error == null {
+        let cmd = alloc(p.a, size_of(Command)) as *Command
+        if pipe.first == null { pipe.first = cmd } else { pipe.last.next = cmd }
+        pipe.last = cmd
+        pipe.count += 1
+        while p.error == null {
+            skip(p, false)
+            let c = s[p.pos]
+            if c == 0 || c == '\n' || c == ';' || c == '|' || c == ')' ||
+                (c == '&' && s[p.pos + 1] != '>') { break }
+            if c == '(' { fail(p, "unexpected '('"); return }
+            argument(p, cmd)
+            pipe.end = p.pos
+        }
+        if p.error != null { return }
+        if cmd.words == null { fail(p, "expected a command"); return }
+        if s[p.pos] != '|' || s[p.pos + 1] == '|' { break }
+        p.pos += 1
+        if s[p.pos] == '&' { cmd.pipe_error = true; p.pos += 1 }
+        skip(p, true)
+    }
+}
+
+// Reserved words have a meaning only at the start of a command.
+fn keyword(p: *Parse, key: *u8) -> bool {
+    if !starts(p.s + p.pos, key) { return false }
+    let ch = p.s[p.pos + length(key)]
+    ch == 0 || space(ch) || operator(ch)
+}
+
+fn take(p: *Parse, key: *u8) -> bool {
+    if !keyword(p, key) { return false }
+    p.pos += length(key)
+    true
+}
+
+fn closing(p: *Parse) -> bool {
+    keyword(p, "then") || keyword(p, "else") || keyword(p, "elif") || keyword(p, "fi") ||
+        keyword(p, "do") || keyword(p, "done") || keyword(p, "}")
+}
+
+fn section(p: *Parse) -> *Pipeline {
+    let body = pipeline_list(p)
+    if body == null { fail(p, "expected a command in this block") }
+    body
+}
+
+fn loop_values(p: *Parse, b: *Block) {
+    let s = p.s
+    skip(p, false)
+    if take(p, "in") {
+        var tail: *Word = null
+        while p.error == null {
+            skip(p, false)
+            if s[p.pos] == 0 || s[p.pos] == '\n' || operator(s[p.pos]) { break }
+            let w = alloc(p.a, size_of(Word)) as *Word
+            w.start = p.pos
+            word(p, w)
+            if tail == null { b.values = w } else { tail.next = w }
+            tail = w
+        }
+    } else { b.positional = true }
+    if s[p.pos] != ';' && s[p.pos] != '\n' { fail(p, "expected ';' or newline before 'do'"); return }
+    p.pos += 1
+    skip(p, true)
+}
+
+fn block(p: *Parse, pipe: *Pipeline, kind: i64) {
+    if p.depth >= 32 { fail(p, "block nesting exceeds 32"); return }
+    let b = alloc(p.a, size_of(Block)) as *Block
+    pipe.block = b
+    b.kind = kind
+    p.depth += 1
+    if kind == FUNCTION || kind == FOR {
+        skip(p, false)
+        let start = p.s + p.pos
+        let n = name_end(start)
+        if n == 0 || (!space(start[n]) && start[n] != ';' && start[n] != 0) {
+            fail(p, "expected a name")
+            return
+        }
+        b.name = substring(p.a, start, n)
+        p.pos += n
+        if kind == FOR { loop_values(p, b) }
+    } else { b.condition = section(p) }
+    if p.error != null { return }
+    if kind == IF {
+        if !take(p, "then") { fail(p, "expected 'then'"); return }
+        b.body = section(p)
+        if take(p, "elif") {
+            b.other = alloc(p.a, size_of(Pipeline)) as *Pipeline
+            b.other.start = p.pos - 4
+            block(p, b.other, IF)
+        } else {
+            if take(p, "else") { b.other = section(p) }
+            if !take(p, "fi") { fail(p, "expected 'fi'") }
+        }
+    } else if kind == FUNCTION {
+        skip(p, true)
+        if !take(p, "{") { fail(p, "expected '{' after the function name"); return }
+        let start = p.pos
+        b.body = section(p)
+        b.definition = substring(p.a, p.s + start, p.pos - start)
+        if !take(p, "}") { fail(p, "expected '}' after the function body") }
+    } else {
+        if !take(p, "do") { fail(p, "expected 'do'"); return }
+        b.body = section(p)
+        if !take(p, "done") { fail(p, "expected 'done'") }
+    }
+    p.depth -= 1
+    pipe.end = p.pos
+    // A loop input or block output is opened once around the entire
+    // block, not once per iteration.
+    while p.error == null && kind != FUNCTION {
+        skip(p, false)
+        let s = p.s + p.pos
+        if s[0] != '<' && s[0] != '>' && !starts(s, "&>") &&
+            !(digit(s[0]) && (s[1] == '<' || s[1] == '>')) { break }
+        if pipe.first == null {
+            pipe.first = alloc(p.a, size_of(Command)) as *Command
+            pipe.last = pipe.first
+        }
+        argument(p, pipe.first)
+        pipe.end = p.pos
+    }
+}
+
+fn pipeline_list(p: *Parse) -> *Pipeline {
+    let s = p.s
+    var first: *Pipeline = null
+    var last: *Pipeline = null
+    var gate = ALWAYS
+    while p.error == null {
+        skip(p, true)
+        if s[p.pos] == 0 || s[p.pos] == ')' || closing(p) {
+            if gate != ALWAYS { fail(p, "expected a command after the condition") }
+            break
+        }
+        let pipe = alloc(p.a, size_of(Pipeline)) as *Pipeline
+        if first == null { first = pipe } else { last.next = pipe }
+        last = pipe
+        pipe.gate = gate
+        pipe.start = p.pos
+        if take(p, "if") { block(p, pipe, IF) }
+        else if take(p, "while") { block(p, pipe, WHILE) }
+        else if take(p, "until") { block(p, pipe, UNTIL) }
+        else if take(p, "for") { block(p, pipe, FOR) }
+        else if take(p, "fn") { block(p, pipe, FUNCTION) }
+        else { parse_pipeline(p, pipe) }
+        if p.error != null { break }
+        skip(p, false)
+        let c = s[p.pos]
+        if c == 0 || c == ')' { break }
+        gate = ALWAYS
+        if (c == '&' || c == '|') && s[p.pos + 1] == c {
+            gate = if c == '&' { ON_SUCCESS } else { ON_FAILURE }
+            p.pos += 2
+        } else {
+            if c != ';' && c != '\n' && (c != '&' || pipe.block != null) {
+                fail(p, "expected a command separator")
+                break
+            }
+            pipe.background = c == '&'
+            p.pos += 1
+        }
+    }
+    first
+}
+
+pub fn parse(a: *Arena, s: *u8) -> *Parse {
+    let p = alloc(a, size_of(Parse)) as *Parse
+    p.a = a
+    p.s = s
+    p.first = pipeline_list(p)
+    if s[p.pos] == ')' { fail(p, "unexpected ')'") }
+    if s[p.pos] != 0 { fail(p, "unexpected block keyword") }
+    p
+}
+
+pub fn diagnostic(p: *Parse) -> *u8 {
+    var line = p.previous_lines + 1
+    var start = 0
+    var i = 0
+    while i < p.pos {
+        if p.s[i] == '\n' { line += 1; start = i + 1 }
+        i += 1
+    }
+    let b = buffer(p.a)
+    add(b, "line "); number(b, line)
+    add(b, ", byte "); number(b, p.pos - start + 1)
+    add(b, ": "); add(b, p.error)
+    str(b)
+}
+
+pub fn report(p: *Parse) {
+    complain("syntax", diagnostic(p))
+    var begin = p.pos
+    while begin > 0 && p.s[begin - 1] != '\n' && p.pos - begin < 72 { begin -= 1 }
+    var end = p.pos
+    while p.s[end] != 0 && p.s[end] != '\n' && end - p.pos < 48 { end += 1 }
+    if begin == end { return }
+    let b = buffer(p.a)
+    add(b, "  ")
+    safe(b, substring(p.a, p.s + begin, p.pos - begin))
+    let count = uni.width(b.data, b.len)
+    safe(b, substring(p.a, p.s + p.pos, end - p.pos))
+    push(b, 10)
+    var i = 0
+    while i < count { push(b, 32); i += 1 }
+    add(b, "^\n")
+    write_all(2, b.data, b.len)
+}

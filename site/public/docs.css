@@ -1,0 +1,59 @@
+:root {
+  --folio-bg: #fcfcff;
+  --folio-ink: #142039;
+  --folio-muted: #4a586f;
+  --folio-line: #dce2ef;
+  --folio-tint: #eff2fa;
+  --folio-accent: #006958;
+  --folio-picked: #d9f6ec;
+  --folio-code: #0c1229;
+  --folio-ui: var(--ui);
+  --folio-mono: var(--mono);
+  --folio-heading: var(--display);
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --folio-bg: #0c1123;
+  --folio-ink: #edf3ff;
+  --folio-muted: #b7c4db;
+  --folio-line: #2f3a53;
+  --folio-tint: #1b243d;
+  --folio-accent: #78f2d2;
+  --folio-picked: #123439;
+  --folio-code: #060a19;
+}
+:root[data-theme=light] { color-scheme: light }
+.folio-top { gap: 2rem }
+.identity, .folio-brand, .tools, footer { display: flex; align-items: center; gap: 1.3rem; font-size: .95rem; font-weight: 560 }
+.identity { margin-right: auto }
+.folio-brand { font: 700 1.85rem/1 var(--display); gap: .54rem; letter-spacing: -.06em }
+.folio-brand img { image-rendering: pixelated }
+.tools { gap: 1.4rem }
+#theme { padding: .4rem; margin: -.4rem; line-height: 1 }
+#theme svg { width: 1.32rem; height: 1.32rem; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; fill: none }
+#theme:hover { color: var(--folio-accent) }
+:root[data-theme=dark] .moon, :root:not([data-theme=dark]) .sun { display: none }
+.folio-menu summary span { margin-left: .5rem; font: 500 .8rem var(--mono); color: var(--folio-muted) }
+.chapter { color: var(--folio-accent); font: 650 .92rem/1.5 var(--ui); margin-bottom: .65rem }
+.chapter:empty { display: none }
+.folio article :not(pre)>code { overflow-wrap: anywhere }
+.folio article :is(h1,h2,h3):lang(ko) { line-height: 1.38 }
+.folio-block { border: 1px solid var(--folio-line) }
+.folio-block pre:focus-visible, .folio-table:focus-visible { outline-offset: -3px }
+footer { border-top: 1px solid var(--folio-line); flex-wrap: wrap; padding-top: 1.2rem; margin-top: 2.5rem; color: var(--folio-muted); font-size: .88rem }
+footer a:last-child { margin-left: auto }
+@media (max-width: 880px) {
+  .folio-top { gap: 1rem }
+  .tools, .identity { gap: 1rem }
+  .tools .github { display: none }
+}
+@media (max-width: 740px) {
+  .tools .try { display: none }
+}
+@media (max-width: 600px) {
+  .folio-top, .identity, .tools { gap: .85rem }
+  .folio-brand { font-size: 1.5rem; gap: .45rem }
+  .folio-brand img { width: 1.45rem; height: 1.45rem }
+  .identity, .tools, .folio-locale { font-size: .88rem }
+}
+@media (max-width: 380px) { .identity a + a { display: none } }

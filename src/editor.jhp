@@ -1,0 +1,360 @@
+import "common.jhp" *
+import "state.jhp" *
+import "env.jhp" as env
+import "history.jhp" as hist
+import "terminal.jhp" as term
+import "syntax.jhp" as syn
+import "jobs.jhp" as jobs
+import "view.jhp" as view
+import "view.jhp" { Editor }
+import "complete.jhp" as complete
+import "../vendor/tui/input.jhp" as key
+import "../vendor/tui/unicode.jhp" as uni
+
+const LIMIT = 65536
+const EDIT = 0
+const ACCEPT = 1
+const CANCEL = 2
+const EOF = 3
+
+fn basic(a: *Arena) -> *u8 {
+    let b = buffer(a)
+    put(2, "jsh> ")
+    while true {
+        var c: u8 = 0
+        let rc = os_read(0, &c, 1)
+        if rc == -4 { continue }
+        if rc <= 0 && b.len == 0 { return null }
+        if rc <= 0 || c == '\n' { break }
+        if c != 0 && b.len < LIMIT { push(b, c as i64) }
+    }
+    str(b)
+}
+
+fn copy(to: *Buffer, from: *Buffer) {
+    to.len = 0
+    append(to, from.data, from.len)
+}
+
+fn snapshot(e: *Editor) {
+    copy(e.undo, e.text)
+    e.undo_pos = e.pos
+    e.can_undo = true
+    e.index = -1
+    e.scroll = 0
+}
+
+fn replace(e: *Editor, s: *u8, pos: i64) {
+    e.text.len = 0
+    add(e.text, s)
+    e.pos = pos
+}
+
+fn cut(e: *Editor, start: i64, end: i64, save: bool) {
+    if end <= start { return }
+    snapshot(e)
+    let b = e.text
+    if save {
+        e.kill.len = 0
+        append(e.kill, b.data + start, end - start)
+    }
+    copy_bytes(b.data + start, b.data + end, b.len - end)
+    b.len -= end - start
+    e.pos = start
+}
+
+fn type_text(e: *Editor, s: *u8, n: i64) {
+    let b = e.text
+    if n == 0 { return }
+    if b.len + n > LIMIT { e.message = "  Input exceeds 64 KiB"; return }
+    snapshot(e)
+    reserve(b, n)
+    var i = b.len
+    while i > e.pos {
+        i -= 1
+        b.data[i + n] = b.data[i]
+    }
+    copy_bytes(b.data + e.pos, s, n)
+    b.len += n
+    e.pos += n
+}
+
+fn previous_word(b: *Buffer, pos: i64) -> i64 {
+    var i = pos
+    while i > 0 && space(b.data[i - 1]) { i -= 1 }
+    while i > 0 && !space(b.data[i - 1]) { i -= 1 }
+    i
+}
+
+fn next_word(b: *Buffer, pos: i64) -> i64 {
+    var i = pos
+    while i < b.len && space(b.data[i]) { i += 1 }
+    while i < b.len && !space(b.data[i]) { i += 1 }
+    i
+}
+
+fn forward(e: *Editor, word: bool) {
+    let b = e.text
+    if e.pos == b.len {
+        let rest = hist.suggest(&e.sh.history, str(b), e.dir)
+        var n = length(rest)
+        if word {
+            var i = 0
+            while i < n && space(rest[i]) { i += 1 }
+            while i < n && !space(rest[i]) { i += 1 }
+            n = i
+        }
+        type_text(e, rest, n)
+    } else if word { e.pos = next_word(b, e.pos) }
+    else { e.pos += uni.glyph(b.data + e.pos, b.len - e.pos).bytes }
+}
+
+fn recall(e: *Editor, delta: i64) {
+    let h = &e.sh.history
+    if e.index == -1 {
+        if delta > 0 { return }
+        copy(e.draft, e.text)
+        e.draft_pos = e.pos
+        e.index = h.n
+    }
+    var i = e.index + delta
+    while i >= 0 && i < h.n {
+        let s = h.entries[i].line
+        if starts(s, str(e.draft)) && !equal(s, str(e.text)) {
+            replace(e, s, length(s))
+            e.index = i
+            return
+        }
+        i += delta
+    }
+    if i == h.n {
+        replace(e, str(e.draft), e.draft_pos)
+        e.index = -1
+    }
+}
+
+fn choose(e: *Editor, delta: i64) {
+    let m = e.menu
+    if m.count == 0 { return }
+    if m.index < 0 { m.index = if delta < 0 { m.count - 1 } else { 0 } }
+    else { m.index = (m.index + m.count + delta) % m.count }
+    if e.search { return }
+    let c = m.choices + m.index
+    let tail = m.original + m.end
+    let space_after = !c.more && tail[0] == 0
+    if m.start + length(c.value) + 1 + length(tail) > LIMIT { return }
+    let b = e.text
+    b.len = 0
+    append(b, m.original, m.start)
+    add(b, c.value)
+    if space_after { push(b, 32) }
+    e.pos = b.len
+    add(b, tail)
+}
+
+fn tab(e: *Editor, back: bool) {
+    if e.menu != null { choose(e, if back { -1 } else { 1 }); return }
+    reset_arena(e.choices)
+    e.preview = false
+    e.menu = complete.complete(e.choices, e.sh, str(e.text), e.pos)
+    if e.menu.count == 0 {
+        e.menu = null
+        e.message = "  No match"
+        return
+    }
+    if e.menu.count == 1 || back {
+        snapshot(e)
+        choose(e, if back { -1 } else { 0 })
+        if e.menu.count == 1 { e.menu = null }
+    } else {
+        e.menu.index = -1
+        let extra = complete.common_prefix(e.menu)
+        if extra[0] != 0 { type_text(e, extra, length(extra)) }
+        else { snapshot(e) }
+    }
+}
+
+fn refresh_search(e: *Editor) {
+    if !e.search {
+        copy(e.query, e.text)
+        e.here = false
+        e.failed = false
+    }
+    e.search = true
+    e.preview = false
+    reset_arena(e.choices)
+    e.menu = complete.search(e.choices, e.sh, str(e.query), e.dir, e.here, e.failed)
+}
+
+fn ctrl(k: *key.Key, c: u8) -> bool { k.mods == key.CTRL && k.code == c as i64 }
+fn alt(k: *key.Key, c: u8) -> bool { k.mods == key.ALT && k.code == c as i64 }
+
+fn searching(e: *Editor, k: *key.Key) {
+    let code = k.code
+    if code == key.ENTER || code == key.RIGHT || ctrl(k, 'j') {
+        if e.menu.count > 0 {
+            let value = e.menu.choices[e.menu.index].value
+            snapshot(e)
+            replace(e, value, length(value))
+        }
+        e.menu = null
+        e.search = false
+    } else if code == key.ESCAPE || ctrl(k, 'c') || ctrl(k, 'g') {
+        e.menu = null
+        e.search = false
+    } else if code == key.UP || ctrl(k, 'p') { choose(e, -1) }
+    else if code == key.DOWN || ctrl(k, 'n') || ctrl(k, 'r') || code == key.TAB { choose(e, 1) }
+    else if ctrl(k, 's') { e.failed = !e.failed; refresh_search(e) }
+    else if alt(k, 'h') { e.here = !e.here; refresh_search(e) }
+    else if code == key.BACKSPACE {
+        e.query.len = uni.previous(e.query.data, e.query.len)
+        refresh_search(e)
+    } else if ctrl(k, 'u') { e.query.len = 0; refresh_search(e) }
+    else if k.text != null && k.mods == 0 && e.query.len + k.bytes <= LIMIT {
+        append(e.query, k.text, k.bytes)
+        refresh_search(e)
+    }
+}
+
+// A bracketed paste is one undoable edit. Embedded line breaks remain
+// visible and cannot invoke Enter, even across multiple reads.
+fn paste(e: *Editor) -> i64 {
+    reset_arena(e.frame)
+    let b = buffer(e.frame)
+    var prev: u8 = 0
+    var k = zeroed(key.Key)
+    while true {
+        term.read(&e.tty, &k)
+        if k.code == key.CLOSE { return EOF }
+        if k.code == key.PASTE_END { break }
+        if k.code != key.PASTE { continue }
+        var i = 0
+        while i < k.bytes && b.len <= LIMIT {
+            let c = k.text[i]
+            if c == '\r' { push(b, 10) }
+            else if c == '\n' && prev == '\r' {}
+            else if c == '\n' || c == '\t' || (c >= 32 && c != 127) { push(b, c as i64) }
+            else { push(b, 63) }
+            prev = c
+            i += 1
+        }
+    }
+    if e.search {
+        if b.len + e.query.len <= LIMIT { append(e.query, b.data, b.len); refresh_search(e) }
+    } else {
+        e.menu = null
+        type_text(e, b.data, b.len)
+    }
+    EDIT
+}
+
+fn handle(e: *Editor, k: *key.Key) -> i64 {
+    let code = k.code
+    let b = e.text
+    if code == key.CLOSE { return EOF }
+    if code == key.RESIZE { return EDIT }
+    if code == key.WAKE { jobs.notify(e.sh, e.frame); return EDIT }
+    e.message = null
+    if code == key.PASTE_BEGIN { return paste(e) }
+    if e.search { searching(e, k); return EDIT }
+    if code == key.TAB { tab(e, k.mods == key.SHIFT); return EDIT }
+    if e.menu != null {
+        if code == key.UP || code == key.DOWN {
+            choose(e, if code == key.UP { -1 } else { 1 })
+            return EDIT
+        }
+        if e.menu.index < 0 && (code == key.ENTER || ctrl(k, 'j')) {
+            choose(e, 0)
+            e.menu = null
+            return EDIT
+        }
+        if code == key.ESCAPE { replace(e, e.menu.original, e.menu.cursor) }
+        e.menu = null
+        if code == 32 && e.pos > 0 && b.data[e.pos - 1] == ' ' { return EDIT }
+    }
+    if code == key.ESCAPE { e.preview = false; return EDIT }
+    if ctrl(k, 'c') { return CANCEL }
+    if ctrl(k, 'd') && b.len == 0 { return EOF }
+    if code == key.ENTER || ctrl(k, 'j') {
+        reset_arena(e.frame)
+        let parsed = syn.parse(e.frame, str(b))
+        if parsed.error != null && parsed.incomplete && b.len < LIMIT {
+            e.pos = b.len
+            type_text(e, "\n", 1)
+            e.continued = true
+            return EDIT
+        }
+        return ACCEPT
+    }
+    if ctrl(k, 'r') { refresh_search(e) }
+    else if ctrl(k, 'g') || alt(k, 'p') { e.preview = !e.preview; e.scroll = 0 }
+    else if e.preview && code == key.PAGE_DOWN && e.more { e.scroll += 1 }
+    else if e.preview && code == key.PAGE_UP && e.scroll > 0 { e.scroll -= 1 }
+    else if code == key.UP || ctrl(k, 'p') { recall(e, -1) }
+    else if code == key.DOWN || ctrl(k, 'n') { recall(e, 1) }
+    else if code == key.HOME || ctrl(k, 'a') { e.pos = 0 }
+    else if code == key.END || ctrl(k, 'e') { e.pos = b.len }
+    else if alt(k, 'b') || (code == key.LEFT && k.mods != 0) { e.pos = previous_word(b, e.pos) }
+    else if alt(k, 'f') || (code == key.RIGHT && k.mods != 0) { forward(e, true) }
+    else if code == key.LEFT || ctrl(k, 'b') { e.pos = uni.previous(b.data, e.pos) }
+    else if code == key.RIGHT || ctrl(k, 'f') { forward(e, false) }
+    else if ctrl(k, 'w') || (code == key.BACKSPACE && k.mods == key.ALT) {
+        cut(e, previous_word(b, e.pos), e.pos, true)
+    } else if alt(k, 'd') { cut(e, e.pos, next_word(b, e.pos), true) }
+    else if code == key.BACKSPACE { cut(e, uni.previous(b.data, e.pos), e.pos, false) }
+    else if code == key.DELETE || ctrl(k, 'd') {
+        if e.pos < b.len { cut(e, e.pos, e.pos + uni.glyph(b.data + e.pos, b.len - e.pos).bytes, false) }
+    } else if ctrl(k, 'u') { cut(e, 0, e.pos, true) }
+    else if ctrl(k, 'k') { cut(e, e.pos, b.len, true) }
+    else if ctrl(k, 'y') { type_text(e, e.kill.data, e.kill.len) }
+    else if ctrl(k, '_') && e.can_undo {
+        let old = e.text
+        e.text = e.undo
+        e.undo = old
+        let pos = e.pos
+        e.pos = e.undo_pos
+        e.undo_pos = pos
+    } else if ctrl(k, 'l') { put(2, "\x1b[2J\x1b[H") }
+    else if k.text != null && k.mods == 0 && uni.printable(code) { type_text(e, k.text, k.bytes) }
+    EDIT
+}
+
+pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
+    var e = zeroed(Editor)
+    if equal(variable(sh, "TERM"), "dumb") || !term.open(&e.tty, a) { return basic(a) }
+    e.sh = sh
+    e.frame = arena()
+    e.choices = arena()
+    e.text = buffer(a)
+    e.draft = buffer(a)
+    e.kill = buffer(a)
+    e.undo = buffer(a)
+    e.query = buffer(a)
+    e.index = -1
+    e.dir = dir
+    e.path = view.shorten(a, dir, variable(sh, "HOME"))
+    e.branch = view.branch(a, dir)
+    e.color = env.lookup(&sh.vars, "NO_COLOR") == null
+    var k = zeroed(key.Key)
+    var action = EDIT
+    view.draw(&e, false)
+    while action == EDIT {
+        term.read(&e.tty, &k)
+        action = handle(&e, &k)
+        if action == EDIT && !term.ready() { view.draw(&e, false) }
+    }
+    e.search = false
+    if action == CANCEL {
+        add(e.text, "^C")
+    }
+    view.draw(&e, true)
+    term.close(&e.tty)
+    release(e.frame)
+    release(e.choices)
+    if action == EOF {
+        if e.tty.sig != 0 { sh.status = 128 + e.tty.sig }
+        return null
+    }
+    if action == CANCEL { sh.status = 130; return "" }
+    str(e.text)
+}

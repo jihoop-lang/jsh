@@ -1,0 +1,34 @@
+import std.bytes { equal }
+
+pub fn builtin_names() -> *u8 {
+    "alias bg break cd continue echo exit export false fg help history jobs pwd read return set source true type unalias unset wait which why z"
+}
+
+pub fn description(s: *u8) -> *u8 {
+    if equal(s, "cd") { return "change directory, cd - goes back" }
+    if equal(s, "z") { return "jump to a recently visited directory" }
+    if equal(s, "pwd") { return "print the working directory" }
+    if equal(s, "echo") { return "print arguments" }
+    if equal(s, "true") || equal(s, ":") { return "return success" }
+    if equal(s, "false") { return "return failure" }
+    if equal(s, "type") || equal(s, "which") { return "locate a command" }
+    if equal(s, "alias") { return "list or set command shortcuts" }
+    if equal(s, "unalias") { return "remove a shortcut" }
+    if equal(s, "set") { return "set -o pipefail, set +o pipefail" }
+    if equal(s, "unset") { return "remove a variable" }
+    if equal(s, "export") { return "pass variables to child processes" }
+    if equal(s, "source") || equal(s, ".") { return "run a file in this shell" }
+    if equal(s, "read") { return "read a line into a variable" }
+    if equal(s, "jobs") { return "list background and suspended jobs" }
+    if equal(s, "fg") { return "resume a job in the foreground" }
+    if equal(s, "bg") { return "resume a job in the background" }
+    if equal(s, "wait") { return "wait for jobs or a PID" }
+    if equal(s, "history") { return "search history with --here or --failed" }
+    if equal(s, "why") { return "show the exit status of every pipeline stage" }
+    if equal(s, "help") { return "show jsh keys and commands" }
+    if equal(s, "exit") { return "leave jsh with an optional status" }
+    if equal(s, "return") { return "return from a function or sourced script" }
+    if equal(s, "break") { return "leave a loop" }
+    if equal(s, "continue") { return "start the next iteration" }
+    null
+}

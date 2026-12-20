@@ -1,0 +1,44 @@
+# Editor and keys
+
+Start `jsh` in a terminal and type `help` for a quick reminder.
+The prompt shows the working directory and, when available, a Git branch.
+A failed command adds its status. A marker like `[1|0]` means an earlier stage failed.
+
+## Try an edit
+
+Type `echo hello | tr a-z A-Z > greeting.txt` and press **Ctrl-G**.
+Change `>` to `>>` and watch the output action change to `append`. Press **Esc** to close the preview, then **Ctrl-C** to discard the line. Enter would run the command.
+
+## Completion and suggestions
+
+- **Tab** completes names from the command position, paths, environment variables and some subcommands of `git`, `jihoop` and `jpm`. Try `git che` or `echo $HO` followed by Tab.
+- If multiple items match, Tab extends the common prefix first. Cycle with **Tab** and **Shift-Tab** or the arrow keys. **Esc** restores the previous input.
+- File completion escapes spaces. For `cd` it offers directories. A mistyped command may get a spelling hint when run. jsh leaves the correction up to you.
+- A dim suffix comes from a successful command in your [history](history.md). At the end of the line press **Right** or **Ctrl-F** to take it. **Alt-F** takes a word.
+
+## Keyboard reference
+
+| Keys | Action |
+| --- | --- |
+| Ctrl-G or Alt-P | Toggle the live [execution plan](pipelines.md) |
+| Page Up, Page Down | Scroll a long preview |
+| Up, Down or Ctrl-P, Ctrl-N | Recall commands starting with what you typed |
+| Ctrl-R | Open history search |
+| Ctrl-S, Alt-H | In search, toggle failures or this directory |
+| Home, End or Ctrl-A, Ctrl-E | Move to either end |
+| Left, Right or Ctrl-B, Ctrl-F | Move by one displayed character |
+| Alt-B, Alt-F | Move by word |
+| Ctrl-W, Alt-D | Cut the word before or after the cursor |
+| Ctrl-U, Ctrl-K | Cut from the cursor to the start or end |
+| Ctrl-Y | Insert the last cut text |
+| Ctrl-_ | Switch between the last edit and the preceding text |
+| Ctrl-L | Clear and redraw the screen |
+| Ctrl-C | Discard the line or interrupt the foreground job |
+| Ctrl-D | Delete at the cursor or exit on empty input |
+| Ctrl-Z | Suspend a foreground program |
+
+## Multiline input and terminals
+
+With an unfinished quote, block or pipeline, Enter continues on another line. Terminals with bracketed paste insert pasted text as one edit. Embedded newlines are visible. Check them before submitting, since Enter can execute several commands.
+
+The editor understands wide characters, combining marks and common emoji sequences. Cell widths can vary by terminal. Set `NO_COLOR=1` to disable color. With `TERM=dumb` the basic prompt reads plain lines without the full editor. Run `jsh -` for script input even when attached to a terminal.

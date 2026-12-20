@@ -1,0 +1,298 @@
+import "common.jhp" *
+import "state.jhp" *
+import "env.jhp" as env
+import "history.jhp" as hist
+import "files.jhp" as files
+import "system.jhp" as sys
+import "syntax.jhp" as syn
+import "runtime.jhp" as rt
+import "../vendor/tui/unicode.jhp" as uni
+
+const LIMIT = 96
+
+pub struct Choice { label: *u8, value: *u8, detail: *u8, rank: i64, more: bool }
+
+pub struct Menu {
+    a: *Arena, choices: *Choice, count: i64, index: i64
+    start: i64, end: i64, original: *u8, cursor: i64
+    prefix: bool, search: bool
+}
+
+fn menu(a: *Arena) -> *Menu {
+    let m = alloc(a, size_of(Menu)) as *Menu
+    m.a = a
+    m.choices = alloc(a, LIMIT * size_of(Choice)) as *Choice
+    m
+}
+
+// Sorted bounded results. Tab prefers prefix matches and falls back
+// to fuzzy matches only when no candidate starts with the query.
+fn offer(m: *Menu, label: *u8, value: *u8, detail: *u8, rank: i64, more: bool) {
+    if rank <= 0 { return }
+    if !m.search {
+        if rank >= 8000 && !m.prefix { m.prefix = true; m.count = 0 }
+        if rank < 8000 && m.prefix { return }
+    }
+    var i = 0
+    while i < m.count {
+        let prev = m.choices + i
+        if equal(prev.value, value) { return }
+        if rank > prev.rank || (!m.search && rank == prev.rank && compare(label, prev.label) < 0) { break }
+        i += 1
+    }
+    if i >= LIMIT { return }
+    if m.count < LIMIT { m.count += 1 }
+    var j = m.count - 1
+    while j > i { m.choices[j] = m.choices[j - 1]; j -= 1 }
+    let item = m.choices + i
+    item.label = label
+    item.value = value
+    item.detail = detail
+    item.rank = rank
+    item.more = more
+}
+
+pub fn search(a: *Arena, sh: *Shell, query: *u8, dir: *u8, here: bool, failed: bool) -> *Menu {
+    let m = menu(a)
+    m.search = true
+    var i = sh.history.n
+    while i > 0 {
+        i -= 1
+        let e = sh.history.entries + i
+        if (here && !equal(e.dir, dir)) || (failed && !hist.failed(e)) { continue }
+        var rank = score(e.line, query)
+        if rank == 0 { continue }
+        if query[0] != 0 && equal(e.dir, dir) { rank += 500 }
+        if m.count == LIMIT && rank <= m.choices[LIMIT - 1].rank { continue }
+        let b = buffer(a)
+        if e.stages[0] != 0 { push(b, 91); add(b, e.stages); add(b, "]  ") }
+        else if e.status != 0 { add(b, "exit "); number(b, e.status); add(b, "  ") }
+        number(b, e.ms); add(b, "ms  "); add(b, e.dir)
+        offer(m, e.line, e.line, str(b), rank, false)
+    }
+    m
+}
+
+// An ambiguous first Tab can extend only the shared prefix. Leave a
+// fuzzy or truncated result set alone until a choice is selected.
+pub fn common_prefix(m: *Menu) -> *u8 {
+    if m.count < 2 || m.count == LIMIT || !m.prefix { return "" }
+    let s = m.choices[0].value
+    var end = length(s)
+    var i = 1
+    while i < m.count {
+        let value = m.choices[i].value
+        var n = 0
+        while n < end && s[n] == value[n] { n += 1 }
+        end = n
+        i += 1
+    }
+    while end > 0 && (s[end] & 0xc0) == 0x80 { end -= 1 }
+    if end > 0 && s[end - 1] == '\\' { end -= 1 }
+    let typed = m.cursor - m.start
+    if end <= typed || !starts(s, substring(m.a, m.original + m.start, typed)) { return "" }
+    substring(m.a, s + typed, end - typed)
+}
+
+// Never turn filename bytes into shell syntax when inserting a choice.
+fn escape(a: *Arena, path: *u8, tilde: bool) -> *u8 {
+    let b = buffer(a)
+    let len = length(path)
+    var i = 0
+    while i < len {
+        let c = path[i]
+        if c < 128 {
+            if c < 32 || c == 127 { return null }
+            if space(c) || syn.operator(c) || c == '\\' || c == '\'' || c == '"' ||
+                c == '$' || c == '#' || c == '*' || c == '?' || c == '[' || c == 96 ||
+                (c == '~' && !tilde) || c == '=' { push(b, 92) }
+            push(b, c as i64)
+            i += 1
+        } else {
+            let g = uni.glyph(path + i, len - i)
+            if !g.safe { return null }
+            append(b, path + i, g.bytes)
+            i += g.bytes
+        }
+    }
+    str(b)
+}
+
+fn options(m: *Menu, q: *u8, list: *u8, category: *u8) {
+    var p = list
+    while p[0] != 0 {
+        let n = find(p, ' ')
+        let name = substring(m.a, p, n)
+        let rank = score(name, q)
+        var detail = category
+        if category[0] == 0 { detail = rt.description(name) }
+        if rank > 0 { offer(m, name, name, detail, rank + 100, false) }
+        if p[n] == 0 { break }
+        p = p + n + 1
+    }
+}
+
+fn commands(m: *Menu, sh: *Shell, q: *u8) {
+    let a = m.a
+    options(m, q, rt.builtin_names(), "")
+    var fn_entry = sh.functions.head
+    while fn_entry != null {
+        let rank = score(fn_entry.name, q)
+        if rank > 0 { offer(m, fn_entry.name, fn_entry.name, "function", rank + 150, false) }
+        fn_entry = fn_entry.next
+    }
+    var alias = sh.aliases.head
+    while alias != null {
+        let rank = score(alias.name, q)
+        if rank > 0 { offer(m, alias.name, alias.name, alias.value, rank + 200, false) }
+        alias = alias.next
+    }
+    if q[0] == 0 { return }
+    let dirs = files.split_path(a, variable(sh, "PATH"))
+    var i = 0
+    while i < dirs.n {
+        let base = dirs.v[i]
+        i += 1
+        let d = sys.directory(a, base)
+        while true {
+            let name = sys.next_file(d)
+            if name == null { break }
+            let rank = score(name, q)
+            if rank == 0 || (m.prefix && rank < 8000) { continue }
+            let file = files.child(a, base, name)
+            if !sys.executable(file) { continue }
+            let value = escape(a, name, false)
+            if value != null { offer(m, dup(a, name), value, base, rank, false) }
+        }
+        if d.fd >= 0 { os_close(d.fd) }
+    }
+}
+
+fn paths(m: *Menu, sh: *Shell, q: *u8, dirs: bool, executables: bool) {
+    let a = m.a
+    let leaf = files.basename(q)
+    let prefix = substring(a, q, length(q) - length(leaf))
+    let tilde = starts(prefix, "~/")
+    var base = if prefix[0] == 0 { "." } else { prefix }
+    if tilde { base = join(a, variable(sh, "HOME"), prefix + 1) }
+    let d = sys.directory(a, base)
+    while true {
+        let name = sys.next_file(d)
+        if name == null { break }
+        if name[0] == '.' && leaf[0] != '.' { continue }
+        let rank = score(name, leaf)
+        if rank == 0 || (m.prefix && rank < 8000) { continue }
+        let path = files.child(a, base, name)
+        let dir = sys.kind(path) == sys.DIRECTORY
+        if !dir && (dirs || (executables && !sys.executable(path))) { continue }
+        let label = join(a, name, if dir { "/" } else { "" })
+        let value = escape(a, join(a, prefix, label), tilde)
+        if value != null { offer(m, label, value, if dir { "directory" } else { "file" }, rank, dir) }
+    }
+    if d.fd >= 0 { os_close(d.fd) }
+}
+
+fn variables(m: *Menu, sh: *Shell, q: *u8, prefix: *u8) {
+    var item = sh.vars.head
+    while item != null {
+        let rank = score(item.name, q)
+        if rank > 0 && valid_name(item.name) {
+            let value = join(m.a, prefix, item.name)
+            offer(m, value, value, if item.exported { "environment" } else { "variable" }, rank, false)
+        }
+        item = item.next
+    }
+}
+
+fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
+    if equal(cmd, "git") {
+        options(m, q, "add bisect blame branch checkout cherry-pick clone commit diff fetch grep init log merge mv pull push rebase reflog remote reset restore revert rm show stash status switch tag worktree", "git")
+    } else if equal(cmd, "jihoop") {
+        options(m, q, "add build check doc emit-core fetch init remove run search update --version --help", "jihoop")
+    } else if equal(cmd, "jpm") {
+        options(m, q, "info install list path remove run search sync tui update", "jpm")
+    } else if equal(cmd, "history") {
+        options(m, q, "--here --failed", "filter")
+    } else if equal(cmd, "set") { options(m, q, "-o +o", "option") }
+}
+
+fn word_text(sh: *Shell, a: *Arena, w: *syn.Word) -> *u8 {
+    let b = buffer(a)
+    var t = w.parts
+    while t != null {
+        if t.kind == syn.CAPTURE || t.kind == syn.INTEGER || t.kind == syn.LENGTH ||
+            t.fallback != null { return null }
+        if t.kind == syn.VARIABLE { add(b, parameter(sh, a, t.text)) }
+        else { add(b, t.text) }
+        t = t.next
+    }
+    str(b)
+}
+
+// Use the same token boundaries as the evaluator, including for an
+// unfinished quoted word, a redirection or the next stage of a pipe.
+pub fn complete(a: *Arena, sh: *Shell, line: *u8, cursor: i64) -> *Menu {
+    let m = menu(a)
+    m.cursor = cursor
+    m.start = cursor
+    m.end = cursor
+    m.original = dup(a, line)
+    let s = substring(a, line, cursor)
+    let parsed = syn.parse(a, s)
+    var pipe = parsed.first
+    var cmd = ""
+    var count = 0
+    var target = false
+    var q = ""
+    if pipe != null {
+        while pipe.next != null { pipe = pipe.next }
+        while pipe.block != null && pipe.last == null {
+            let b = pipe.block
+            if b.other != null { pipe = b.other }
+            else if b.body != null { pipe = b.body }
+            else if b.condition != null { pipe = b.condition }
+            else { return m }
+            while pipe.next != null { pipe = pipe.next }
+        }
+        if pipe.last == null { return m }
+        var w = pipe.last.words
+        while w != null {
+            if w.end == cursor && w.raw != null {
+                m.start = cursor - length(w.raw)
+                target = w.red != 0
+                if w.raw[0] == '$' && name_end(w.raw + 1) + 1 == length(w.raw) {
+                    variables(m, sh, w.raw + 1, "$")
+                    return m
+                }
+                q = word_text(sh, a, w)
+                if q == null { return m }
+                break
+            }
+            if w.red != 0 && w.raw == null && w.red != syn.COPY { target = true }
+            if w.red == 0 && (count > 0 || !w.assignment) {
+                if count == 0 && w.raw != null { cmd = w.raw }
+                count += 1
+            }
+            w = w.next
+        }
+        var pos = pipe.end
+        while pos < cursor {
+            if s[pos] == ';' || s[pos] == '\n' || s[pos] == '&' || s[pos] == '|' {
+                cmd = ""
+                count = 0
+                target = false
+            }
+            pos += 1
+        }
+    }
+    if !target && (count == 0 || equal(cmd, "type") || equal(cmd, "which")) {
+        if q[find(q, '/')] != 0 { paths(m, sh, q, false, true) }
+        else { commands(m, sh, q) }
+    } else if !target && (equal(cmd, "unset") || equal(cmd, "export")) {
+        variables(m, sh, q, "")
+    } else {
+        if !target && count == 1 { subcommands(m, cmd, q) }
+        if m.count == 0 || q[0] != 0 { paths(m, sh, q, !target && equal(cmd, "cd"), false) }
+    }
+    m
+}

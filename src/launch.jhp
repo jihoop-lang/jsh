@@ -1,0 +1,239 @@
+fn capture_output(p: *Plan, t: *syn.Part) -> *u8 {
+    var pair = 0
+    if sys.pipe(&pair) < 0 { invalid(p, "$()", "cannot open pipe"); return "" }
+    let input = pair & 0xffffffff
+    let output = pair >> 32
+    let pid = os_fork()
+    if pid == 0 {
+        let interactive = p.sh.interactive
+        jobs.child_mode(p.sh)
+        // Captures have no separate foreground job to resume with fg.
+        if interactive { sys.ignore(20, true) }
+        os_close(input)
+        if os_dup(output, 1) < 0 { exit(1) }
+        os_close(output)
+        // Pipeline slices in a nested parse are relative to the outer
+        // input. Use the original offsets for background job labels.
+        exit(evaluate(p.sh, p.source, t.body))
+    }
+    os_close(output)
+    if pid < 0 {
+        os_close(input)
+        invalid(p, "$()", "cannot fork")
+        return ""
+    }
+    let data = sys.read_all(p.a, input, 8388608)
+    os_close(input)
+    var status = 0
+    sys.wait(pid, &status, 0)
+    p.capture_status = if (status & 127) != 0 { 128 + (status & 127) } else { (status >> 8) & 255 }
+    if p.sh.interactive && p.capture_status == 130 {
+        p.sh.cancelled = true
+        invalid(p, "$()", "interrupted")
+        return ""
+    }
+    if data == null {
+        invalid(p, "$()", "expected at most 8 MiB of output without NUL bytes")
+        return ""
+    }
+    var n = length(data)
+    while n > 0 && data[n - 1] == '\n' { n -= 1; data[n] = 0 }
+    data
+}
+
+fn redirect_fd(r: *Redirect) -> i64 {
+    if r.kind == syn.COPY {
+        if r.from != r.fd && os_dup(r.from, r.fd) < 0 { return complain("redirect", "bad descriptor") }
+        return 0
+    }
+    var fd = -1
+    if r.kind == syn.HERE {
+        fd = os_memfd("jsh-input")
+        if fd < 0 { return failure("here-string", fd) }
+        if !write_all(fd, r.target, length(r.target)) || !write_all(fd, "\n", 1) || sys.seek(fd, 0, 0) < 0 {
+            os_close(fd)
+            return complain("here-string", "cannot prepare input")
+        }
+    } else {
+        var flags = sys.TRUNCATE
+        if r.kind == syn.READ { flags = 0 }
+        if r.kind == syn.APPEND || r.kind == syn.BOTH_APPEND { flags = sys.APPEND }
+        fd = sys.open_file(r.target, flags, 0o666)
+        if fd < 0 { return failure(r.target, fd) }
+    }
+    let rc = os_dup(fd, r.fd)
+    os_close(fd)
+    if rc < 0 { return failure("redirect", rc) }
+    if r.kind == syn.BOTH || r.kind == syn.BOTH_APPEND {
+        if os_dup(1, 2) < 0 { return complain("redirect", "bad descriptor") }
+    }
+    0
+}
+
+fn redirect_all(c: *Call) -> bool {
+    var r = c.red
+    while r != null {
+        if redirect_fd(r) != 0 { return false }
+        r = r.next
+    }
+    if c.pipe_error && os_dup(1, 2) < 0 { return false }
+    true
+}
+
+fn invoke(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
+    if !redirect_all(c) { return 1 }
+    if p.block != null { return run_block(sh, p.source, p.block) }
+    let saved = env.overlay(a, &sh.vars, &c.prefix, c.args.n == 0)
+    if c.args.n == 0 { return p.capture_status }
+    let name = c.args.v[0]
+    if c.builtin {
+        let rc = if c.function == null { builtin(sh, a, c.args.n, c.args.v) }
+            else { call_function(sh, a, c) }
+        env.restore(&sh.vars, saved)
+        return rc
+    }
+    if c.path == null {
+        if c.err == -2 {
+            let hint = spelling.hint(a, name, variable(sh, "PATH"), builtin_names())
+            if hint == null { complain(name, "command not found") }
+            else { complain(name, join(a, "command not found. Did you mean '", join(a, hint, "'?"))) }
+            return 127
+        }
+        failure(name, c.err)
+        return 126
+    }
+    let rc = sys.exec(c.path, c.args.v, env.exported(a, &sh.vars))
+    failure(c.path, rc)
+    if rc == -2 { return 127 }
+    126
+}
+
+// Parent builtins need scoped descriptor changes, including on a failed
+// redirect or when a sourced file exits the shell.
+fn in_shell(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
+    if c.red == null { return invoke(sh, a, p, c) }
+    let saved = alloc(a, 24) as *i64
+    var i = 0
+    while i < 3 {
+        saved[i] = sys.duplicate(i)
+        if saved[i] < 0 { break }
+        i += 1
+    }
+    var rc = 1
+    if i == 3 { rc = invoke(sh, a, p, c) }
+    else { complain("redirect", "cannot save descriptors"); }
+    while i > 0 {
+        i -= 1
+        os_dup(saved[i], i)
+        os_close(saved[i])
+    }
+    rc
+}
+
+fn close_pair(pair: i64) {
+    if pair != 0 { os_close(pair & 0xffffffff); os_close(pair >> 32) }
+}
+
+fn child(sh: *Shell, a: *Arena, p: *Plan, c: *Call, input: i64, pair: i64,
+         barrier: i64, grouped: bool, pgid: i64, background: bool) {
+    if grouped { sys.set_group(0, pgid) }
+    jobs.child_mode(sh)
+    if barrier != 0 {
+        os_close(barrier >> 32)
+        var b: u8 = 0
+        while os_read(barrier & 0xffffffff, &b, 1) == -4 {}
+        os_close(barrier & 0xffffffff)
+    }
+    if input >= 0 {
+        if os_dup(input, 0) < 0 { exit(1) }
+        os_close(input);
+    } else if background {
+        let dev = sys.open_file("/dev/null", 0, 0)
+        if dev < 0 || os_dup(dev, 0) < 0 { exit(1) }
+        os_close(dev);
+    }
+    if pair != 0 {
+        if os_dup(pair >> 32, 1) < 0 { exit(1) }
+        close_pair(pair)
+    }
+    exit(invoke(sh, a, p, c))
+}
+
+fn command_name(c: *Call) -> *u8 {
+    if c.args.n == 0 { return "shell" }
+    c.args.v[0]
+}
+
+fn launch(sh: *Shell, a: *Arena, p: *Plan, pipe: *syn.Pipeline, label: *u8) -> i64 {
+    let first = p.first
+    if !pipe.background && pipe.count == 1 && first.builtin {
+        let name = command_name(first)
+        let start = sys.millis()
+        let code = in_shell(sh, a, p, first)
+        if first.function == null && !equal(name, "why") && !equal(name, "fg") && !equal(name, "wait") &&
+            !equal(name, "source") && !equal(name, ".") {
+            jobs.builtin_result(sh, name, code, start)
+        }
+        return code
+    }
+
+    // A single shared barrier prevents a fast first stage from exiting
+    // or reading the tty before the process group is fully assembled.
+    let grouped = sh.tty >= 0 || (pipe.background && !sh.child)
+    var barrier = 0
+    if grouped && sys.pipe(&barrier) < 0 { return complain("job", "cannot create a start pipe") }
+    let j = jobs.create(pipe.count, label)
+    var input = -1
+    var i = 0
+    var c = first
+    var err = 0
+    while c != null {
+        var pair = 0
+        if c.next != null {
+            err = sys.pipe(&pair)
+            if err < 0 { break }
+        }
+        let pid = os_fork()
+        if pid == 0 {
+            child(sh, a, p, c, input, pair, barrier, grouped, j.pgid, pipe.background && sh.tty < 0)
+            exit(1)
+        }
+        if pid < 0 { close_pair(pair); err = pid; break }
+        if grouped {
+            if i == 0 { j.pgid = pid }
+            sys.set_group(pid, j.pgid)
+        }
+        let stage = j.stages + i
+        stage.name = dup(j.a, command_name(c))
+        stage.pid = pid
+        if input >= 0 { os_close(input); input = -1 }
+        if pair != 0 { os_close(pair >> 32); input = pair & 0xffffffff }
+        i += 1
+        c = c.next
+    }
+    if input >= 0 { os_close(input) }
+    if err == 0 && !pipe.background && !jobs.handoff(sh, j) { err = -1 }
+    if err < 0 {
+        while i > 0 {
+            i -= 1
+            let pid = j.stages[i].pid
+            sys.signal(pid, 9)
+            var status = 0
+            sys.wait(pid, &status, 0)
+        }
+        close_pair(barrier)
+        release(j.a)
+        return failure("pipeline", err)
+    }
+    close_pair(barrier)
+    if pipe.background {
+        sh.background = j.stages[j.count - 1].pid
+        jobs.park(sh, a, j)
+        return 0
+    }
+    let code = jobs.wait_for(sh, j)
+    jobs.reclaim(sh, j)
+    if jobs.finished(j) { jobs.remember(sh, j) }
+    else { jobs.park(sh, a, j) }
+    code
+}

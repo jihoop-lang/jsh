@@ -1,0 +1,164 @@
+// Small integer expressions for $((...)). No assignment or command
+// execution is permitted, so previews can evaluate them directly.
+import "common.jhp" *
+import "env.jhp" as env
+
+const VALUE = 1
+const VARIABLE = 2
+const NEGATE = 3
+const NOT = 4
+const EQ = 5
+const NE = 6
+const LE = 7
+const GE = 8
+
+struct Expr {
+    op: i64, n: i64, name: *u8, left: *Expr, right: *Expr
+}
+
+pub struct Tree {
+    a: *Arena, s: *u8, at: i64, nodes: i64, root: *Expr, error: *u8
+}
+
+fn spaces(t: *Tree) {
+    while space(t.s[t.at]) { t.at += 1 }
+}
+
+fn node(t: *Tree, op: i64) -> *Expr {
+    let x = alloc(t.a, size_of(Expr)) as *Expr
+    x.op = op
+    t.nodes += 1
+    if t.nodes > 256 { t.error = "arithmetic expression exceeds 256 terms" }
+    x
+}
+
+fn primary(t: *Tree) -> *Expr {
+    spaces(t)
+    let c = t.s[t.at]
+    if c == '(' || c == '-' || c == '+' || c == '!' {
+        let x = node(t, if c == '-' { NEGATE } else { NOT })
+        if t.error != null { return x }
+        t.at += 1
+        if c == '(' {
+            let value = expression(t, 1)
+            if t.error != null { return value }
+            if t.s[t.at] == ')' { t.at += 1 }
+            else { t.error = "expected ')' in arithmetic expression" }
+            return value
+        }
+        x.left = primary(t)
+        if c == '+' { return x.left }
+        return x
+    }
+    if digit(c) {
+        let x = node(t, VALUE)
+        while digit(t.s[t.at]) {
+            x.n = x.n * 10 + t.s[t.at] as i64 - 48
+            t.at += 1
+        }
+        return x
+    }
+    if c == '$' { t.at += 1 }
+    let n = name_end(t.s + t.at)
+    if n == 0 { t.error = "expected an integer, variable or '('"; return null }
+    let x = node(t, VARIABLE)
+    x.name = substring(t.a, t.s + t.at, n)
+    t.at += n
+    x
+}
+
+fn operator(s: *u8) -> i64 {
+    if s[0] < 32 { return 0 }
+    if starts(s, "==") { return EQ }
+    if starts(s, "!=") { return NE }
+    if starts(s, "<=") { return LE }
+    if starts(s, ">=") { return GE }
+    s[0] as i64
+}
+
+fn precedence(op: i64) -> i64 {
+    if op == EQ || op == NE { return 1 }
+    if op == LE || op == GE || op == 60 || op == 62 { return 2 }
+    if op == 43 || op == 45 { return 3 }
+    if op == 42 || op == 47 || op == 37 { return 4 }
+    0
+}
+
+fn expression(t: *Tree, min: i64) -> *Expr {
+    var x = primary(t)
+    while t.error == null {
+        spaces(t)
+        let op = operator(t.s + t.at)
+        let prec = precedence(op)
+        if prec < min { break }
+        let parent = node(t, op)
+        t.at += if op <= GE { 2 } else { 1 }
+        parent.left = x
+        parent.right = expression(t, prec + 1)
+        x = parent
+    }
+    x
+}
+
+pub fn parse(a: *Arena, s: *u8) -> *Tree {
+    let t = alloc(a, size_of(Tree)) as *Tree
+    t.a = a
+    t.s = s
+    t.root = expression(t, 1)
+    if t.error == null {
+        if starts(s + t.at, "))") { t.at += 2 }
+        else { t.error = "expected '))' after arithmetic expression" }
+    }
+    t
+}
+
+struct Eval { vars: *env.Map, error: *u8 }
+
+fn eval(e: *Eval, x: *Expr) -> i64 {
+    let op = x.op
+    if op == VALUE { return x.n }
+    if op == VARIABLE {
+        let s = env.get(e.vars, x.name)
+        if s[0] == 0 { return 0 }
+        let neg = s[0] == '-'
+        var i = if neg || s[0] == '+' { 1 } else { 0 }
+        if !digit(s[i]) { e.error = x.name; return 0 }
+        var n = 0
+        while digit(s[i]) {
+            n = n * 10 + s[i] as i64 - 48
+            i += 1
+        }
+        if s[i] != 0 { e.error = x.name }
+        return if neg { -n } else { n }
+    }
+    let l = eval(e, x.left)
+    if op == NEGATE { return -l }
+    if op == NOT { return if l == 0 { 1 } else { 0 } }
+    let r = eval(e, x.right)
+    if op == 43 { return l + r }
+    if op == 45 { return l - r }
+    if op == 42 { return l * r }
+    if op == 47 || op == 37 {
+        if r == 0 { e.error = "division by zero"; return 0 }
+        if l == -9223372036854775807 - 1 && r == -1 {
+            e.error = "division overflow"
+            return 0
+        }
+        return if op == 47 { l / r } else { l % r }
+    }
+    if (op == EQ && l == r) || (op == NE && l != r) || (op == LE && l <= r) ||
+        (op == GE && l >= r) || (op == 60 && l < r) || (op == 62 && l > r) { return 1 }
+    0
+}
+
+pub fn evaluate(a: *Arena, t: *Tree, vars: *env.Map, error: **u8) -> *u8 {
+    var e = zeroed(Eval)
+    e.vars = vars
+    let n = eval(&e, t.root)
+    if e.error != null {
+        *error = if alpha(e.error[0]) && valid_name(e.error) {
+            join(a, e.error, " is not an integer")
+        } else { e.error }
+    }
+    decimal(a, n)
+}

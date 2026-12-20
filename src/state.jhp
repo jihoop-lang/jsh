@@ -1,0 +1,96 @@
+import "common.jhp" *
+import "env.jhp" as env
+
+// Kernel termios is 36 bytes on both Linux targets.
+pub struct Modes { a: i64, b: i64, c: i64, d: i64, e: i64, valid: bool }
+
+pub struct Watch { fd: i64, mask: i64, mem: *Arena, event: *u8 }
+
+pub struct Entry {
+    line: *u8, dir: *u8, dest: *u8, status: i64, ms: i64, stages: *u8
+}
+
+pub struct History {
+    a: *Arena, path: *u8, entries: *Entry, n: i64, bytes: i64, warned: bool
+}
+
+pub struct Stage {
+    name: *u8, pid: i64, code: i64, elapsed: i64, stopped: bool, signal: i64
+}
+
+// A job owns a separate arena. It can outlive its input line when
+// suspended or backgrounded, or become the report displayed by 'why'.
+pub struct Job {
+    a: *Arena, id: i64, pgid: i64, start: i64, label: *u8
+    stages: *Stage, count: i64, notified: bool, next: *Job
+    before: Modes, suspended: Modes
+}
+
+// Each active evaluator borrows one scratch arena. Recursion (functions,
+// source, substitutions) needs distinct storage until the caller returns.
+pub struct Scratch { a: *Arena, next: *Scratch }
+
+pub struct Shell {
+    mem: *Arena, free: *Scratch
+    vars: env.Map, aliases: env.Map, functions: env.Map, history: History
+    status: i64, pid: i64, argc: i64, argv: **u8, exiting: bool
+    interactive: bool, tty: i64, group: i64, pipefail: bool
+    last: *Job, jobs: *Job, next_id: i64, background: i64, reports: i64
+    depth: i64, child: bool, private: bool
+    loops: i64, flow: i64, returning: bool, cancelled: bool, guard: *Watch
+}
+
+pub fn borrow(sh: *Shell) -> *Scratch {
+    var s = sh.free
+    if s != null { sh.free = s.next }
+    else {
+        s = alloc(sh.mem, size_of(Scratch)) as *Scratch
+        s.a = arena()
+    }
+    s
+}
+
+pub fn recycle(sh: *Shell, s: *Scratch) {
+    reset_arena(s.a)
+    s.next = sh.free
+    sh.free = s
+}
+
+pub fn variable(sh: *Shell, name: *u8) -> *u8 { env.get(&sh.vars, name) }
+
+// Even with last-stage status, a failed earlier stage should be visible
+// at the prompt, searchable in history and excluded from suggestions.
+pub fn stage_codes(sh: *Shell, a: *Arena, failures_only: bool) -> *u8 {
+    let j = sh.last
+    if failures_only && (j == null || j.count < 2) { return "" }
+    if j == null { return decimal(a, sh.status) }
+    let b = buffer(a)
+    var i = 0
+    var failed = false
+    while i < j.count {
+        if i > 0 { push(b, if failures_only { 124 } else { 32 }) }
+        if j.stages[i].code != 0 { failed = true }
+        number(b, j.stages[i].code)
+        i += 1
+    }
+    if failures_only && !failed { return "" }
+    str(b)
+}
+
+pub fn parameter(sh: *Shell, a: *Arena, key: *u8) -> *u8 {
+    if equal(key, "?") { return decimal(a, sh.status) }
+    if equal(key, "$") { return decimal(a, sh.pid) }
+    if equal(key, "!") {
+        if sh.background == 0 { return "" }
+        return decimal(a, sh.background)
+    }
+    if equal(key, "#") { return decimal(a, sh.argc - 1) }
+    if equal(key, "@") || equal(key, "*") { return words(a, sh.argv + 1, sh.argc - 1) }
+    if equal(key, "PIPESTATUS") { return stage_codes(sh, a, false) }
+    if digit(key[0]) {
+        let n = natural(key)
+        if n < 0 || n >= sh.argc { return "" }
+        return sh.argv[n]
+    }
+    variable(sh, key)
+}

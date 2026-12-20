@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}} · jsh</title>
+  <meta name="description" content="{{title}} · {{if ko jihoop으로 만든 Linux 셸 jsh 사용 설명서|The manual for jsh, a native Linux shell written in jihoop}}">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="{{root}}assets/rabbit.svg">
+  <link rel="preload" href="{{root}}assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{root}}fonts.css">
+  <script>
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem('jsh-theme') || ''
+      localStorage.setItem('jsh-lang', document.documentElement.lang)
+    } catch {}
+  </script>
+  {{head}}
+  <link rel="stylesheet" href="{{root}}docs.css">
+  <script defer src="{{root}}docs.js"></script>
+</head>
+<body class="folio">
+  <a href="#content" class="folio-skip">{{if ko 본문으로 이동|Skip to content}}</a>
+  <header class="folio-top">
+    <div class="identity">
+      <a class="folio-brand" href="{{root}}?lang={{lang}}"><img src="{{root}}assets/rabbit.svg" width="28" height="28" alt="">jsh</a>
+      <a href="{{book}}">{{if ko 문서|Docs}}</a>
+    </div>
+    {{search}}
+    <nav class="tools" aria-label="{{if ko 도구|Tools}}">
+      <a class="try" href="{{root}}?lang={{lang}}#preview">{{if ko 미리보기|Try jsh}}</a>
+      <a class="github" href="https://github.com/jihoop-lang/jsh">GitHub</a>
+      {{languages}}
+      <button id="theme" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path class="moon" d="M20.5 14A9 9 0 0 1 10 3.5a9 9 0 1 0 10.5 10.5Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g></svg>
+      </button>
+    </nav>
+  </header>
+  <div class="folio-layout">
+    <details class="folio-menu" open>
+      <summary>{{if ko 목차|Contents}} <span>v{{version}}</span></summary>
+      <nav aria-label="{{if ko 문서 목차|Manual}}">{{navigation}}</nav>
+    </details>
+    <main id="content">
+      <div class="chapter">{{group}}</div>
+      <article>{{body}}</article>
+      <nav class="folio-turn" aria-label="{{if ko 앞뒤 문서|Reading order}}">{{previous}}{{next}}</nav>
+      <footer>
+        <a href="{{source}}">{{if ko 원문 보기|View source}}</a>
+        <a href="{{root}}?lang={{lang}}#install">{{if ko jsh 설치|Get jsh}}</a>
+        <a href="https://github.com/jihoop-lang/folio">{{if ko Folio로 제작|Built with Folio}}</a>
+      </footer>
+    </main>
+    <aside class="folio-rail">
+      <strong>{{if ko 이 페이지에서|On this page}}</strong>
+      <nav aria-label="{{if ko 이 페이지에서|On this page}}">{{toc}}</nav>
+    </aside>
+  </div>
+</body>
+</html>

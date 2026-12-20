@@ -1,0 +1,13 @@
+// x86-64 Linux calls not yet wrapped by libjihoop.
+pub const PIPE2 = 293
+pub const FCNTL = 72
+pub const ACCESS = 269
+pub const SETPGID = 109
+pub const GETPGID = 121
+pub const SIGACTION = 13
+pub const SIGMASK = 14
+pub const SIGNALFD = 289
+pub const FSTAT = 5
+pub const GETUID = 102
+pub const O_DIRECTORY = 65536
+pub const O_NOFOLLOW = 131072

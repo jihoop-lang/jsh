@@ -1,0 +1,74 @@
+# jsh · Jihoop Shell
+
+[Try the planner](https://jihoop-lang.github.io/jsh/#preview) ·
+[Manual](https://jihoop-lang.github.io/jsh/docs/) ·
+[한국어](README.ko.md) ·
+[Linux downloads](https://jihoop-lang.github.io/jsh/#install)
+
+jsh is an experimental native Linux shell written in [jihoop](https://github.com/jihoop-lang/jihoop).
+Inspect a command before pressing Enter, see which pipeline stage failed,
+and find a command you ran in this directory. The editor, parser and process
+launcher are part of jsh. Shell input goes directly to the jsh evaluator.
+
+## Preview a command
+
+```sh
+jsh --plan 'echo hello | tr a-z A-Z > greeting.txt'
+jsh -c 'false | true; why'
+```
+
+The first line prints a plan without creating a file. On a system with
+`/usr/bin/tr` and no existing `greeting.txt` it looks like this.
+
+```text
+1  builtin echo 'hello' |
+2  /usr/bin/tr 'a-z' 'A-Z'
+   stdout  create 'greeting.txt'
+```
+
+The second line runs a pipeline and explains why the overall status is 0
+even though `false` failed. Use `set -o pipefail` to propagate the rightmost
+failure. [How previews and pipeline reports work](docs/pipelines.md).
+
+## Start a session
+
+Download a [standalone binary and checksums](https://jihoop-lang.github.io/jsh/#install)
+for Linux x86-64 or AArch64, or build with jihoop 0.9.0. The build driver
+uses `$JIHOOP`, a sibling `../jihoop/out/jihoop` or `jihoop` on `PATH`.
+
+```sh
+git clone https://github.com/jihoop-lang/jsh.git
+cd jsh
+./dev
+./out/jsh --private --no-config
+```
+
+- Press **Ctrl-G** while typing to inspect arguments, glob matches and file writes.
+- Use **Tab** to complete a name and **Right** at the end to accept a suggestion.
+- Press **Ctrl-R** to search history. Filter by failure with **Ctrl-S** and by directory with **Alt-H**.
+- Run `jobs`, `fg`, `bg` and `wait` to manage jobs. Enter `help` for more keys.
+- Type `exit` to return to your original shell.
+
+This session uses in-memory history and skips the interactive startup file.
+See the [installation guide](docs/install.md) and [example config](examples/config.jsh)
+for everyday use. Keep running existing POSIX, bash, zsh and fish scripts
+with their own interpreters. [jsh scripting](docs/scripts.md) has its own rules.
+
+## Development
+
+```sh
+./dev test
+./out/jsh examples/greet.jsh Ada "Grace Hopper"
+./dev bench --runs 61
+```
+
+The tests run both debug and optimized builds with isolated home directories
+and controlling terminals. The [benchmarks](docs/benchmarks.md) compare small,
+reproducible workloads, including time to the first interactive command output.
+
+The [English](docs/README.md) and [Korean](docs/ko/README.md) manuals,
+[website](site/README.md) and [Pages workflow](.github/workflows/pages.yml)
+live in this repository. The browser uses the same command planner compiled to WebAssembly.
+
+[Apache-2.0](LICENSE). Two [vendored TUI modules](vendor/tui/README.md)
+support the offline build. Font licenses are included with the site assets.

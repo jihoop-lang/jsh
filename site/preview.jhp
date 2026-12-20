@@ -1,0 +1,34 @@
+// Use the native parser, expansion rules and --plan renderer. This
+// entry point has no evaluator or launcher and cannot run a command.
+import "../src/common.jhp" *
+import "../src/state.jhp" *
+import "../src/catalog.jhp" { description }
+import "../src/env.jhp" as env
+import "../src/files.jhp" as files
+import "../src/system.jhp" as sys
+import "../src/syntax.jhp" as syn
+import "../src/arithmetic.jhp" as arithmetic
+import "../vendor/tui/unicode.jhp" as uni
+include "../src/expand.jhp"
+
+fn capture_output(p: *Plan, t: *syn.Part) -> *u8 {
+    invalid(p, "$()", "execution is unavailable")
+    ""
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    if argc != 2 || length(argv[1]) > 2048 { return 2 }
+    let a = arena()
+    let sh = alloc(a, size_of(Shell)) as *Shell
+    sh.pid = 42
+    sh.argc = 1
+    sh.argv = argv
+    env.set(&sh.vars, "HOME", "/home/demo", true)
+    env.set(&sh.vars, "PWD", "/home/demo/project", true)
+    env.set(&sh.vars, "USER", "demo", true)
+    env.set(&sh.vars, "PATH", "/usr/bin", true)
+    let p = syn.parse(a, argv[1])
+    print(inspect_plan(sh, p))
+    if p.error != null { return 2 }
+    0
+}
