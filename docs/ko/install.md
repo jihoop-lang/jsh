@@ -47,7 +47,7 @@ install -m 755 "jsh-$(uname -m)-linux" "$HOME/.local/bin/jsh"
 
 ## 소스에서 빌드하기
 
-[jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0을 사용하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다. 명령 테스트에는 Jihoop Script가 필요합니다. 터미널 테스트에는 Python 3.10 이상과 기본 Linux 도구, 가상 터미널이 필요합니다.
+[jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0을 사용하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다. 테스트에는 Jihoop Script와 기본 Linux 도구, 가상 터미널이 필요합니다. 첫 실행 시 Git으로 고정된 버전의 tui 테스트 라이브러리를 받습니다.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git

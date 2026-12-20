@@ -47,7 +47,7 @@ Use `jsh` by name if that directory is in `PATH`. To remove it, delete the execu
 
 ## Build from source
 
-Use [jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0. The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. The tests also need Jihoop Script for command checks, Python 3.10 or newer, standard Linux utilities and a working pseudo-terminal.
+Use [jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0. The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. Tests use Jihoop Script, standard Linux utilities and a working pseudo-terminal. The first test run fetches the pinned tui testing library with Git.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git

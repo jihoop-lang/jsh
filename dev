@@ -31,11 +31,14 @@ case ${1:-build} in
         bindir=$(dirname "$(realpath "$(command -v "$script")")")
         work=$(mktemp -d "$root/out/test.XXXXXXXX")
         trap 'rm -rf "$work"' EXIT
+        "$script" build "$root/tests/terminal.jhps" -o "$work/terminal"
         for binary in jsh-debug jsh; do
             mkdir "$work/$binary"
             "$script" "$root/tests/commands.jhps" "$root/out/$binary" "$work/$binary" "$bindir"
+            mkdir "$work/$binary-tty"
+            ln -s "$root/out/$binary" "$work/$binary-tty/shell"
+            (cd "$work/$binary-tty" && "$work/terminal")
         done
-        python3 -B "$root/tests/terminal.py" "$root/out/jsh-debug" "$root/out/jsh"
         ;;
     bench)
         shift

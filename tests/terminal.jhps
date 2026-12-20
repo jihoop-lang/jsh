@@ -1,0 +1,272 @@
+// Run in a private HOME. The test-only package pins tui independently of jsh.
+import "@tui/testing/terminal.jhps" { send }
+import "@tui/testing/pty.jhp" { master_fd, slave_fd, resize, modes, worker_pipe, controlling,
+    foreground_group, spawn_piped, send_signal, finished, close_fd, receive }
+import "@std/re.jhps" as re
+
+let open_prompt = b"\x1b[?2004h"
+let close_prompt = b"\x1b[?2004l"
+let drawn = b"\x1b[?25h"
+let escape = re.compile(`\x1b\[[?0-9;]*[a-zA-Z~]`)
+let home = cwd()
+let history = home + "/state/jsh/history"
+var fd = -1
+var pid = -1
+var saved = []
+var pending = b""
+
+fn fixture(flags = "", extra = "") {
+    write_text("pty-program", `#!/bin/sh
+export PATH=/usr/bin:/bin TERM=xterm-256color LC_ALL=C DEMO=inherited
+export HOME="$PWD" XDG_CONFIG_HOME="$PWD/config" XDG_STATE_HOME="$PWD/state"
+` + extra + "\nexec ./shell " + flags + "\n")
+    assert(run(["chmod", "700", "pty-program"]).status == 0)
+}
+fn attrs() { [modes(fd, i) for i in range(5)] }
+fn take_until(marker) {
+    let deadline = monotonic_ns() + 3000000000
+    while !(marker in pending) {
+        let left = int((deadline - monotonic_ns()) / 1000000)
+        assert(left > 0, "timeout waiting for {marker}")
+        let packet = receive(fd, left)
+        assert(packet >= 0, "missing {marker} in {pending[-200:]}")
+        let raw = to_bytes(packet, 8, "little")
+        pending += raw[:raw[7]]
+    }
+    let end = pending.find(marker) + len(marker)
+    let result = pending[:end]
+    pending = pending[end:]
+    result
+}
+fn plain(data) { re.sub(escape, "", data.decode()).replace("\r", "") }
+fn keys(text) { send(fd, bytes(text)) }
+fn frame(text, expected = "") {
+    keys(text)
+    var view = plain(take_until(drawn))
+    while !(expected in view) { view = plain(take_until(drawn)) }
+    view
+}
+fn prompt() { [plain(take_until(open_prompt)), plain(take_until(drawn))] }
+fn execute(cmd, expected = null) {
+    keys(cmd + "\r")
+    take_until(close_prompt)
+    let result = prompt()
+    if expected != null { assert(result[0] == expected, "{cmd}: {result[0]} != {expected}") }
+    result
+}
+fn foreground(cmd, interrupt) {
+    keys(cmd + "\r")
+    take_until(close_prompt)
+    let deadline = monotonic_ns() + 3000000000
+    while foreground_group(fd) == pid {
+        assert(monotonic_ns() < deadline, "terminal was never handed to child")
+        sleep_ms(5)
+    }
+    assert(attrs() == saved)
+    keys(interrupt)
+    let result = prompt()
+    assert(foreground_group(fd) == pid)
+    result
+}
+fn wait_exit(code) {
+    let deadline = monotonic_ns() + 3000000000
+    var status = finished(pid)
+    while status == -1 {
+        assert(monotonic_ns() < deadline, "shell did not exit")
+        sleep_ms(5)
+        status = finished(pid)
+    }
+    pid = -1
+    assert(status == code << 8, "unexpected wait status {status}")
+}
+fn cleanup() {
+    if pid > 0 {
+        send_signal(pid, 9)
+        while finished(pid) == -1 { sleep_ms(1) }
+    }
+    close_fd(fd)
+}
+fn streaming() {
+    fixture()
+    let input = worker_pipe()
+    let output = worker_pipe()
+    assert(input >= 0 && output >= 0)
+    fd = output & 0xffffffff
+    pid = spawn_piped(input & 0xffffffff, output >> 32)
+    assert(pid > 0)
+    close_fd(input & 0xffffffff)
+    close_fd(output >> 32)
+    try {
+        send(input >> 32, b"echo streaming\n")
+        assert(take_until(b"\n") == b"streaming\n")
+        close_fd(input >> 32)
+        wait_exit(0)
+    } catch e { cleanup(); throw e }
+    close_fd(fd)
+}
+fn session(test, flags = "", status = 0, extra = "") {
+    fixture(flags, extra)
+    fd = master_fd()
+    let slave = slave_fd(fd)
+    assert(fd >= 0 && slave >= 0 && resize(slave, 96, 24) == 0)
+    saved = attrs()
+    pending = b""
+    pid = controlling(slave)
+    assert(pid > 0)
+    close_fd(slave)
+    try {
+        take_until(open_prompt)
+        let initial = plain(take_until(drawn))
+        assert((modes(fd, 1) & (11 << 32)) == 0)
+        test(initial)
+        wait_exit(status)
+        assert(attrs() == saved, "terminal settings leaked")
+    } catch e { cleanup(); throw e }
+    close_fd(fd)
+}
+fn editor(initial) {
+    assert("Ctrl-G" in initial)
+    execute("hello", "from-config\n")
+    execute("echo apple", "apple\n")
+    frame("echo app", "apple")
+    execute("\x1b[C", "apple\n")
+    execute("\x1b[A", "apple\n")
+    execute("echo 한글!\x1b[D\x7f국", "한국!\n")
+    execute("echo é\x7fA", "A\n")
+    execute("echo 🧑‍💻\x7fok", "ok\n")
+    execute("cho editing\x01e\x05!", "editing!\n")
+    execute("echo cut\x17\x19", "cut\n")
+    execute("echo abc\x7f\x1f", "abc\n")
+    execute("cat 한\t", "safe\n")
+    assert(!exists("bad"))
+    let matches = frame("cat shar\t", "shared-2")
+    assert("cat shared-" in matches && "shared-1" in matches)
+    execute("\t\t", "second\n")
+    execute("cat shar\t\x1b[Z", "second\n")
+    execute("echo shar\t\x1b\x1b[F", "shar\n")
+    execute("echo $DEM\t", "inherited\n")
+    for prefix, full in [["jihoop-script rep", "jihoop-script repl"], ["jpm ins", "jpm install"], ["jihoop bu", "jihoop build"]] {
+        frame(prefix + "\t", full)
+        keys("\x03")
+        take_until(close_prompt)
+        prompt()
+    }
+    frame("echo $(touch nested) >keep\x07", "overwrite")
+    assert(read_text("keep") == "original" && !exists("nested"))
+    keys("\x03")
+    take_until(close_prompt)
+    assert("[130]" in prompt()[1])
+    frame("sort <keep >./keep\x07", "[also input]")
+    keys("\x03")
+    take_until(close_prompt)
+    prompt()
+    assert(read_text("keep") == "original")
+    frame("\x12appl", "echo apple")
+    frame("\r", "echo apple")
+    execute("", "apple\n")
+    keys("\x1b[200~echo pasted\r\ntouch after")
+    frame("\x1b[201~", "touch after")
+    assert(!exists("after"))
+    execute("", "pasted\n")
+    assert(exists("after"))
+    frame("echo 'one\r", "unclosed single quote")
+    execute("two'", "one\ntwo\n")
+    frame("echo first |\r", "expected a command")
+    execute("tr a-z A-Z", "FIRST\n")
+    execute(" echo private", "private\n")
+    execute("fn jsh_greet {{ echo hi $1; }}; jsh_greet world", "hi world\n")
+    execute("jsh_gree\tuser", "hi user\n")
+    execute("false")
+    let failed = execute("history --failed")[0]
+    assert("false" in failed && !("echo private" in failed))
+    assert("feature/input" in execute("cd project", "")[1])
+    execute("echo fresh", "fresh\n")
+    execute("cd ..")
+    execute("echo fresh-global", "fresh-global\n")
+    execute("z proj", home + "/project\n")
+    frame("echo fre", "fresh")
+    execute("\x06", "fresh\n")
+    let here = execute("history --here")[0]
+    assert("echo fresh" in here && !("echo fresh-global" in here))
+    resize(fd, 25, 6)
+    take_until(drawn)
+    execute("echo " + "이" * 50, "이" * 50 + "\n")
+    resize(fd, 88, 18)
+    take_until(drawn)
+    assert("[1|0]" in execute("false | true", "")[1])
+    let why = execute("why")[0]
+    assert("false  exit 1" in why && "true  exit 0" in why)
+    assert("[1|0]" in execute("history --failed --here")[0])
+    let filtered = frame("\x12\x13\x1bh", "[here] [failed]")
+    assert("false | true" in filtered && !("echo fresh" in filtered))
+    frame("\x1b", "❯")
+    assert("130" in foreground("sleep 30 | cat", "\x03")[1])
+    assert("stopped" in foreground("sleep 30", "\x1a")[0])
+    assert("stopped" in execute("jobs")[0])
+    assert("running" in execute("bg %1")[0])
+    assert("130" in foreground("fg %1", "\x03")[1])
+    assert("stopped" in execute("sh ../pause")[0])
+    execute("fg", "restored\n")
+    for code in ["read value", "while true; do true; done"] {
+        keys("echo waiting; " + code + "\r")
+        take_until(close_prompt)
+        take_until(b"waiting\r\n")
+        sleep_ms(25)
+        keys("\x03")
+        assert("130" in prompt()[1])
+    }
+    assert("running" in execute("sleep 0.15 &")[0])
+    frame("echo draft", "echo draft")
+    take_until(b"done 0")
+    assert("echo draft" in plain(take_until(drawn)))
+    execute("", "draft\n")
+    execute("wait")
+    execute("true")
+    keys("\x04")
+}
+
+streaming()
+mkdir("config")
+mkdir("config/jsh")
+write_text("config/jsh/config.jsh", "alias hello='echo from-config'\n")
+mkdir("project")
+mkdir("project/.git")
+write_text("project/.git/HEAD", "ref: refs/heads/feature/input\n")
+write_text("한 글$HOME;touch bad", "safe\n")
+write_text("keep", "original")
+write_text("shared-1", "first\n")
+write_text("shared-2", "second\n")
+write_text("pause", `set -eu
+saved=$(stty -g)
+stty raw -echo
+raw=$(stty -g)
+kill -STOP $$
+actual=$(stty -g)
+stty "$saved"
+test "$actual" = "$raw" && echo restored
+`)
+session(editor)
+assert(run(["stat", "-c", "%a", history]).stdout == "600\n")
+let data = read_text(history)
+assert(!("echo private" in data) && !("touch nested" in data) && "echo apple" in data)
+session(fn(initial) {
+    frame("echo app", "apple")
+    execute("\x06", "apple\n")
+    assert("command not found" in execute("hello")[0])
+    assert("[1|0]" in execute("history --failed")[0])
+    keys("exit 4\r")
+}, "--no-config", 4)
+let before = read_text(history)
+session(fn(initial) {
+    execute("echo not-recorded", "not-recorded\n")
+    execute("\x1b[A", "not-recorded\n")
+    send_signal(pid, 15)
+}, "--private", 143)
+assert(read_text(history) == before)
+assert(run(["ln", "-s", home + "/keep", "unsafe"]).status == 0)
+session(fn(initial) {
+    assert("memory-only" in execute("echo safe")[0])
+    keys("\x04")
+}, extra='export JSH_HISTORY="$PWD/unsafe"')
+assert(read_text("keep") == "original")
+println("Streaming and controlling terminal sessions passed")
