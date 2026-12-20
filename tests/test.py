@@ -108,6 +108,15 @@ def functional(exe, home):
     check("sleep 0.01 & wait $!; echo $?", "0\n")
     check("sh -c 'exit 32' & wait %1", status=32)
     check("true & false & wait; jobs")
+    for option, expected in [("+o", 0), ("-o", 1)]:
+        # Wait for the listing itself to record completion, without
+        # guessing how long the background processes take to finish.
+        report = check(f"set {option} pipefail; false | true & jobs >jobs.txt; "
+                       "until grep -q 'done ' jobs.txt; do jobs >jobs.txt; done; "
+                       "cat jobs.txt; wait $!; echo $? $PIPESTATUS",
+                       out=None)
+        assert f"done {expected} [1|0]" in report, report
+        assert report.endswith(f"{expected} 1 0\n"), report
     check("wait %999", status=127, error="no such job")
     check("fg", status=1, error="controlling terminal")
     check("echo hello > 'with space'; echo there >> with\\ space; cat < 'with space' | tr a-z A-Z",
@@ -192,6 +201,16 @@ def functional(exe, home):
                 "for 9 in a; do :; done", "while false; do :", "done", "fn a { echo ok"):
         check("touch should-not-exist; " + bad, status=2, error="syntax")
     (home / "keep").write_text("unchanged")
+    (home / "keep-link").symlink_to("keep")
+    (home / "keep-hard").hardlink_to(home / "keep")
+    for name in ("keep", "./keep", "keep-link", "keep-hard"):
+        plan = run("--plan", "cat <keep | sort >" + name, out=None)
+        assert f"overwrite '{name}' [also input]" in plan, plan
+    for line in ("sort <keep >>keep", "echo keep >keep", "cat <keep >other",
+                 "cat </dev/null >/dev/null", "sort <<<'keep' >keep"):
+        assert "[also" not in run("--plan", line, out=None)
+    assert "[also an argument]" in run("--plan", "cat ./keep | sort > keep", out=None)
+    assert "[also input]" in run("--plan", "cat &>keep <keep-link", out=None)
     plan = run("--plan", "echo a/*.txt $(touch nested) | cat >keep && touch planned", out=None)
     run("--plan", "for f in x; do touch nested; done", out=None)
     assert "deferred target" in run("--plan", 'echo hi >"$(touch nested)"', out=None)
@@ -371,6 +390,11 @@ print("restored" if restored else "lost terminal modes")
         t.until(CLOSE)
         _, frame = t.prompt()
         assert "[130]" in frame
+        t.frame("sort <keep >./keep\007", "[also input]")
+        t.send("\003")
+        t.until(CLOSE)
+        t.prompt()
+        assert (home / "keep").read_text() == "original"
         t.frame("\022appl", "echo apple")
         t.frame("\r", "echo apple")
         t.run("", "apple\n")

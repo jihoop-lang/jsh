@@ -8,12 +8,12 @@ Each cell shows **median / 95th percentile** in milliseconds. Lower is faster. T
 
 | Workload | jsh 0.1.0 | zsh 5.9 | fish 4.0.2 | bash 5.2.37 |
 | --- | ---: | ---: | ---: | ---: |
-| `echo ready` | 0.182 / 0.244 | 0.753 / 1.035 | 0.958 / 1.253 | 0.557 / 0.753 |
-| 200 × `true` | 0.378 / 0.509 | 1.043 / 1.384 | 1.265 / 1.579 | 0.765 / 1.011 |
-| Pipeline | 0.608 / 0.710 | 1.476 / 1.755 | 1.373 / 1.596 | 1.145 / 1.357 |
-| Interactive echo | 1.145 / 1.371 | 2.123 / 2.428 | 6.548 / 7.218 | 1.636 / 1.930 |
+| `echo ready` | 0.180 / 0.248 | 0.769 / 1.013 | 0.945 / 1.239 | 0.578 / 0.755 |
+| 200 × `true` | 0.389 / 0.523 | 1.092 / 1.314 | 1.307 / 1.608 | 0.764 / 1.014 |
+| Pipeline | 0.573 / 0.720 | 1.453 / 1.796 | 1.390 / 1.688 | 1.144 / 1.315 |
+| Interactive echo | 1.130 / 1.315 | 2.102 / 2.344 | 6.509 / 7.088 | 1.647 / 1.831 |
 
-The interactive test measured 1.145 ms for jsh, 2.123 ms for zsh and 6.548 ms for fish at the median on this host. The values include Python’s process and terminal setup overhead. Small absolute differences vary with scheduling and other work on the machine.
+The interactive test measured 1.130 ms for jsh, 2.102 ms for zsh and 6.509 ms for fish at the median on this host. The values include Python’s process and terminal setup overhead. Small absolute differences vary with scheduling and other work on the machine.
 
 ## Procedure
 

@@ -71,7 +71,7 @@ function render({output: plan, status, error}) {
   else if (!plan) highlight(messages.empty, 'note')
   else {
     // The raw plan remains copyable. Never insert input as HTML.
-    const token = /(^\d+  | \|&?$)|('[^'\n]*')|(\boverwrite\b|\bappend\b|\bcreate\b)|(\[not (?:found|executable)\]|no matches.*$)|(^Deferred .*|^Snapshot .*)/gm
+    const token = /(^\d+  | \|&?$)|('[^'\n]*')|(\boverwrite\b|\bappend\b|\bcreate\b)|(\[not (?:found|executable)\]|\[also (?:input|an argument)\]|no matches.*$)|(^Deferred .*|^Snapshot .*)/gm
     let previous = 0
     for (const m of plan.matchAll(token)) {
       output.append(plan.slice(previous, m.index))

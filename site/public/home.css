@@ -224,7 +224,7 @@ footer .brand { margin-right: auto; font-size: 1.65rem; color: var(--ink) }
   .examples button { border: 0; font-size: .76rem; padding: .41rem .33rem }
   .under { font-size: .75rem; padding: .65rem .15rem 0 }
   .features, .install, footer { width: 88% }
-  .code pre { font-size: .81rem; padding: 1rem }
+  .code pre { font-size: .81rem; padding: 1rem; white-space: pre-wrap; overflow-wrap: anywhere }
   .links { gap: .75rem; font-size: .81rem }
 }
 @media (max-width: 370px) {

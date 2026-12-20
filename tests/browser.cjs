@@ -75,10 +75,12 @@ async function main() {
       assert(await page.isVisible('#workspace'))
       await page.keyboard.press('Escape')
       assert(!await page.isVisible('#workspace'))
-      for (const [index, text] of [[1, 'src/colors.jhp'], [2, '/home/demo/project'], [3, 'Deferred $(']]) {
+      for (const [index, text] of [[1, '[also input]'], [2, '/home/demo/project'], [3, 'Deferred $(']]) {
         await page.locator('[data-line]').nth(index).click()
         await see(text)
       }
+      await page.fill('#line', 'wc -l src/*.jhp')
+      await see('src/colors.jhp')
       await page.fill('#line', 'echo "안녕하세요" > notes.md')
       await page.press('#line', 'Control+g')
       await see("overwrite 'notes.md'")

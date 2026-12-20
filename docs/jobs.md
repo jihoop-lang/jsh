@@ -13,6 +13,8 @@ echo "$?"
 
 `jobs` shows job numbers and state. In an interactive shell a completion notification leaves the line you are editing in place.
 
+When a background pipeline finishes, the reported status follows the same [exit policy](pipelines.md) as `wait`. For `false | true &`, the default display is `done 0 [1|0]`. With `pipefail` enabled it is `done 1 [1|0]`. The numbers in brackets are the individual stage codes.
+
 ## Suspend and resume
 
 At a fresh prompt run `sleep 60` and press **Ctrl-Z**. Use the number shown by `jobs`. In a fresh session this is normally `%1`.

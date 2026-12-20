@@ -18,6 +18,18 @@ The [online preview](https://jihoop-lang.github.io/jsh/?lang=en#preview) has two
 
 The first command receives two separate paths. The second would replace `report.txt`. Change `>` to `>>` to append, or use a new filename to see `create`. Local output depends on your files and `PATH`.
 
+## Check for an input and output conflict
+
+Suppose `notes.md` is a regular file. Run only the preview below. A real output redirection can empty the file before the program reads it.
+
+```sh
+jsh --plan 'sort < notes.md > ./notes.md'
+```
+
+The output action shows `overwrite './notes.md' [also input]`. jsh checks all explicit input redirections in the same pipeline. On Linux it compares device and inode, so hard links and symlinks to an existing regular file count too. Choose a different output path before executing the command.
+
+`[also an argument]` is a weaker hint. The output path also appears among the arguments of an external command, possibly after a glob expansion. jsh compares the names ignoring leading `./` and cannot tell whether the program will read that argument. Both hints are advisory. They do not stop execution.
+
 ## What the plan knows
 
 jsh reads the current variables, command paths and directory entries. It does not run programs, evaluate `$(...)`, perform assignments, change directories or open redirection targets for writing. Command substitutions stay visible as deferred work. Control flow is marked without walking its branches.

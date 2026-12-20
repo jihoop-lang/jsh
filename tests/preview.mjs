@@ -23,6 +23,10 @@ try {
     'cat logs/*.log | sort > report.txt',
     'cat **/*.jhp',
     'wc -l src/*.jhp',
+    'sort < report.txt > ./report.txt',
+    'cat < notes.md | sort > notes.md',
+    'cat logs/*.log | sort > logs/api.log',
+    'cat < report.txt >> report.txt',
     'echo "$USER" ~ "$HOME" "→ 한글 🐇"',
     'echo "$(date)" >> report.txt',
     'echo $(touch secret) > "$(touch other)"',
@@ -45,6 +49,8 @@ try {
     assert.deepEqual(inspect(module, line), {output, status: 0}, line)
   }
   assert.equal(inspect(module, 'echo $PWD').output, "1  builtin echo '/home/demo/project'\n")
+  assert.match(inspect(module, 'sort < report.txt > ./report.txt').output, /\[also input\]/)
+  assert.match(inspect(module, 'cat logs/*.log | sort > logs/api.log').output, /\[also an argument\]/)
   assert.match(inspect(module, 'cat logs/*.log | sort > report.txt').output,
     /'logs\/api.log' 'logs\/web.log' \|\n2  \/usr\/bin\/sort\n   stdout  overwrite 'report.txt'/)
   assert.match(inspect(module, "echo '").output, /unclosed single/)

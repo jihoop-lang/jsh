@@ -61,9 +61,13 @@ pub fn variable(sh: *Shell, name: *u8) -> *u8 { env.get(&sh.vars, name) }
 // Even with last-stage status, a failed earlier stage should be visible
 // at the prompt, searchable in history and excluded from suggestions.
 pub fn stage_codes(sh: *Shell, a: *Arena, failures_only: bool) -> *u8 {
-    let j = sh.last
-    if failures_only && (j == null || j.count < 2) { return "" }
-    if j == null { return decimal(a, sh.status) }
+    if sh.last == null && !failures_only { return decimal(a, sh.status) }
+    job_codes(sh.last, a, failures_only)
+}
+
+pub fn job_codes(j: *Job, a: *Arena, failures_only: bool) -> *u8 {
+    if j == null { return "" }
+    if failures_only && j.count < 2 { return "" }
     let b = buffer(a)
     var i = 0
     var failed = false

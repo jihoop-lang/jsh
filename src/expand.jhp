@@ -194,7 +194,57 @@ fn quote(b: *Buffer, value: *u8) {
     push(b, 39)
 }
 
-fn preview_call(b: *Buffer, c: *Call) {
+// Inspect explicit '<' paths once per pipeline, before printing any
+// stage. An output may truncate the input of a different stage. For
+// ordinary arguments we can only report a spelling match, since we
+// don't know whether the program interprets them as filenames.
+fn inputs(a: *Arena, first: *Call) -> *Strings {
+    let ids = alloc(a, size_of(Strings)) as *Strings
+    var c = first
+    while c != null {
+        var r = c.red
+        while r != null {
+            if r.kind == syn.READ && !r.deferred {
+                let id = sys.regular_id(a, r.target)
+                if id != null { insert(a, ids, id) }
+            }
+            r = r.next
+        }
+        c = c.next
+    }
+    ids
+}
+
+fn relative_name(s: *u8) -> *u8 {
+    var p = s
+    while starts(p, "./") { p = p + 2 }
+    p
+}
+
+fn overlap(a: *Arena, first: *Call, ids: *Strings, path: *u8) -> *u8 {
+    let id = sys.regular_id(a, path)
+    if id == null { return "" }
+    var i = 0
+    while i < ids.n {
+        if equal(id, ids.v[i]) { return " [also input]" }
+        i += 1
+    }
+    let name = relative_name(path)
+    var c = first
+    while c != null {
+        if !c.builtin {
+            i = 1
+            while i < c.args.n {
+                if equal(name, relative_name(c.args.v[i])) { return " [also an argument]" }
+                i += 1
+            }
+        }
+        c = c.next
+    }
+    ""
+}
+
+fn preview_call(b: *Buffer, c: *Call, first: *Call, ids: *Strings) {
     var i = 0
     while i < c.prefix.n {
         let prefix = c.prefix.v[i]
@@ -234,6 +284,9 @@ fn preview_call(b: *Buffer, c: *Call) {
             else if sys.kind(r.target) == -2 { add(b, "  create ") }
             else { add(b, "  overwrite ") }
             quote(b, r.target)
+            if !r.deferred && (r.kind == syn.WRITE || r.kind == syn.BOTH) {
+                add(b, overlap(b.arena, first, ids, r.target))
+            }
         }
         r = r.next
     }
@@ -260,9 +313,10 @@ fn inspect_plan(sh: *Shell, parsed: *syn.Parse) -> *u8 {
             safe(b, p.what); add(b, ": "); safe(b, p.error); push(b, 10)
         } else {
             var c = p.first
+            let ids = inputs(a, c)
             var i = 1
             while c != null {
-                number(b, i); add(b, "  "); preview_call(b, c)
+                number(b, i); add(b, "  "); preview_call(b, c, p.first, ids)
                 if c.next != null { add(b, if c.pipe_error { " |&" } else { " |" }) }
                 push(b, 10)
                 i += 1

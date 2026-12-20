@@ -188,10 +188,16 @@ pub fn reclaim(sh: *Shell, j: *Job) {
     }
 }
 
-pub fn line(a: *Arena, j: *Job) -> *u8 {
+fn line(sh: *Shell, a: *Arena, j: *Job) -> *u8 {
     let b = buffer(a)
     push(b, 91); number(b, j.id); add(b, "] ")
-    if finished(j) { add(b, "done "); number(b, result(j, true)) }
+    if finished(j) {
+        // Report the status wait would return, including the breakdown
+        // when an earlier stage failed under last-stage semantics.
+        add(b, "done "); number(b, result(j, sh.pipefail))
+        let stages = job_codes(j, a, true)
+        if stages[0] != 0 { add(b, " ["); add(b, stages); push(b, 93) }
+    }
     else if running(j) { add(b, "running") }
     else { add(b, "stopped") }
     add(b, "  "); number(b, j.stages[j.count - 1].pid); add(b, "  ")
@@ -206,7 +212,7 @@ pub fn notify(sh: *Shell, a: *Arena) {
     var j = sh.jobs
     while j != null {
         if !j.notified && !running(j) {
-            put(2, "\r\x1b[J"); put(2, line(a, j)); put(2, "\r\n")
+            put(2, "\r\x1b[J"); put(2, line(sh, a, j)); put(2, "\r\n")
             j.notified = true
         }
         j = j.next
@@ -218,7 +224,7 @@ pub fn listing(sh: *Shell, a: *Arena, fd: i64, changes: bool) {
     var j = sh.jobs
     while j != null {
         if !changes || (!j.notified && !running(j)) {
-            put(fd, line(a, j)); put(fd, "\n")
+            put(fd, line(sh, a, j)); put(fd, "\n")
             j.notified = true
         }
         j = j.next
@@ -230,7 +236,7 @@ pub fn park(sh: *Shell, a: *Arena, j: *Job) {
     j.next = sh.jobs
     sh.jobs = j
     if sh.interactive {
-        put(2, line(a, j)); put(2, "\n")
+        put(2, line(sh, a, j)); put(2, "\n")
         j.notified = true
     }
 }
@@ -276,7 +282,7 @@ pub fn control(sh: *Shell, a: *Arena, mode: *u8, arg: *u8) -> i64 {
         }
         sys.signal(-j.pgid, 18)
     }
-    if bg { println(line(a, j)); return 0 }
+    if bg { println(line(sh, a, j)); return 0 }
     let code = wait_for(sh, j)
     if fg { reclaim(sh, j) }
     if finished(j) {

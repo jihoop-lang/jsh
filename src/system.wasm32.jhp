@@ -71,3 +71,8 @@ pub fn kind(path: *u8) -> i64 {
 }
 
 pub fn inspect(path: *u8, flags: i64) -> i64 { kind(path) }
+
+pub fn regular_id(a: *Arena, path: *u8) -> *u8 {
+    if kind(path) == REGULAR { return local(path) }
+    null
+}
