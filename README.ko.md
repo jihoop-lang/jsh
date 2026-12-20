@@ -1,5 +1,7 @@
 # jsh · Jihoop Shell
 
+[Jihoop 프로젝트](https://jihoop-lang.github.io/ko/) · [기여 안내](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.ko.md)
+
 [브라우저에서 미리보기](https://jihoop-lang.github.io/jsh/?lang=ko#preview) ·
 [한국어 문서](https://jihoop-lang.github.io/jsh/docs/ko/) ·
 [English](README.md) ·

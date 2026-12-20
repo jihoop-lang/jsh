@@ -19,7 +19,8 @@ use siblings named `jihoop` and `folio`. From the root of the jsh repository, ru
 ./dev site
 ./tests/site
 node tests/preview.mjs
-npx --yes http-server@14.1.1 out/site/dist -a 127.0.0.1 -p 8000 -c-1
+# Install the current Folio CLI with jpm install folio to preview the site.
+FOLIO_PORT=8000 folio serve out/site/dist
 ```
 
 The generated site is in `out/site/dist`. Visit `http://127.0.0.1:8000/`.

@@ -1,5 +1,7 @@
 # jsh · Jihoop Shell
 
+[The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
+
 [Try the planner](https://jihoop-lang.github.io/jsh/#preview) ·
 [Manual](https://jihoop-lang.github.io/jsh/docs/) ·
 [한국어](README.ko.md) ·
