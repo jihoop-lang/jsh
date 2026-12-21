@@ -1,5 +1,5 @@
 // Validate Folio output under the deployed /jsh/ base, offline.
-import "@std/testing.jhps" { run_checked }
+import "@std/testing.jhps" { image_code_size, run_checked }
 import "@std/path.jhps" as path
 import "@std/re.jhps" as re
 let site = "out/site/dist"
@@ -124,11 +124,11 @@ assert(checked([binary, "-c", 'source "$1"; alias gs', "demo", path.absolute("ex
 let downloads = site + "/downloads"
 let hashes = {name: digest for digest, name in read_text(downloads + "/SHA256SUMS").trim().split("\n").map(split)}
 assert(sorted(hashes.keys()) == ["jsh-aarch64-linux", "jsh-x86_64-linux"])
-for arch, machine in [["x86_64", 62], ["aarch64", 183]] {
+for arch in ["x86_64", "aarch64"] {
     let name = "jsh-{arch}-linux"
     let source = path.absolute("{downloads}/{name}")
     let data = read_bytes(source)
-    assert(data[:6] == b"\x7fELF\x02\x01" && int_from_bytes(data[18:20], "little") == machine)
+    assert(image_code_size(data, arch) > 0)
     assert(checked(["sha256sum", source]).split()[0] == hashes[name])
     assert("downloads/" + name in home.links)
     if arch == checked(["uname", "-m"]).trim() {
