@@ -40,9 +40,7 @@ case ${1:-build} in
             mkdir "$work/$binary"
             "$script" "$root/tests/commands.jhps" "$root/out/$binary" "$work/$binary" "$bindir"
             mkdir "$work/$binary-tty"
-            ln -s "$root/out/$binary" "$work/$binary-tty/shell"
-            ln -s "$bindir/jihoop-script" "$work/$binary-tty/script"
-            (cd "$work/$binary-tty" && "$work/terminal")
+            (cd "$work/$binary-tty" && "$work/terminal" "$root/out/$binary" "$bindir/jihoop-script")
         done
         "$root/tests/login" "$bindir/jihoop-script"
         ;;

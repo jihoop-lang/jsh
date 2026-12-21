@@ -17,13 +17,13 @@ The interactive test measured 1.130 ms for jsh, 2.102 ms for zsh and 6.509 ms fo
 
 ## Procedure
 
-The current Jihoop Script driver includes a small shell launcher in the interactive timing. The sample above used the earlier Python driver. Rerun all shells together for comparisons.
+The current Jihoop Script driver passes arguments and environment variables directly to the executable. The sample above used the earlier Python driver. Rerun all shells together for comparisons.
 
 The [benchmark driver](https://github.com/jihoop-lang/jsh/blob/main/tests/bench.jhps) shuffles the shell order on every pass with a fixed seed. Each case runs five warm-ups followed by 61 measurements per shell. A temporary home directory, `LC_ALL=C` and `TERM=xterm-256color` keep the environment small. The flags are `jsh --no-config --private`, `zsh -f`, `fish -N` and `bash --noprofile --norc`. System startup files can still differ.
 
 - The first three cases measure from process launch to exit, check the output and reject errors. The second runs `true` 200 times followed by `echo done`.
 - The pipeline runs `echo shell | tr a-z A-Z | cat` and checks for `SHELL`.
-- The interactive case opens a new controlling pseudo-terminal, times from fork, waits for the shell to enter editing mode, sends `echo JSH"BENCH"` and stops at the first complete `JSHBENCH` output line. The quotes distinguish the typed line from the result. It excludes shell shutdown.
+- The interactive case opens a pseudo-terminal, then starts timing just before the native launch call. The child takes control of the terminal. Once the shell enters editing mode, the driver sends `echo JSH"BENCH"` and stops at the first complete `JSHBENCH` output line. The quotes distinguish the typed line from the result. This excludes shell shutdown.
 
 ## Reproduce
 

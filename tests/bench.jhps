@@ -1,8 +1,8 @@
 // Interleaved startup measurements with an empty HOME and no user rc.
 import "@std/testing.jhps" { run_checked, with_cleanup }
 import "@std/statistics.jhps" { median }
-import "@tui/testing/terminal.jhps" { send, terminal_pair, track_child }
-import "@tui/testing/pty.jhp" { modes, controlling }
+import "@tui/testing/terminal.jhps" { send, terminal_pair, start_child }
+import "@tui/testing/pty.jhp" { modes }
 
 var runs = 101
 var tty = true
@@ -40,17 +40,11 @@ fn shuffle() {
         order[j] = tmp
     }
 }
-fn quote(word) { "'" + word.replace("'", "'\\''") + "'" }
 fn interactive(argv) {
-    let cmd = [quote(word) for word in argv].join(" ")
-    write_text("pty-program", `#!/bin/sh
-export HOME="$PWD" LC_ALL=C TERM=xterm-256color HISTFILE=/dev/null fish_history=""
-` + "export PATH=" + quote(env("PATH")) + "\nexec " + cmd + "\n")
-    run_checked(["chmod", "700", "pty-program"])
     with_cleanup(fn(defer) {
         let fd, slave, close_slave = terminal_pair(defer, 80, 24)
         let start = monotonic_ns()
-        track_child(defer, controlling(slave))
+        start_child(defer, argv, slave, slave, slave, options.env, controlling=true)
         close_slave()
         var sent = false
         var data = b""
@@ -81,7 +75,7 @@ fn measure(argv, program, expected) {
 }
 let samples = [["echo", "echo ready", "ready\n"], ["200 builtins", "true; " * 200 + "echo done", "done\n"],
                ["pipeline", "echo shell | tr a-z A-Z | cat", "SHELL\n"]]
-if tty { samples.push(["interactive echo (fork to output)", null, null]) }
+if tty { samples.push(["interactive echo (launch to output)", null, null]) }
 println("{runs} runs per case, wall time in ms including process startup")
 for label, program, expected in samples {
     let timings = {name: [] for name in shells.keys()}

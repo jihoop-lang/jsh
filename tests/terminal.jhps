@@ -1,7 +1,7 @@
 // Run in a private HOME. The test-only package pins tui independently of jsh.
 import "@std/testing.jhps" { run_checked, with_cleanup }
-import "@tui/testing/terminal.jhps" { send, frame_reader, terminal_pair, piped_child, track_child, wait_child }
-import "@tui/testing/pty.jhp" { resize, modes, controlling, foreground_group, send_signal }
+import "@tui/testing/terminal.jhps" { send, frame_reader, terminal_pair, piped_child, start_child, wait_child }
+import "@tui/testing/pty.jhp" { resize, modes, foreground_group, send_signal }
 import "@std/re.jhps" as re
 
 let open_prompt = b"\x1b[?2004h"
@@ -15,12 +15,14 @@ var pid = -1
 var saved = []
 var take_until = null
 
-fn fixture(flags = "", extra = "") {
-    write_text("pty-program", `#!/bin/sh
-export PATH=/usr/bin:/bin TERM=xterm-256color LC_ALL=C DEMO=inherited
-export JIHOOP_SCRIPT="$PWD/script" HOME="$PWD" XDG_CONFIG_HOME="$PWD/config" XDG_STATE_HOME="$PWD/state"
-` + extra + "\nexec ./shell " + flags + "\n")
-    run_checked(["chmod", "700", "pty-program"])
+fn fixture(extra = {}) {
+    let vars = {"PATH": "/usr/bin:/bin", "TERM": "xterm-256color", "LC_ALL": "C",
+                "DEMO": "inherited", "HOME": home, "JIHOOP_SCRIPT": args[1],
+                "XDG_CONFIG_HOME": home + "/config", "XDG_STATE_HOME": home + "/state"}
+    for key, value in extra.items() {
+        if value == null { vars.pop(key) } else { vars[key] = value }
+    }
+    vars
 }
 fn attrs() { [modes(fd, i) for i in range(5)] }
 fn plain(data) { re.sub(escape, "", data.decode()).replace("\r", "") }
@@ -59,9 +61,8 @@ fn wait_exit(code) {
     assert(status == code << 8, "unexpected wait status {status}")
 }
 fn streaming() {
-    fixture()
     with_cleanup(fn(defer) {
-        let child, reader, writer, close_writer = piped_child(defer)
+        let child, reader, writer, close_writer = piped_child(defer, [args[0]], fixture())
         fd = reader
         pid = child
         take_until = frame_reader(fd, 3000)
@@ -71,14 +72,13 @@ fn streaming() {
         wait_exit(0)
     })
 }
-fn session(test, flags = "", status = 0, extra = "") {
-    fixture(flags, extra)
+fn session(test, flags = [], status = 0, extra = {}) {
     with_cleanup(fn(defer) {
         let master, slave, close_slave = terminal_pair(defer, 96, 24)
         fd = master
         saved = attrs()
         take_until = frame_reader(fd, 3000)
-        pid = track_child(defer, controlling(slave))
+        pid = start_child(defer, [args[0]] + flags, slave, slave, slave, fixture(extra), controlling=true)
         close_slave()
         take_until(open_prompt)
         let initial = plain(take_until(drawn))
@@ -292,7 +292,7 @@ session(fn(initial) {
     take_until(close_prompt)
     prompt()
     keys("exit 0\r")
-}, "--private --no-config", 0, "export JSH_GIT_STATUS=0")
+}, ["--private", "--no-config"], 0, {"JSH_GIT_STATUS": "0"})
 for i in range(9) { write_text("pick-" + str(i), str(i) + "\n") }
 mkdir("directory-with-a-long-name")
 mkdir("directory-with-a-long-name/한글")
@@ -326,7 +326,7 @@ session(fn(initial) {
     take_until(drawn)
     assert("…/한글/src" in execute("cd directory-with-a-long-name/한글/src", "")[1])
     keys("\x04")
-}, "--private --no-config")
+}, ["--private", "--no-config"])
 run_checked(["stat", "-c", "%a", history], stdout="600\n")
 let data = read_text(history)
 assert(!("echo private" in data) && !("touch nested" in data) && "echo apple" in data)
@@ -336,19 +336,19 @@ session(fn(initial) {
     assert("command not found" in execute("hello")[0])
     assert("[1|0]" in execute("history --failed")[0])
     keys("exit 4\r")
-}, "--no-config", 4)
+}, ["--no-config"], 4)
 let before = read_text(history)
 session(fn(initial) {
     execute("echo not-recorded", "not-recorded\n")
     execute("\x1b[A", "not-recorded\n")
     send_signal(pid, 15)
-}, "--private", 143)
+}, ["--private"], 143)
 assert(read_text(history) == before)
 run_checked(["ln", "-s", home + "/keep", "unsafe"])
 session(fn(initial) {
     assert("memory-only" in execute("echo safe")[0])
     keys("\x04")
-}, extra='export JSH_HISTORY="$PWD/unsafe"')
+}, extra={"JSH_HISTORY": home + "/unsafe"})
 assert(read_text("keep") == "original")
 println("Streaming and controlling terminal sessions passed")
 
@@ -370,7 +370,7 @@ fn wait_probe() {
     }
     read_text("probe").trim()
 }
-let git_env = 'export PATH="$PWD/tools:$PATH"'
+let git_env = {"PATH": home + "/tools:/usr/bin:/bin"}
 session(fn(initial) {
     assert("feature/input" in execute("cd project")[1])
     wait_probe()
@@ -389,27 +389,27 @@ session(fn(initial) {
     assert("feature/input" in execute("cd project")[1])
     execute("jobs", "")
     keys("\x04")
-}, "--private --no-config", 0, git_env)
+}, ["--private", "--no-config"], 0, git_env)
 assert(!exists("probe"))
 println("Background Git status, editing, cancellation and opt-out passed")
 
 // Profile exports must reach the interactive config, even with a minimal login PATH.
 mkdir(".local")
 mkdir(".local/bin")
-run_checked(["ln", "-s", home + "/script", ".local/bin/jihoop-script"])
+run_checked(["ln", "-s", args[1], ".local/bin/jihoop-script"])
 write_text("config/jsh/profile.jhps", `println("export\tDEMO\tprofile")`)
 write_text("config/jsh/config.jhps", `println("export\tDEMO\t" + env("DEMO") + "-config")`)
 session(fn(initial) {
     execute("echo $DEMO", "profile-config\n")
     keys("\x04")
-}, "--private --login", extra="unset JIHOOP_SCRIPT")
+}, ["--private", "--login"], extra={"JIHOOP_SCRIPT": null})
 session(fn(initial) {
     execute("echo $DEMO", "inherited-config\n")
     keys("\x04")
-}, "--private", extra="unset JIHOOP_SCRIPT")
+}, ["--private"], extra={"JIHOOP_SCRIPT": null})
 write_text("config/jsh/profile.jhps", "exit(3)")
 session(fn(initial) {
     execute("echo $DEMO", "inherited-config\n")
     keys("\x04")
-}, "--private -l", extra="unset JIHOOP_SCRIPT")
+}, ["--private", "-l"], extra={"JIHOOP_SCRIPT": null})
 println("Interactive login order, runtime fallback and profile failure recovery passed")
