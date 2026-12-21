@@ -1,7 +1,15 @@
 // One isolated home per binary. Keep the terminal and live-stream tests separate.
 import "@std/testing.jhps" { run_checked }
+import "@std/path.jhps" as path
 let exe = args[0]
 let home = args[1]
+// The shipped shell still builds with no network and no dependency cache.
+// A change to either copy should be reviewed when the test pin advances.
+let vendor = path.dirname(path.dirname(exe)) + "/vendor/tui/"
+for module in ["input.jhp", "unicode.jhp"] {
+    assert(read_bytes(vendor + module) == read_bytes(args[3] + "/src/" + module),
+           "vendor/tui/{module} differs from the TUI revision pinned by tests/jihoop.lock")
+}
 let environment = {
     "HOME": home, "PATH": "/usr/bin:/bin", "TERM": "xterm-256color",
     "LC_ALL": "C", "DEMO": "inherited", "XDG_CONFIG_HOME": home + "/config",

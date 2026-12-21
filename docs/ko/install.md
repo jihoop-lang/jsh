@@ -59,6 +59,8 @@ install -m 755 "jsh-$(uname -m)-linux" "$HOME/.local/bin/jsh"
 ## 소스에서 빌드하기
 
 현재 [jihoop 소스 트리](https://github.com/jihoop-lang/jihoop)로 빌드하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다. 테스트에는 Jihoop Script와 기본 Linux 도구, 가상 터미널이 필요합니다. 첫 실행 시 Git으로 고정된 버전의 tui 테스트 라이브러리를 받습니다.
+테스트에서는 `jihoop path tui`로 해당 버전을 찾아 jsh에 포함된 입력 처리와
+유니코드 모듈 두 개가 원본과 같은지도 확인합니다.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git

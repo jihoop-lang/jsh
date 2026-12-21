@@ -36,9 +36,11 @@ case ${1:-build} in
         work=$(mktemp -d "$root/out/test.XXXXXXXX")
         trap 'rm -rf "$work"' EXIT
         "$script" build "$root/tests/terminal.jhps" -o "$work/terminal"
+        tool=$(realpath "$(command -v "$compiler")")
+        tui=$(cd "$root/tests" && "$tool" path tui)
         for binary in jsh-debug jsh; do
             mkdir "$work/$binary"
-            "$script" "$root/tests/commands.jhps" "$root/out/$binary" "$work/$binary" "$bindir"
+            "$script" "$root/tests/commands.jhps" "$root/out/$binary" "$work/$binary" "$bindir" "$tui"
             mkdir "$work/$binary-tty"
             (cd "$work/$binary-tty" && "$work/terminal" "$root/out/$binary" "$bindir/jihoop-script")
         done
