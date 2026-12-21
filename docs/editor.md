@@ -2,6 +2,7 @@
 
 Start `jsh` in a terminal and type `help` for a quick reminder.
 The prompt shows the working directory and, when available, a Git branch.
+For long paths, the prompt keeps as many trailing directories as fit.
 A failed command adds its status. A marker like `[1|0]` means an earlier stage failed.
 
 ## Try an edit
@@ -18,12 +19,40 @@ Change `>` to `>>` and watch the output action change to `append`. Press **Esc**
 - File completion escapes spaces. For `cd` it offers directories. A mistyped command may get a spelling hint when run. jsh leaves the correction up to you.
 - A dim suffix comes from a successful command in your [history](history.md). At the end of the line press **Right** or **Ctrl-F** to take it. **Alt-F** takes a word.
 
+## Program arguments
+
+Type `git commit ` including the space to see up to six suggestions below the line. **Tab** inserts a unique match or opens a list. Try pressing Tab after each of these inputs.
+
+| Input | Completion |
+| --- | --- |
+| `tar --extr` | `--extract` |
+| `codex exec --js` | `--json` |
+| `codex resume --las` | `--last` |
+| `git commit --ame` | `--amend` |
+| `jihoop build --target aa` | `aarch64` |
+| `ls --color=al` | `--color=always` |
+| `curl -X PO` | `POST` |
+
+Press **Tab** after `ls ` or `ls -la ` to choose a path. Start an option with `ls -` or `ls --`. Pressing **Tab** after `ls --col` completes `--color=` and suggests values.
+
+After `tar `, look for common combinations to extract (`-xf`), create (`-czf`) or list (`-tf`) an archive. Complete paths after `tar -xf ` and directories after `tar -C ` or `codex --cd `. After `codex `, subcommands appear first.
+
+jsh uses built-in lists and [configured](scripts.md) `jsh.complete` entries. Configured options starting with `-` work after other arguments too. jsh also looks through the last 256 history entries for long options from successful commands with the same prefix. It takes only the name from `--name=value`.
+
+Completion never runs the program. For unfamiliar programs, typing `-` may suggest common options like `--help` and `--version`. Support varies by program. After `--` and a space, completion offers only files and directories.
+
+## Long lists and history search
+
+When completions fill more than one screen, use **Page Down** and **Page Up** to move through the list. A counter like `7/9` means you selected the seventh of nine candidates.
+
+The same keys work in **Ctrl-R** history search. Use **Tab** and **Shift-Tab** to move one result at a time and **Ctrl-W** to remove the last word of the query. **Enter** loads the selected command for editing. **Esc** restores your draft. On narrow screens, `@` marks the current directory filter and `!` marks the failure filter.
+
 ## Keyboard reference
 
 | Keys | Action |
 | --- | --- |
 | Ctrl-G or Alt-P | Toggle the live [execution plan](pipelines.md) |
-| Page Up, Page Down | Scroll a long preview |
+| Page Up, Page Down | Page through completions, history search or the execution plan |
 | Up, Down or Ctrl-P, Ctrl-N | Recall commands starting with what you typed |
 | Ctrl-R | Open history search |
 | Ctrl-S, Alt-H | In search, toggle failures or this directory |

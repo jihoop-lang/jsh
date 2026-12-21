@@ -1,4 +1,5 @@
 import "common.jhp" *
+import "arguments.jhp" as args
 import "state.jhp" *
 import "env.jhp" as env
 import "history.jhp" as hist
@@ -130,6 +131,28 @@ fn options(m: *Menu, q: *u8, list: *u8, category: *u8) {
         if p[n] == 0 { break }
         p = p + n + 1
     }
+}
+
+// For option names, keep the declared order and match case exactly.
+// In particular, -C and -c often have unrelated meanings.
+fn ordered(m: *Menu, q: *u8, list: *u8, detail: *u8, priority: i64) {
+    var p = list
+    var rank = priority
+    while p[0] != 0 {
+        let n = find(p, ' ')
+        let name = substring(m.a, p, n)
+        if starts(name, q) { offer(m, name, name, detail, rank, name[n - 1] == '=') }
+        if p[n] == 0 { break }
+        p = p + n + 1
+        rank -= 1
+    }
+}
+
+fn tar_modes(m: *Menu, q: *u8) {
+    let dash = q[0] == 0 || q[0] == '-'
+    ordered(m, q, if dash { "-xf -xzf -xvf -xzvf -xJf -xjf" } else { "xf xzf xvf xzvf xJf xjf" }, "extract archive", 9500)
+    ordered(m, q, if dash { "-czf -cf -cvf -czvf -cJf -cjf" } else { "czf cf cvf czvf cJf cjf" }, "create archive", 9499)
+    ordered(m, q, if dash { "-tf -tvf -tzf" } else { "tf tvf tzf" }, "list archive", 9498)
 }
 
 fn commands(m: *Menu, sh: *Shell, q: *u8) {
@@ -309,6 +332,12 @@ fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
         options(m, q, "build check doc emit-core repl run search --version --help", "jihoop-script")
     } else if equal(cmd, "jpm") {
         options(m, q, "deps doctor info init install list path remove run search sync tui update", "jpm")
+    } else if equal(cmd, "cargo") {
+        options(m, q, "add bench build check clean clippy doc fetch fmt init install new remove run test update", "cargo")
+    } else if equal(cmd, "npm") {
+        options(m, q, "ci exec init install list publish run start test uninstall update", "npm")
+    } else if equal(cmd, "docker") {
+        options(m, q, "build compose exec images inspect logs ps pull push restart run start stop", "docker")
     } else if equal(cmd, "history") {
         options(m, q, "--here --failed", "filter")
     } else if equal(cmd, "set") { options(m, q, "-o +o", "option") }
@@ -327,16 +356,60 @@ fn word_text(sh: *Shell, a: *Arena, w: *syn.Word) -> *u8 {
     str(b)
 }
 
-// Use the same token boundaries as the evaluator, including for an
-// unfinished quoted word, a redirection or the next stage of a pipe.
+// Reuse option names from successful invocations of arbitrary programs.
+// Only read a simple option in the same position. Never copy its value.
+fn learned(m: *Menu, h: *History, q: *u8) {
+    let prefix = substring(m.a, m.original, m.start)
+    if m.start == 0 || m.start > 512 || !space(prefix[m.start - 1]) { return }
+    var i = h.n
+    while i > 0 && h.n - i < 256 {
+        i -= 1
+        let entry = h.entries + i
+        if hist.failed(entry) || !starts(entry.line, prefix) { continue }
+        let flag = entry.line + m.start
+        if !starts(flag, "--") || !alpha(flag[2]) { continue }
+        var n = 3
+        while n < 80 && (alpha(flag[n]) || digit(flag[n]) || flag[n] == '-') { n += 1 }
+        if flag[n] == 0 || space(flag[n]) || flag[n] == '=' {
+            candidate(m, substring(m.a, flag, n), "history", q)
+        }
+    }
+}
+
 pub fn complete(a: *Arena, sh: *Shell, line: *u8, cursor: i64) -> *Menu {
+    let m = collect(a, sh, syn.parse(a, substring(a, line, cursor)), cursor, false)
+    m.original = dup(a, line)
+    m
+}
+
+// Reuse the editor's parse and skip filesystem providers for passive hints.
+pub fn hint(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64) -> *u8 {
+    if cursor == 0 || cursor > 4096 { return null }
+    if parsed.first == null || (parsed.first.next == null && parsed.first.last != null &&
+        parsed.first.last.words == parsed.first.last.last && !space(parsed.s[cursor - 1])) { return null }
+    let m = collect(a, sh, parsed, cursor, true)
+    if m.count == 0 { return null }
+    let b = buffer(a)
+    add(b, "  Tab  ")
+    var i = 0
+    while i < m.count && i < 6 {
+        if i > 0 { add(b, "  ") }
+        add(b, m.choices[i].label)
+        i += 1
+    }
+    if m.count > i { add(b, "  …") }
+    str(b)
+}
+
+fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool) -> *Menu {
     let m = menu(a)
     m.cursor = cursor
     m.start = cursor
     m.end = cursor
-    m.original = dup(a, line)
-    let s = substring(a, line, cursor)
-    let parsed = syn.parse(a, s)
+    let s = parsed.s
+    m.original = s
+    var prev = ""
+    var positional = false
     var pipe = parsed.first
     var cmd = ""
     var sub = ""
@@ -360,7 +433,7 @@ pub fn complete(a: *Arena, sh: *Shell, line: *u8, cursor: i64) -> *Menu {
                 m.start = cursor - length(w.raw)
                 target = w.red != 0
                 if w.raw[0] == '$' && name_end(w.raw + 1) + 1 == length(w.raw) {
-                    variables(m, sh, w.raw + 1, "$")
+                    if !passive { variables(m, sh, w.raw + 1, "$") }
                     return m
                 }
                 q = word_text(sh, a, w)
@@ -369,8 +442,11 @@ pub fn complete(a: *Arena, sh: *Shell, line: *u8, cursor: i64) -> *Menu {
             }
             if w.red != 0 && w.raw == null && w.red != syn.COPY { target = true }
             if w.red == 0 && (count > 0 || !w.assignment) {
-                if count == 0 && w.raw != null { cmd = w.raw }
-                if count == 1 && w.raw != null { sub = w.raw }
+                if w.raw == null { return m }
+                prev = w.raw
+                if count > 0 && equal(prev, "--") { positional = true }
+                if count == 0 { cmd = w.raw }
+                if count == 1 { sub = w.raw }
                 count += 1
             }
             w = w.next
@@ -380,41 +456,123 @@ pub fn complete(a: *Arena, sh: *Shell, line: *u8, cursor: i64) -> *Menu {
             if s[pos] == ';' || s[pos] == '\n' || s[pos] == '&' || s[pos] == '|' {
                 cmd = ""
                 count = 0
+                positional = false
                 target = false
             }
             pos += 1
         }
     }
-    if !target && (count == 0 || equal(cmd, "type") || equal(cmd, "which")) {
+    if target || positional {
+        if !passive { paths(m, sh, q, false, false) }
+        return m
+    }
+    if count == 0 || equal(cmd, "type") || equal(cmd, "which") {
+        if passive { return m }
         if q[find(q, '/')] != 0 { paths(m, sh, q, false, true) }
         else { commands(m, sh, q) }
-    } else if !target && (equal(cmd, "unset") || equal(cmd, "export")) {
-        variables(m, sh, q, "")
-    } else {
-        if !target && count == 1 && equal(cmd, "z") {
-            recent_dirs(m, sh, q)
-            return m
-        }
-        if !target && count == 1 {
-            subcommands(m, cmd, q)
-            var list = env.get(&sh.completions, cmd)
-            while list[0] != 0 {
-                let n = find(list, ' ')
-                if n > 0 { candidate(m, substring(a, list, n), "config", q) }
-                if list[n] == 0 { break }
-                list = list + n + 1
+        return m
+    }
+    if equal(cmd, "unset") || equal(cmd, "export") {
+        if !passive { variables(m, sh, q, "") }
+        return m
+    }
+    var configured = env.get(&sh.completions, cmd)
+    let alias = env.get(&sh.aliases, cmd)
+    if alias[0] != 0 {
+        let body = syn.parse(a, alias)
+        if body.first != null && body.first.first != null {
+            var part = body.first.first.words
+            if part != null && part.raw != null {
+                cmd = part.raw
+                part = part.next
+                if part != null && part.raw != null {
+                    sub = part.raw
+                    count += 1
+                }
             }
         }
-        if !target && count == 2 && equal(cmd, "git") &&
-            (equal(sub, "switch") || equal(sub, "checkout") || equal(sub, "merge") || equal(sub, "rebase")) {
-            git_refs(m, q)
+    }
+    cmd = files.basename(cmd)
+    if configured[0] == 0 { configured = env.get(&sh.completions, cmd) }
+    if count == 1 && equal(cmd, "z") {
+        if !passive { recent_dirs(m, sh, q) }
+        return m
+    }
+    let codex = equal(cmd, "codex")
+    let tar = equal(cmd, "tar")
+    let ls = equal(cmd, "ls")
+    if args.directory(cmd, prev) || args.file(cmd, prev) {
+        if !passive { paths(m, sh, q, args.directory(cmd, prev), false) }
+        return m
+    }
+    if codex && (equal(prev, "--model") || equal(prev, "-m") || equal(prev, "--profile") ||
+        equal(prev, "-p") || equal(prev, "--config") || equal(prev, "-c")) { return m }
+    let values = args.values(cmd, prev)
+    if values[0] != 0 {
+        options(m, q, values, prev)
+        return m
+    }
+    if starts(q, "--") && q[find(q, '=')] != 0 && starts(s + m.start, q) {
+        let n = find(q, '=') + 1
+        let key = substring(a, q, n - 1)
+        if args.directory(cmd, key) || args.file(cmd, key) {
+            m.start += n
+            if !passive { paths(m, sh, q + n, args.directory(cmd, key), false) }
+            return m
         }
-        if !target && count == 2 && equal(cmd, "jpm") {
-            if equal(sub, "deps") { options(m, q, "add fetch list remove update", "dependency") }
-            else if equal(sub, "run") || equal(sub, "remove") || equal(sub, "update") ||
-                equal(sub, "path") || equal(sub, "info") { packages(m, sh, q) }
+        let choices = args.values(cmd, if equal(key, "--color") && !codex { "--color=" } else { key })
+        if choices[0] != 0 {
+            m.start += n
+            options(m, q + n, choices, key)
+            return m
         }
-        if m.count == 0 || q[0] != 0 { paths(m, sh, q, !target && equal(cmd, "cd"), false) }
+    }
+    if count == 1 || equal(cmd, "history") { subcommands(m, cmd, q) }
+    if codex && count <= 2 {
+        ordered(m, q, args.codex_commands(sub), "codex", 9500)
+    }
+    if tar && count == 1 { tar_modes(m, q) }
+    var list = configured
+    while list[0] != 0 {
+        let n = find(list, ' ')
+        if n > 0 && (count == 1 || list[0] == '-') { candidate(m, substring(a, list, n), "config", q) }
+        if list[n] == 0 { break }
+        list = list + n + 1
+    }
+    if count == 2 && equal(cmd, "jpm") && equal(sub, "deps") {
+        options(m, q, "add fetch list remove update", "dependency")
+    }
+    var named = m.count > 0
+    if q[0] == '-' || (q[0] == 0 && !ls && (!tar || count == 1)) {
+        let flags = args.flags(cmd, sub)
+        if codex && (equal(sub, "resume") || equal(sub, "fork")) {
+            ordered(m, q, "--last --all", "session", 9600)
+        }
+        if codex && count >= 3 && (equal(sub, "exec") || equal(sub, "e")) && equal(prev, "resume") {
+            ordered(m, q, "--last --all", "session", 9600)
+        }
+        if ls || tar || codex {
+            ordered(m, q, flags, "option", 9200)
+            if m.count > 0 { named = true }
+        } else if flags[0] != 0 { options(m, q, flags, "option") }
+        let external = rt.description(cmd) == null && env.lookup(&sh.functions, cmd) == null
+        if external { learned(m, &sh.history, q) }
+        if m.count == 0 && q[0] == '-' && external && flags[0] == 0 && configured[0] == 0 {
+            options(m, q, "--help --version", "common")
+        }
+    }
+    if passive { return m }
+    let before = m.count
+    if count == 2 && equal(cmd, "git") &&
+        (equal(sub, "switch") || equal(sub, "checkout") || equal(sub, "merge") || equal(sub, "rebase")) {
+        git_refs(m, q)
+    }
+    if count == 2 && equal(cmd, "jpm") &&
+        (equal(sub, "run") || equal(sub, "remove") || equal(sub, "update") ||
+        equal(sub, "path") || equal(sub, "info")) { packages(m, sh, q) }
+    if m.count > before { named = true }
+    if m.count == 0 || (q[0] != '-' && (q[0] != 0 || !named)) {
+        paths(m, sh, q, equal(cmd, "cd"), false)
     }
     m
 }

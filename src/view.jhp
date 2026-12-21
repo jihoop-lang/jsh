@@ -114,21 +114,43 @@ fn indicator(e: *Editor) -> *u8 {
     ""
 }
 
+// Keep as many complete trailing components as fit, including the parent
+// when several projects have the same leaf directory.
+fn compact_path(e: *Editor, width: i64) -> *u8 {
+    let path = e.path
+    let n = length(path)
+    var remaining = uni.width(path, n)
+    if remaining <= width { return path }
+    var i = 0
+    while i < n {
+        let g = uni.glyph(path + i, n - i)
+        remaining -= g.cells
+        i += g.bytes
+        if path[i - 1] == '/' && remaining + 2 <= width {
+            return join(e.frame, "…/", path + i)
+        }
+    }
+    files.basename(path)
+}
+
 fn prompt(b: *Buffer, e: *Editor) -> i64 {
     let cols = e.tty.cols
+    if cols < 5 { return 0 }
     if cols < 12 { add(b, "> "); return 2 }
     var used = 0
     if e.search {
         paint(b, e, ACCENT)
         add(b, "find ")
         used = 5
-        if e.here && cols > 28 { add(b, "[here] "); used += 7 }
-        if e.failed && cols > 28 { add(b, "[failed] "); used += 9 }
-    } else {
-        var path = e.path
-        if uni.width(path, length(path)) > cols / 3 {
-            path = join(e.frame, "…/", files.basename(path))
+        if cols > 28 {
+            if e.here { add(b, "[here] "); used += 7 }
+            if e.failed { add(b, "[failed] "); used += 9 }
+        } else {
+            if e.here { add(b, "@ "); used += 2 }
+            if e.failed { add(b, "! "); used += 2 }
         }
+    } else {
+        let path = compact_path(e, cols / 3)
         paint(b, e, PATH)
         used = clip(b, path, cols / 3)
         if e.branch[0] != 0 && cols >= 40 {
@@ -214,6 +236,7 @@ fn input(b: *Buffer, e: *Editor, p: *syn.Parse, width: i64, commit: bool) -> i64
     var cursor = uni.width(s, pos)
     var i = 0
     var used = 0
+    if !commit && width < 2 { return 0 }
     if !commit && cursor >= width {
         while i < pos && cursor > width - 3 {
             let g = uni.glyph(s + i, pos - i)
@@ -227,7 +250,7 @@ fn input(b: *Buffer, e: *Editor, p: *syn.Parse, width: i64, commit: bool) -> i64
     var last = RESET
     while i < n {
         let g = uni.glyph(s + i, n - i)
-        if !commit && used + g.cells >= width && i + g.bytes != n {
+        if !commit && (used + g.cells > width || (used + g.cells == width && i + g.bytes != n)) {
             add(b, "›")
             break
         }
@@ -260,14 +283,32 @@ fn row(b: *Buffer, e: *Editor, text: *u8, style: i64) {
     paint(b, e, RESET)
 }
 
+fn panel_rows(e: *Editor) -> i64 {
+    let room = e.tty.rows - 1
+    if room > 7 { return 7 }
+    room
+}
+
+pub fn page_size(e: *Editor) -> i64 {
+    let room = panel_rows(e)
+    if room < 2 { return 1 }
+    if e.preview || e.menu.search || e.menu.count > room { return room - 1 }
+    room
+}
+
 fn menu(b: *Buffer, e: *Editor, room: i64) -> i64 {
-    var rows = room
     let m = e.menu
-    var header = 0
-    if m.search && rows >= 3 {
-        row(b, e, "  Ctrl-S failures   Alt-H here   Enter edit   Esc cancel", DIM)
-        header = 1
-        rows -= 1
+    let rows = page_size(e)
+    let header = room - rows
+    if header > 0 {
+        let hint = buffer(e.frame)
+        add(hint, "  ")
+        if m.index >= 0 && m.count > 0 { number(hint, m.index + 1); add(hint, "/") }
+        number(hint, m.count)
+        if m.count > rows { add(hint, "  PgUp/PgDn") }
+        if m.search { add(hint, "  Enter edit  Esc cancel  Ctrl-S failures  Alt-H here") }
+        else { add(hint, "  Tab cycle  Esc restore") }
+        row(b, e, str(hint), DIM)
     }
     if m.count == 0 {
         row(b, e, "  No match", DIM)
@@ -275,7 +316,7 @@ fn menu(b: *Buffer, e: *Editor, room: i64) -> i64 {
     }
     let width = e.tty.cols - 1
     var start = 0
-    if m.index >= rows { start = m.index - rows + 1 }
+    if m.index >= rows { start = (m.index / rows) * rows }
     var i = start
     while i < m.count && i - start < rows {
         let c = m.choices + i
@@ -305,9 +346,14 @@ fn preview(b: *Buffer, e: *Editor, p: *syn.Parse, rows: i64) -> i64 {
     var skip = e.scroll
     e.more = false
     if rows >= 2 {
-        row(b, e, "  Preview   Enter run   Esc close   PgUp/PgDn scroll", ACCENT)
+        let title = buffer(e.frame)
+        add(title, "  Preview")
+        if e.scroll > 0 { add(title, "  +"); number(title, e.scroll) }
+        add(title, "   Enter run   Esc close   PgUp/PgDn scroll")
+        row(b, e, str(title), ACCENT)
         count = 1
     }
+    let header = count
     if pos[0] == 0 && count < rows {
         row(b, e, "  Type a command to inspect it here", DIM)
         return count + 1
@@ -338,7 +384,7 @@ fn preview(b: *Buffer, e: *Editor, p: *syn.Parse, rows: i64) -> i64 {
         if pos[n] == 0 { break }
         pos = pos + n + 1
     }
-    if e.scroll > 0 && count <= 1 { e.scroll = 0; return preview(b, e, p, rows) }
+    if e.scroll > 0 && count == header { e.scroll = 0; return preview(b, e, p, rows) }
     count
 }
 
@@ -349,8 +395,7 @@ pub fn draw(e: *Editor, commit: bool) {
     let p = syn.parse(e.frame, str(e.text))
     let prefix = prompt(b, e)
     let cursor = prefix + input(b, e, p, e.tty.cols - prefix - 1, commit)
-    var rows = e.tty.rows - 1
-    if rows > 7 { rows = 7 }
+    let rows = panel_rows(e)
     var used = 0
     if commit { add(b, "\r\n") }
     else {
@@ -361,6 +406,9 @@ pub fn draw(e: *Editor, commit: bool) {
             else if e.continued && p.error != null {
                 row(b, e, join(e.frame, "  ↳ ", p.error), DIM)
                 used = 1
+            } else if e.pos == e.text.len {
+                let hint = complete.hint(e.frame, e.sh, p, e.pos)
+                if hint != null { row(b, e, hint, DIM); used = 1 }
             }
         }
         if used > 0 { add(b, "\x1b["); number(b, used); push(b, 65) }

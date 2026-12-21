@@ -1,11 +1,12 @@
 fn help() {
     println(`jsh  ·  Jihoop Shell
 
-  Tab / Shift-Tab    complete a command, path or variable
+  Tab / Shift-Tab    complete a command, option, value, path or variable
   Right / Ctrl-F     accept the dim suggestion at the end
   Up / Down          recall commands matching the current prefix
   Ctrl-R             search history, Enter to edit, Esc to cancel
   Ctrl-S / Alt-H     filter search by failure / current directory
+  PgUp / PgDn        page through completions, history search or preview
   Ctrl-G             inspect arguments, pipes and file writes
   Ctrl-A / Ctrl-E    start / end        Alt-B / Alt-F   move a word
   Ctrl-U / Ctrl-K    cut left / right  Ctrl-Y          paste cut text

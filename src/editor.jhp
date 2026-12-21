@@ -125,6 +125,7 @@ fn recall(e: *Editor, delta: i64) {
         if starts(s, str(e.draft)) && !equal(s, str(e.text)) {
             replace(e, s, length(s))
             e.index = i
+            e.scroll = 0
             return
         }
         i += delta
@@ -152,6 +153,18 @@ fn choose(e: *Editor, delta: i64) {
     if space_after { push(b, 32) }
     e.pos = b.len
     add(b, tail)
+}
+
+fn page(e: *Editor, back: bool) {
+    let m = e.menu
+    if m.count == 0 { return }
+    let step = view.page_size(e)
+    var target = if m.index < 0 { 0 } else { m.index }
+    if back { target -= step } else { target += step }
+    if target < 0 { target = 0 }
+    if target >= m.count { target = m.count - 1 }
+    if m.index < 0 { m.index = 0 }
+    choose(e, target - m.index)
 }
 
 fn tab(e: *Editor, back: bool) {
@@ -204,11 +217,15 @@ fn searching(e: *Editor, k: *key.Key) {
     } else if code == key.ESCAPE || ctrl(k, 'c') || ctrl(k, 'g') {
         e.menu = null
         e.search = false
-    } else if code == key.UP || ctrl(k, 'p') { choose(e, -1) }
+    } else if code == key.UP || ctrl(k, 'p') || (code == key.TAB && k.mods == key.SHIFT) { choose(e, -1) }
     else if code == key.DOWN || ctrl(k, 'n') || ctrl(k, 'r') || code == key.TAB { choose(e, 1) }
     else if ctrl(k, 's') { e.failed = !e.failed; refresh_search(e) }
     else if alt(k, 'h') { e.here = !e.here; refresh_search(e) }
-    else if code == key.BACKSPACE {
+    else if ctrl(k, 'w') {
+        e.query.len = previous_word(e.query, e.query.len)
+        while e.query.len > 0 && space(e.query.data[e.query.len - 1]) { e.query.len -= 1 }
+        refresh_search(e)
+    } else if code == key.BACKSPACE {
         e.query.len = uni.previous(e.query.data, e.query.len)
         refresh_search(e)
     } else if ctrl(k, 'u') { e.query.len = 0; refresh_search(e) }
@@ -254,10 +271,14 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
     let code = k.code
     let b = e.text
     if code == key.CLOSE { return EOF }
-    if code == key.RESIZE { return EDIT }
+    if code == key.RESIZE { e.scroll = 0; return EDIT }
     if code == key.WAKE { jobs.notify(e.sh, e.frame); return EDIT }
     e.message = null
     if code == key.PASTE_BEGIN { return paste(e) }
+    if e.menu != null && (code == key.PAGE_UP || code == key.PAGE_DOWN) {
+        page(e, code == key.PAGE_UP)
+        return EDIT
+    }
     if e.search { searching(e, k); return EDIT }
     if code == key.TAB { tab(e, k.mods == key.SHIFT); return EDIT }
     if e.menu != null {
@@ -306,8 +327,13 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
     }
     else if ctrl(k, 'r') { refresh_search(e) }
     else if ctrl(k, 'g') || alt(k, 'p') { e.preview = !e.preview; e.scroll = 0 }
-    else if e.preview && code == key.PAGE_DOWN && e.more { e.scroll += 1 }
-    else if e.preview && code == key.PAGE_UP && e.scroll > 0 { e.scroll -= 1 }
+    else if e.preview && code == key.PAGE_DOWN && e.more {
+        e.scroll += view.page_size(e)
+        e.more = false
+    } else if e.preview && code == key.PAGE_UP && e.scroll > 0 {
+        e.scroll -= view.page_size(e)
+        if e.scroll < 0 { e.scroll = 0 }
+    }
     else if code == key.UP || ctrl(k, 'p') { recall(e, -1) }
     else if code == key.DOWN || ctrl(k, 'n') { recall(e, 1) }
     else if code == key.HOME || ctrl(k, 'a') { e.pos = 0 }
@@ -332,6 +358,8 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
         let pos = e.pos
         e.pos = e.undo_pos
         e.undo_pos = pos
+        e.scroll = 0
+        e.index = -1
     } else if ctrl(k, 'l') { put(2, "\x1b[2J\x1b[H") }
     else if k.text != null && k.mods == 0 && uni.printable(code) { type_text(e, k.text, k.bytes) }
     EDIT

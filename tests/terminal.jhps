@@ -129,6 +129,7 @@ fn editor(initial) {
     execute("hello", "from-config\n")
     execute("\x1bg", "bound\n")
     execute("echo cust\t", "custom-choice\n")
+    execute("echo value --cus\t", "value --custom-flag\n")
     execute("echo apple", "apple\n")
     frame("echo app", "apple")
     execute("\x1b[C", "apple\n")
@@ -239,7 +240,7 @@ mkdir("config/jsh")
 write_text("config/jsh/config.jhps", `import "@std/jsh.jhps" as jsh
 jsh.alias("hello", "echo from-config")
 jsh.bind_alt("g", "echo bound")
-jsh.complete("echo", ["custom-choice"])
+jsh.complete("echo", ["custom-choice", "--custom-flag"])
 `)
 mkdir("project")
 mkdir("project/.git")
@@ -263,6 +264,105 @@ stty "$saved"
 test "$actual" = "$raw" && echo restored
 `)
 session(editor)
+write_text("argtool", "#!/bin/sh\necho called >> calls\n")
+assert(run(["chmod", "700", "argtool"]).status == 0)
+session(fn(initial) {
+    execute("alias gc='git commit'")
+    execute("./argtool run --local-option=value")
+    for input, hint, completed in [
+        ["git commit ", "--amend", "--ame"],
+        ["gc --ame", "--amend", ""],
+        ["echo ok | git log --onel", "--oneline", ""],
+        ["jihoop build --target ", "aarch64", "aa"],
+        ["./out/jsh --pri", "--private", ""],
+        ["tar ", "-xf", "-xf"],
+        ["tar -cz", "-czf", "f"],
+        ["tar xz", "xzf", "f"],
+        ["tar --extr", "--extract", ""],
+        ["codex ", "exec", "ex\t"],
+        ["codex --mod", "--model", ""],
+        ["codex exec --js", "--json", ""],
+        ["codex resume ", "--last", "--las"],
+        ["codex mcp ", "list", "li"],
+        ["codex --sandbox wo", "workspace-write", ""],
+        ["codex --sandbox=rea", "read-only", ""],
+        ["ls --color=al", "always", ""],
+        ["ls -l --hum", "--human-readable", ""],
+        ["./argtool run --loc", "--local-option", ""],
+    ] {
+        let screen = frame(input, hint)
+        assert("Tab" in screen)
+        let line = frame(completed + "\t", hint + " ")
+        assert(hint + " " in line.split("\n")[0], "completion: {line}")
+        keys("\x03")
+        take_until(close_prompt)
+        prompt()
+    }
+    frame("ls --col\t", "ls --color=")
+    frame("au\t", "ls --color=auto ")
+    keys("\x03")
+    take_until(close_prompt)
+    prompt()
+    for prefix in ["ls ", "ls -la ", "tar -xf ", "tar czf "] {
+        let idle = frame(prefix, prefix)
+        assert(!("  Tab  " in idle), idle)
+        let paths = frame("\t", "argtool")
+        assert(!("option" in paths) && !("--all" in paths), paths)
+        keys("\x03")
+        take_until(close_prompt)
+        prompt()
+    }
+    for prefix in ["tar -C ", "tar --directory=", "codex --cd ", "codex --add-dir="] {
+        frame(prefix + "proj\t", prefix + "project/")
+        keys("\x03")
+        take_until(close_prompt)
+        prompt()
+    }
+    assert(read_text("calls") == "called\n")
+    assert(!("--human-readable" in frame("ls -- --hum\t", "No match")))
+    keys("\x03")
+    take_until(close_prompt)
+    prompt()
+    frame("jihoop build -o \t", "argtool")
+    keys("\x03")
+    take_until(close_prompt)
+    prompt()
+    keys("exit 0\r")
+}, "--private --no-config", 0, "export JSH_GIT_STATUS=0")
+for i in range(9) { write_text("pick-" + str(i), str(i) + "\n") }
+mkdir("directory-with-a-long-name")
+mkdir("directory-with-a-long-name/한글")
+mkdir("directory-with-a-long-name/한글/src")
+session(fn(initial) {
+    frame("cat pick-\t", "9  PgUp/PgDn")
+    let page = frame("\x1b[6~", "7/9")
+    assert("cat pick-6" in page && "pick-8" in page && !("pick-0" in page))
+    frame("\x1b[5~", "1/9")
+    execute("", "0\n")
+    execute("echo pick-\t\x1b[6~\x1b\x1b[F", "pick-\n")
+    for i in range(9) { execute("echo 후보" + str(i), "후보" + str(i) + "\n") }
+    frame("\x12후보 extra\x17", "1/9")
+    frame("\x1b[6~", "7/9")
+    frame("\x1b[Z", "6/9")
+    frame("\r", "echo 후보3")
+    execute("", "후보3\n")
+    resize(fd, 25, 6)
+    take_until(drawn)
+    frame("\x12\x13\x1bh", "find @ ! ")
+    frame("\x1b", "❯")
+    resize(fd, 48, 2)
+    take_until(drawn)
+    frame("echo first | echo last\x07", "1  builtin echo 'first'")
+    frame("\x1b[6~", "2  builtin echo 'last'")
+    frame("\x1b[5~", "1  builtin echo 'first'")
+    keys("\x03")
+    take_until(close_prompt)
+    prompt()
+    resize(fd, 48, 6)
+    take_until(drawn)
+    assert("…/한글/src" in execute("cd directory-with-a-long-name/한글/src", "")[1])
+    keys("\x04")
+}, "--private --no-config")
 assert(run(["stat", "-c", "%a", history]).stdout == "600\n")
 let data = read_text(history)
 assert(!("echo private" in data) && !("touch nested" in data) && "echo apple" in data)
