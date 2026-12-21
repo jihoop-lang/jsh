@@ -145,7 +145,7 @@ pub fn read_all(a: *Arena, fd: i64, limit: i64) -> *u8 {
 
 // 'read' and 'wait' run in the shell's foreground process group. Make
 // Ctrl-C interrupt these builtins without terminating the shell.
-struct WatchPoll { input: i64, signals: i64 }
+struct WatchPoll { input: PollFd, signals: PollFd }
 
 pub fn watch() -> Watch {
     var w = zeroed(Watch)
@@ -169,14 +169,15 @@ pub fn unwatch(w: *Watch) {
 }
 
 pub fn await_signal(w: *Watch, input: bool) -> i64 {
-    var fds = zeroed(WatchPoll)
-    fds.input = if input { 1 << 32 } else { 0xffffffff }
-    fds.signals = w.fd | (1 << 32)
+    var fds = WatchPoll {
+        input: poll_fd(if input { 0 } else { -1 }, POLLIN)
+        signals: poll_fd(w.fd, POLLIN)
+    }
     while true {
-        let rc = os_poll((&fds) as *i64, 2, -1)
+        let rc = os_poll_fds(&fds.input, 2, -1)
         if rc == -4 { continue }
         if rc < 0 { return -1 }
-        if (fds.signals >> 48) == 0 { return 0 }
+        if poll_events(fds.signals) == 0 { return 0 }
         let n = os_read(w.fd, w.event, 128)
         if n == -4 || n == -11 { continue }
         if n != 128 { return -1 }

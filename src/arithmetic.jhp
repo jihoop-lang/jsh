@@ -152,8 +152,7 @@ fn eval(e: *Eval, x: *Expr) -> i64 {
 }
 
 pub fn evaluate(a: *Arena, t: *Tree, vars: *env.Map, error: **u8) -> *u8 {
-    var e = zeroed(Eval)
-    e.vars = vars
+    var e = Eval { vars: vars, error: null }
     let n = eval(&e, t.root)
     if e.error != null {
         *error = if alpha(e.error[0]) && valid_name(e.error) {
