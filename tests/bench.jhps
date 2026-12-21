@@ -1,8 +1,9 @@
 // Interleaved startup measurements with an empty HOME and no user rc.
+import "@std/testing.jhps" { run_checked }
 import "@std/statistics.jhps" { median }
 import "@tui/testing/terminal.jhps" { send }
 import "@tui/testing/pty.jhp" { master_fd, slave_fd, resize, modes, controlling,
-    send_signal, finished, close_fd, receive }
+    send_signal, finished, close_fd }
 
 var runs = 101
 var tty = true
@@ -26,9 +27,8 @@ for name, flags in [["zsh", ["-f"]], ["fish", ["-N"]], ["bash", ["--noprofile", 
 }
 let order = list(shells.keys())
 for name in order {
-    let version = run([shells[name][0], "--version"], options)
-    assert(version.status == 0, version.stderr)
-    println(version.stdout.split("\n")[0])
+    let version = run_checked([shells[name][0], "--version"], options)
+    println(version.stdout.split_once("\n")[0])
 }
 
 var seed = 42
@@ -47,7 +47,7 @@ fn interactive(argv) {
     write_text("pty-program", `#!/bin/sh
 export HOME="$PWD" LC_ALL=C TERM=xterm-256color HISTFILE=/dev/null fish_history=""
 ` + "export PATH=" + quote(env("PATH")) + "\nexec " + cmd + "\n")
-    assert(run(["chmod", "700", "pty-program"]).status == 0)
+    run_checked(["chmod", "700", "pty-program"])
     let fd = master_fd()
     let slave = slave_fd(fd)
     assert(fd >= 0 && slave >= 0 && resize(slave, 80, 24) == 0)
@@ -58,11 +58,10 @@ export HOME="$PWD" LC_ALL=C TERM=xterm-256color HISTFILE=/dev/null fish_history=
     var sent = false
     var data = b""
     while monotonic_ns() - start < 2000000000 {
-        let packet = receive(fd, 2000)
-        if packet < 0 { break }
-        let raw = to_bytes(packet, 8, "little")
+        let chunk = read_fd(fd, 4096, 2000)
+        if chunk == null || len(chunk) == 0 { break }
         if sent {
-            data += raw[:raw[7]]
+            data += chunk
             if b"JSHBENCH\r\n" in data { break }
         } else if (modes(fd, 1) & (2 << 32)) == 0 {
             send(fd, b"echo JSH\"BENCH\"\r")

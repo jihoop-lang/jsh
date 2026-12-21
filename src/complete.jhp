@@ -5,6 +5,7 @@ import "env.jhp" as env
 import "history.jhp" as hist
 import "files.jhp" as files
 import "system.jhp" as sys
+import std.directory { open_dir, next_file, close_dir }
 import "syntax.jhp" as syn
 import "runtime.jhp" as rt
 import "../vendor/tui/unicode.jhp" as uni
@@ -20,9 +21,9 @@ pub struct Menu {
 }
 
 fn menu(a: *Arena) -> *Menu {
-    let m = alloc(a, size_of(Menu)) as *Menu
+    let m = alloc_one(Menu, a)
     m.a = a
-    m.choices = alloc(a, LIMIT * size_of(Choice)) as *Choice
+    m.choices = alloc_array(Choice, a, LIMIT)
     m
 }
 
@@ -66,7 +67,7 @@ pub fn search(a: *Arena, sh: *Shell, query: *u8, dir: *u8, here: bool, failed: b
         if query[0] != 0 && equal(e.dir, dir) { rank += 500 }
         if m.count == LIMIT && rank <= m.choices[LIMIT - 1].rank { continue }
         let b = buffer(a)
-        if e.stages[0] != 0 { push(b, 91); add(b, e.stages); add(b, "]  ") }
+        if e.stages[0] != 0 { push(b, '['); add(b, e.stages); add(b, "]  ") }
         else if e.status != 0 { add(b, "exit "); number(b, e.status); add(b, "  ") }
         number(b, e.ms); add(b, "ms  "); add(b, e.dir)
         offer(m, e.line, e.line, str(b), rank, false)
@@ -106,8 +107,8 @@ fn escape(a: *Arena, path: *u8, tilde: bool) -> *u8 {
             if c < 32 || c == 127 { return null }
             if space(c) || syn.operator(c) || c == '\\' || c == '\'' || c == '"' ||
                 c == '$' || c == '#' || c == '*' || c == '?' || c == '[' || c == 96 ||
-                (c == '~' && !tilde) || c == '=' { push(b, 92) }
-            push(b, c as i64)
+                (c == '~' && !tilde) || c == '=' { push(b, '\\') }
+            push(b, c)
             i += 1
         } else {
             let g = uni.glyph(path + i, len - i)
@@ -181,9 +182,9 @@ fn commands(m: *Menu, sh: *Shell, q: *u8) {
     while i < dirs.n {
         let base = dirs.v[i]
         i += 1
-        let d = sys.directory(a, base)
+        let d = open_dir(a, base)
         while true {
-            let name = sys.next_file(d)
+            let name = next_file(d)
             if name == null { break }
             let rank = score(name, q)
             if rank == 0 || (m.prefix && rank < 8000) { continue }
@@ -192,7 +193,7 @@ fn commands(m: *Menu, sh: *Shell, q: *u8) {
             let value = escape(a, name, false)
             if value != null { offer(m, dup(a, name), value, base, rank, false) }
         }
-        if d.fd >= 0 { os_close(d.fd) }
+        close_dir(d)
     }
 }
 
@@ -203,9 +204,9 @@ fn paths(m: *Menu, sh: *Shell, q: *u8, dirs: bool, executables: bool) {
     let tilde = starts(prefix, "~/")
     var base = if prefix[0] == 0 { "." } else { prefix }
     if tilde { base = join(a, variable(sh, "HOME"), prefix + 1) }
-    let d = sys.directory(a, base)
+    let d = open_dir(a, base)
     while true {
-        let name = sys.next_file(d)
+        let name = next_file(d)
         if name == null { break }
         if name[0] == '.' && leaf[0] != '.' { continue }
         let rank = score(name, leaf)
@@ -217,7 +218,7 @@ fn paths(m: *Menu, sh: *Shell, q: *u8, dirs: bool, executables: bool) {
         let value = escape(a, join(a, prefix, label), tilde)
         if value != null { offer(m, label, value, if dir { "directory" } else { "file" }, rank, dir) }
     }
-    if d.fd >= 0 { os_close(d.fd) }
+    close_dir(d)
 }
 
 fn variables(m: *Menu, sh: *Shell, q: *u8, prefix: *u8) {
@@ -242,18 +243,18 @@ fn candidate(m: *Menu, name: *u8, detail: *u8, q: *u8) {
 
 fn branches(m: *Menu, base: *u8, prefix: *u8, q: *u8, depth: i64, budget: *i64) {
     if depth > 12 || *budget <= 0 { return }
-    let d = sys.directory(m.a, base)
+    let d = open_dir(m.a, base)
     while *budget > 0 {
-        let name = sys.next_file(d)
+        let name = next_file(d)
         if name == null { break }
         *budget -= 1
         let path = files.child(m.a, base, name)
         let label = join(m.a, prefix, name)
-        let kind = sys.inspect(path, 256)
+        let kind = sys.inspect(path, false)
         if kind == sys.DIRECTORY { branches(m, path, join(m.a, label, "/"), q, depth + 1, budget) }
         else if kind == sys.REGULAR { candidate(m, label, "branch", q) }
     }
-    if d.fd >= 0 { os_close(d.fd) }
+    close_dir(d)
 }
 
 fn git_refs(m: *Menu, q: *u8) {
@@ -265,7 +266,7 @@ fn git_refs(m: *Menu, q: *u8) {
             var budget = 2048
             branches(m, files.child(a, git, "refs/heads"), "", q, 0, &budget)
             let path = files.child(a, git, "packed-refs")
-            if sys.inspect(path, 256) != sys.REGULAR { return }
+            if sys.inspect(path, false) != sys.REGULAR { return }
             let fd = sys.open_file(path, 0x800, 0)
             if fd < 0 { return }
             var line = sys.read_all(a, fd, 1048576)
@@ -312,15 +313,15 @@ fn packages(m: *Menu, sh: *Shell, q: *u8) {
     if prefix[0] == 0 { prefix = files.child(m.a, variable(sh, "HOME"), ".local") }
     if prefix[0] != '/' { return }
     let dir = files.child(m.a, prefix, "share/jpm/apps")
-    let d = sys.directory(m.a, dir)
+    let d = open_dir(m.a, dir)
     while true {
-        let name = sys.next_file(d)
+        let name = next_file(d)
         if name == null { break }
         if sys.kind(files.child(m.a, files.child(m.a, dir, name), "receipt")) == sys.REGULAR {
             candidate(m, name, "installed", q)
         }
     }
-    if d.fd >= 0 { os_close(d.fd) }
+    close_dir(d)
 }
 
 fn subcommands(m: *Menu, cmd: *u8, q: *u8) {

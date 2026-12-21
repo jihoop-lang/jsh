@@ -70,10 +70,12 @@ failure. [How previews and pipeline reports work](docs/pipelines.md).
 ## Start a session
 
 Download a [standalone binary and checksums](https://jihoop-lang.github.io/jsh/#install)
-for Linux x86-64 or AArch64, or build with jihoop 0.9.0. The build driver
+for Linux x86-64 or AArch64, or use a current jihoop source build. The build driver
 uses `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop` or `jihoop` on `PATH`.
 
 ```sh
+git clone https://github.com/jihoop-lang/jihoop.git
+./jihoop/dev
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
 ./dev

@@ -1,7 +1,8 @@
 // Run in a private HOME. The test-only package pins tui independently of jsh.
-import "@tui/testing/terminal.jhps" { send }
-import "@tui/testing/pty.jhp" { master_fd, slave_fd, resize, modes, worker_pipe, controlling,
-    foreground_group, spawn_piped, send_signal, finished, close_fd, receive }
+import "@std/testing.jhps" { run_checked }
+import "@tui/testing/terminal.jhps" { send, pipe_ends, frame_reader }
+import "@tui/testing/pty.jhp" { master_fd, slave_fd, resize, modes, controlling,
+    foreground_group, spawn_piped, send_signal, finished, close_fd }
 import "@std/re.jhps" as re
 
 let open_prompt = b"\x1b[?2004h"
@@ -13,31 +14,16 @@ let history = home + "/state/jsh/history"
 var fd = -1
 var pid = -1
 var saved = []
-var pending = b""
+var take_until = null
 
 fn fixture(flags = "", extra = "") {
     write_text("pty-program", `#!/bin/sh
 export PATH=/usr/bin:/bin TERM=xterm-256color LC_ALL=C DEMO=inherited
 export JIHOOP_SCRIPT="$PWD/script" HOME="$PWD" XDG_CONFIG_HOME="$PWD/config" XDG_STATE_HOME="$PWD/state"
 ` + extra + "\nexec ./shell " + flags + "\n")
-    assert(run(["chmod", "700", "pty-program"]).status == 0)
+    run_checked(["chmod", "700", "pty-program"])
 }
 fn attrs() { [modes(fd, i) for i in range(5)] }
-fn take_until(marker) {
-    let deadline = monotonic_ns() + 3000000000
-    while !(marker in pending) {
-        let left = int((deadline - monotonic_ns()) / 1000000)
-        assert(left > 0, "timeout waiting for {marker}")
-        let packet = receive(fd, left)
-        assert(packet >= 0, "missing {marker} in {pending[-200:]}")
-        let raw = to_bytes(packet, 8, "little")
-        pending += raw[:raw[7]]
-    }
-    let end = pending.find(marker) + len(marker)
-    let result = pending[:end]
-    pending = pending[end:]
-    result
-}
 fn plain(data) { re.sub(escape, "", data.decode()).replace("\r", "") }
 fn keys(text) { send(fd, bytes(text)) }
 fn frame(text, expected = "") {
@@ -88,18 +74,18 @@ fn cleanup() {
 }
 fn streaming() {
     fixture()
-    let input = worker_pipe()
-    let output = worker_pipe()
-    assert(input >= 0 && output >= 0)
-    fd = output & 0xffffffff
-    pid = spawn_piped(input & 0xffffffff, output >> 32)
+    let child_input, writer = pipe_ends()
+    let reader, child_output = pipe_ends()
+    fd = reader
+    take_until = frame_reader(fd, 3000)
+    pid = spawn_piped(child_input, child_output)
     assert(pid > 0)
-    close_fd(input & 0xffffffff)
-    close_fd(output >> 32)
+    close_fd(child_input)
+    close_fd(child_output)
     try {
-        send(input >> 32, b"echo streaming\n")
+        send(writer, b"echo streaming\n")
         assert(take_until(b"\n") == b"streaming\n")
-        close_fd(input >> 32)
+        close_fd(writer)
         wait_exit(0)
     } catch e { cleanup(); throw str(e) }
     close_fd(fd)
@@ -110,7 +96,7 @@ fn session(test, flags = "", status = 0, extra = "") {
     let slave = slave_fd(fd)
     assert(fd >= 0 && slave >= 0 && resize(slave, 96, 24) == 0)
     saved = attrs()
-    pending = b""
+    take_until = frame_reader(fd, 3000)
     pid = controlling(slave)
     assert(pid > 0)
     close_fd(slave)
@@ -265,7 +251,7 @@ test "$actual" = "$raw" && echo restored
 `)
 session(editor)
 write_text("argtool", "#!/bin/sh\necho called >> calls\n")
-assert(run(["chmod", "700", "argtool"]).status == 0)
+run_checked(["chmod", "700", "argtool"])
 session(fn(initial) {
     execute("alias gc='git commit'")
     execute("./argtool run --local-option=value")
@@ -293,7 +279,7 @@ session(fn(initial) {
         let screen = frame(input, hint)
         assert("Tab" in screen)
         let line = frame(completed + "\t", hint + " ")
-        assert(hint + " " in line.split("\n")[0], "completion: {line}")
+        assert(hint + " " in line.split_once("\n")[0], "completion: {line}")
         keys("\x03")
         take_until(close_prompt)
         prompt()
@@ -363,7 +349,7 @@ session(fn(initial) {
     assert("…/한글/src" in execute("cd directory-with-a-long-name/한글/src", "")[1])
     keys("\x04")
 }, "--private --no-config")
-assert(run(["stat", "-c", "%a", history]).stdout == "600\n")
+run_checked(["stat", "-c", "%a", history], stdout="600\n")
 let data = read_text(history)
 assert(!("echo private" in data) && !("touch nested" in data) && "echo apple" in data)
 session(fn(initial) {
@@ -380,7 +366,7 @@ session(fn(initial) {
     send_signal(pid, 15)
 }, "--private", 143)
 assert(read_text(history) == before)
-assert(run(["ln", "-s", home + "/keep", "unsafe"]).status == 0)
+run_checked(["ln", "-s", home + "/keep", "unsafe"])
 session(fn(initial) {
     assert("memory-only" in execute("echo safe")[0])
     keys("\x04")
@@ -397,7 +383,7 @@ while [ ! -f "$HOME/reply" ]; do sleep 0.01; done
 printf '# branch.head feature/input\0# branch.ab +3 -2\0'
 printf '1 MM file\0u UU conflict\0? line\nbreak\0'
 `)
-assert(run(["chmod", "700", "tools/git"]).status == 0)
+run_checked(["chmod", "700", "tools/git"])
 fn wait_probe() {
     let deadline = monotonic_ns() + 2000000000
     while !exists("probe") || read_text("probe") == "" {
@@ -432,7 +418,7 @@ println("Background Git status, editing, cancellation and opt-out passed")
 // Profile exports must reach the interactive config, even with a minimal login PATH.
 mkdir(".local")
 mkdir(".local/bin")
-assert(run(["ln", "-s", home + "/script", ".local/bin/jihoop-script"]).status == 0)
+run_checked(["ln", "-s", home + "/script", ".local/bin/jihoop-script"])
 write_text("config/jsh/profile.jhps", `println("export\tDEMO\tprofile")`)
 write_text("config/jsh/config.jhps", `println("export\tDEMO\t" + env("DEMO") + "-config")`)
 session(fn(initial) {

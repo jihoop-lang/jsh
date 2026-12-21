@@ -101,7 +101,7 @@ fn apply_settings(sh: *Shell, a: *Arena, data: *u8) -> i64 {
         line = next
     }
     if dir != null {
-        let args = alloc(a, 2 * size_of(*u8)) as **u8
+        let args = alloc_array(*u8, a, 2)
         args[1] = dir
         if change_dir(sh, a, "cd", 2, args) != 0 { return 1 }
     }
@@ -116,10 +116,10 @@ fn apply_settings(sh: *Shell, a: *Arena, data: *u8) -> i64 {
 
 fn load_settings(sh: *Shell, startup: bool, n: i64, v: **u8) -> i64 {
     if !files.is_script(v[0]) { return complain(v[0], "expected a Jihoop Script file (.jhps)") }
-    var pair = 0
-    if sys.pipe(&pair) < 0 { return complain("source", "cannot open pipe") }
-    let input = pair & 0xffffffff
-    let output = pair >> 32
+    var pair = zeroed(Pipe)
+    if os_pipe(&pair) < 0 { return complain("source", "cannot open pipe") }
+    let input = pair.read_fd
+    let output = pair.write_fd
     let pid = os_fork()
     if pid == 0 {
         let interactive = sh.interactive

@@ -9,7 +9,7 @@ import "syntax.jhp" as syn
 import "runtime.jhp" as rt
 import "complete.jhp" as complete
 import "../vendor/tui/unicode.jhp" as uni
-import "nr.jhp" as nr
+import libjihoop.numbers { LINUX_O_NOFOLLOW }
 
 pub struct Editor {
     sh: *Shell, tty: term.Terminal, frame: *Arena, choices: *Arena
@@ -65,7 +65,7 @@ pub fn branch(a: *Arena, dir: *u8) -> *u8 {
         if sys.kind(repo) == sys.REGULAR { return "git" }
         let path = files.child(a, repo, "HEAD")
         if sys.kind(path) == sys.REGULAR {
-            let fd = sys.open_file(path, nr.O_NOFOLLOW | 0x800, 0)
+            let fd = sys.open_file(path, LINUX_O_NOFOLLOW | 0x800, 0)
             if fd < 0 { return "" }
             let data = sys.read_all(a, fd, 1024)
             os_close(fd)
@@ -85,7 +85,7 @@ fn glyph(b: *Buffer, text: *u8, g: uni.Glyph) {
     if g.safe { append(b, text, g.bytes) }
     else if text[0] == '\n' { add(b, "↵") }
     else if text[0] == '\t' { add(b, "⇥") }
-    else { push(b, 63) }
+    else { push(b, '?') }
 }
 
 fn clip(b: *Buffer, text: *u8, width: i64) -> i64 {
@@ -161,7 +161,7 @@ fn prompt(b: *Buffer, e: *Editor) -> i64 {
                 let width = uni.width(e.git_status, length(e.git_status))
                 if cols - used - width >= 18 {
                     paint(b, e, if equal(e.git_status, "✓") { SUCCESS } else { ACCENT })
-                    push(b, 32)
+                    push(b, ' ')
                     add(b, e.git_status)
                     used += 1 + width
                 }
@@ -172,7 +172,7 @@ fn prompt(b: *Buffer, e: *Editor) -> i64 {
             paint(b, e, ERROR)
             add(b, "  [")
             used += 4 + clip(b, code, cols - used - 12)
-            push(b, 93)
+            push(b, ']')
         }
         paint(b, e, if e.sh.status == 0 { SUCCESS } else { ERROR })
         add(b, " ❯ ")
@@ -329,7 +329,7 @@ fn menu(b: *Buffer, e: *Editor, room: i64) -> i64 {
         if right > 0 {
             paint(b, e, DIM)
             var gap = width - right - 4 - used
-            while gap > 0 { push(b, 32); gap -= 1 }
+            while gap > 0 { push(b, ' '); gap -= 1 }
             add(b, "  ")
             clip(b, c.detail, right - 2)
         }
@@ -411,9 +411,9 @@ pub fn draw(e: *Editor, commit: bool) {
                 if hint != null { row(b, e, hint, DIM); used = 1 }
             }
         }
-        if used > 0 { add(b, "\x1b["); number(b, used); push(b, 65) }
-        push(b, 13)
-        if cursor > 0 { add(b, "\x1b["); number(b, cursor); push(b, 67) }
+        if used > 0 { add(b, "\x1b["); number(b, used); push(b, 'A') }
+        push(b, '\r')
+        if cursor > 0 { add(b, "\x1b["); number(b, cursor); push(b, 'C') }
     }
     add(b, "\x1b[?25h")
     write_all(2, b.data, b.len)

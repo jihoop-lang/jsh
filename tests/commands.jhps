@@ -1,4 +1,5 @@
 // One isolated home per binary. Keep the terminal and live-stream tests separate.
+import "@std/testing.jhps" { run_checked }
 let exe = args[0]
 let home = args[1]
 let environment = {
@@ -7,16 +8,10 @@ let environment = {
     "XDG_STATE_HOME": home + "/state"
 }
 var checks = 0
-fn command(argv) {
-    let result = run(argv)
-    assert(result.status == 0, result.stderr)
-}
+fn command(argv) { run_checked(argv) }
 fn invoke(argv, out="", status=0, error=null, stdin="") {
-    let result = run([exe] + argv, {"cwd": home, "env": environment, "input": stdin, "timeout_ms": 5000})
-    assert(result.status == status, "{argv}: {result}")
-    if out != null { assert(result.stdout == out, "{argv}: {result.stdout} != {out}") }
-    if error == null { assert(result.stderr == "", result.stderr) }
-    else { assert(error in result.stderr, "{argv}: {result.stderr}") }
+    let options = {"cwd": home, "env": environment, "input": stdin, "timeout_ms": 5000}
+    let result = run_checked([exe] + argv, options, status, out, if error == null { "" } else { error })
     checks += 1
     result.stdout
 }

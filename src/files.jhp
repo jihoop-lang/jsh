@@ -1,5 +1,6 @@
 import "common.jhp" *
 import "system.jhp" as sys
+import std.directory { open_dir, next_file, close_dir }
 import "../vendor/tui/unicode.jhp" as uni
 
 pub fn child(a: *Arena, dir: *u8, name: *u8) -> *u8 {
@@ -38,7 +39,7 @@ pub fn basename(path: *u8) -> *u8 {
 
 // Empty PATH components search the current directory.
 pub fn split_path(a: *Arena, path: *u8) -> *Strings {
-    let dirs = alloc(a, size_of(Strings)) as *Strings
+    let dirs = alloc_one(Strings, a)
     var s = path
     while true {
         let n = find(s, ':')
@@ -159,7 +160,7 @@ fn sort(v: **u8, temp: **u8, n: i64) {
         }
         k += 1
     }
-    copy_bytes(v as *u8, temp as *u8, n * size_of(*u8))
+    copy_array(v, temp, n)
 }
 
 struct Search { a: *Arena, found: Strings, visits: i64 }
@@ -185,16 +186,16 @@ fn walk(g: *Search, base: *u8, pattern: *u8, mask: *u8, depth: i64) -> bool {
         mask[0] != 0 && mask[1] != 0
     if recursive && !walk(g, base, pattern + 3, mask + 3, depth + 1) { return false }
     let local = arena()
-    let d = sys.directory(local, if base[0] == 0 { "." } else { base })
+    let d = open_dir(local, if base[0] == 0 { "." } else { base })
     var ok = true
     while ok {
-        let name = sys.next_file(d)
+        let name = next_file(d)
         if name == null { break }
         if recursive && d.file_type != 0 && d.file_type != 4 { continue }
         if !matches(pattern, mask, n, name) { continue }
         let path = child(g.a, base, name)
         if recursive {
-            if sys.inspect(path, 0x100) == sys.DIRECTORY {
+            if sys.inspect(path, false) == sys.DIRECTORY {
                 ok = walk(g, path, pattern, mask, depth + 1)
             }
         } else if last {
@@ -204,18 +205,18 @@ fn walk(g: *Search, base: *u8, pattern: *u8, mask: *u8, depth: i64) -> bool {
             ok = walk(g, path, pattern + n + 1, mask + n + 1, depth + 1)
         }
     }
-    if d.fd >= 0 { os_close(d.fd) }
+    close_dir(d)
     release(local)
     ok
 }
 
 pub fn glob(a: *Arena, pattern: *u8, mask: *u8) -> *Strings {
-    let g = alloc(a, size_of(Search)) as *Search
+    let g = alloc_one(Search, a)
     g.a = a
     let abs = pattern[0] == '/'
     let off = if abs { 1 } else { 0 }
     if !walk(g, if abs { "/" } else { "" }, pattern + off, mask + off, 0) { return null }
-    sort(g.found.v, alloc(a, g.found.n * size_of(*u8)) as **u8, g.found.n)
+    sort(g.found.v, alloc_array(*u8, a, g.found.n), g.found.n)
     var i = 1
     var unique = 1
     while i < g.found.n {

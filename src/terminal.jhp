@@ -39,7 +39,7 @@ pub fn open(t: *Terminal, a: *Arena) -> bool {
         let b = buffer(a)
         add(b, "\x1b[2m⏎\x1b[0m")
         var col = 1
-        while col < t.cols { push(b, 32); col += 1 }
+        while col < t.cols { push(b, ' '); col += 1 }
         add(b, "\r\x1b[K")
         write_all(2, b.data, b.len)
     }

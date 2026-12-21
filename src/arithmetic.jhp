@@ -25,7 +25,7 @@ fn spaces(t: *Tree) {
 }
 
 fn node(t: *Tree, op: i64) -> *Expr {
-    let x = alloc(t.a, size_of(Expr)) as *Expr
+    let x = alloc_one(Expr, t.a)
     x.op = op
     t.nodes += 1
     if t.nodes > 256 { t.error = "arithmetic expression exceeds 256 terms" }
@@ -101,7 +101,7 @@ fn expression(t: *Tree, min: i64) -> *Expr {
 }
 
 pub fn parse(a: *Arena, s: *u8) -> *Tree {
-    let t = alloc(a, size_of(Tree)) as *Tree
+    let t = alloc_one(Tree, a)
     t.a = a
     t.s = s
     t.root = expression(t, 1)

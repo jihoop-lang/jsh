@@ -8,7 +8,7 @@ hierarchy and runnable examples so the language switch can follow the reader.
 
 ## Local build
 
-Use a Linux host with [jihoop 0.9.0](https://github.com/jihoop-lang/jihoop)
+Use a Linux host with a current build of [jihoop](https://github.com/jihoop-lang/jihoop)
 and a [Folio](https://github.com/jihoop-lang/folio) source checkout. The
 [workflow](../.github/workflows/pages.yml) records the exact revisions.
 Set `JIHOOP` to the compiler path and `FOLIO_DIR` to the Folio checkout or

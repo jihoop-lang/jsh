@@ -42,11 +42,11 @@ pub fn child_mode(sh: *Shell) {
 }
 
 fn initialize(a: *Arena, count: i64, label: *u8, start: i64) -> *Job {
-    let j = alloc(a, size_of(Job)) as *Job
+    let j = alloc_one(Job, a)
     j.a = a
     j.count = count
     j.label = dup(a, label)
-    j.stages = alloc(a, count * size_of(Stage)) as *Stage
+    j.stages = alloc_array(Stage, a, count)
     j.start = start
     var i = 0
     while i < count { j.stages[i].code = -1; i += 1 }
@@ -198,13 +198,13 @@ pub fn reclaim(sh: *Shell, j: *Job) {
 
 fn line(sh: *Shell, a: *Arena, j: *Job) -> *u8 {
     let b = buffer(a)
-    push(b, 91); number(b, j.id); add(b, "] ")
+    push(b, '['); number(b, j.id); add(b, "] ")
     if finished(j) {
         // Report the status wait would return, including the breakdown
         // when an earlier stage failed under last-stage semantics.
         add(b, "done "); number(b, result(j, sh.pipefail))
         let stages = job_codes(j, a, true)
-        if stages[0] != 0 { add(b, " ["); add(b, stages); push(b, 93) }
+        if stages[0] != 0 { add(b, " ["); add(b, stages); push(b, ']') }
     }
     else if running(j) { add(b, "running") }
     else { add(b, "stopped") }
@@ -338,7 +338,7 @@ pub fn explain(sh: *Shell, a: *Arena) -> i64 {
         let s = j.stages + i
         number(b, i + 1); add(b, "  "); safe(b, s.name)
         add(b, "  exit "); number(b, s.code)
-        if s.signal > 0 { add(b, " (signal "); number(b, s.signal); push(b, 41) }
+        if s.signal > 0 { add(b, " (signal "); number(b, s.signal); push(b, ')') }
         add(b, "  "); number(b, s.elapsed); add(b, " ms\n")
         i += 1
     }

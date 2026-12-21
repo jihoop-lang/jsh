@@ -1,21 +1,13 @@
 import "common.jhp" *
 pub import "state.jhp" { Modes, Watch }
 import libjihoop.numbers *
-import "nr.jhp" as nr
+pub import libjihoop.linux { os_millis as millis }
 
 pub const CLOEXEC = 0x80000
 pub const TRUNCATE = 1 | 64 | 512
 pub const APPEND = 1 | 64 | 1024
-pub const DIRECTORY = 0x4000
-pub const REGULAR = 0x8000
-
-struct Time { sec: i64, ns: i64 }
-
-pub fn millis() -> i64 {
-    var t = zeroed(Time)
-    syscall(LINUX_NR_CLOCK_GETTIME, 1, &t)
-    t.sec * 1000 + t.ns / 1000000
-}
+pub const DIRECTORY = OS_DIRECTORY
+pub const REGULAR = OS_REGULAR
 
 pub fn cwd(a: *Arena) -> *u8 {
     let s = alloc(a, 4096)
@@ -33,14 +25,14 @@ pub fn seek(fd: i64, offset: i64, whence: i64) -> i64 {
     syscall(LINUX_NR_LSEEK, fd, offset, whence)
 }
 
-pub fn duplicate(fd: i64) -> i64 { syscall(nr.FCNTL, fd, 1030, 10) }
+pub fn duplicate(fd: i64) -> i64 { syscall(LINUX_NR_FCNTL, fd, 1030, 10) }
 
 // A caller may close one of its standard streams. Do not let a later
 // pipe, script or history descriptor silently occupy that slot.
 pub fn standard_streams() -> bool {
     var fd = 0
     while fd < 3 {
-        if syscall(nr.FCNTL, fd, 1) == -9 {
+        if syscall(LINUX_NR_FCNTL, fd, 1) == -9 {
             let flags = if fd == 0 { 0 } else { 1 }
             if syscall(LINUX_NR_OPENAT, -100, "/dev/null", flags) != fd { return false }
         }
@@ -49,7 +41,6 @@ pub fn standard_streams() -> bool {
     true
 }
 
-pub fn pipe(pair: *i64) -> i64 { syscall(nr.PIPE2, pair, CLOEXEC) }
 
 pub fn exec(path: *u8, argv: **u8, env: **u8) -> i64 {
     syscall(LINUX_NR_EXECVE, path, argv, env)
@@ -63,9 +54,9 @@ pub fn wait(pid: i64, status: *i64, flags: i64) -> i64 {
 
 pub fn signal(pid: i64, sig: i64) -> i64 { syscall(LINUX_NR_KILL, pid, sig) }
 
-pub fn group() -> i64 { syscall(nr.GETPGID, 0) }
+pub fn group() -> i64 { syscall(LINUX_NR_GETPGID, 0) }
 
-pub fn set_group(pid: i64, pgid: i64) -> i64 { syscall(nr.SETPGID, pid, pgid) }
+pub fn set_group(pid: i64, pgid: i64) -> i64 { syscall(LINUX_NR_SETPGID, pid, pgid) }
 
 pub fn foreground(fd: i64) -> i64 {
     var p = 0
@@ -93,88 +84,48 @@ struct Action { handler: i64, flags: i64, restorer: i64, mask: i64 }
 pub fn ignore(sig: i64, ignored: bool) {
     var action = zeroed(Action)
     if ignored { action.handler = 1 }
-    syscall(nr.SIGACTION, sig, &action, 0, 8)
+    syscall(LINUX_NR_RT_SIGACTION, sig, &action, 0, 8)
 }
 
 // SIGCHLD and SIGWINCH wake up the editor. Read termination requests
 // synchronously so raw mode can be restored before the shell exits.
 pub fn signal_fd(old: *i64) -> i64 {
     var mask = 1 | 2 | 4 | (1 << 14) | (1 << 16) | (1 << 27)
-    if syscall(nr.SIGMASK, 0, &mask, old, 8) < 0 { return -1 }
-    let fd = syscall(nr.SIGNALFD, -1, &mask, 8, CLOEXEC | 0x800)
+    if syscall(LINUX_NR_RT_SIGPROCMASK, 0, &mask, old, 8) < 0 { return -1 }
+    let fd = syscall(LINUX_NR_SIGNALFD4, -1, &mask, 8, CLOEXEC | 0x800)
     if fd < 0 { restore_mask(*old) }
     fd
 }
 
 pub fn restore_mask(value: i64) {
     var mask = value
-    syscall(nr.SIGMASK, 2, &mask, 0, 8)
+    syscall(LINUX_NR_RT_SIGPROCMASK, 2, &mask, 0, 8)
 }
 
-// Linux stat occupies 144 bytes on x86-64 and 128 bytes on AArch64.
-struct Stat {
-    dev: i64, ino: i64, word2: i64, word3: i64, word4: i64, word5: i64
-    size: i64, blksize: i64, blocks: i64, atime: Time, mtime: Time, ctime: Time
-    reserved: i64, pad1: i64, pad2: i64
+pub fn inspect(path: *u8, follow: bool) -> i64 {
+    let info = os_file_info(path, follow)
+    if info.status < 0 { return info.status }
+    info.kind
 }
 
-pub fn inspect(path: *u8, flags: i64) -> i64 {
-    var st = zeroed(Stat)
-    let rc = os_stat(path, (&st) as *i64, flags)
-    if rc < 0 { return rc }
-    st.word3 & 0xf000
-}
-
-pub fn kind(path: *u8) -> i64 { inspect(path, 0) }
+pub fn kind(path: *u8) -> i64 { inspect(path, true) }
 
 // Compare aliases of a regular file without opening it. Devices such as
 // /dev/null deliberately don't count as a shared input and output.
 pub fn regular_id(a: *Arena, path: *u8) -> *u8 {
-    var st = zeroed(Stat)
-    if os_stat(path, (&st) as *i64, 0) < 0 || (st.word3 & 0xf000) != REGULAR { return null }
-    join(a, decimal(a, st.dev), join(a, ":", decimal(a, st.ino)))
+    let st = os_file_info(path, true)
+    if st.status < 0 || st.kind != REGULAR { return null }
+    join(a, decimal(a, st.device), join(a, ":", decimal(a, st.inode)))
 }
 
 pub fn private_file(fd: i64) -> bool {
-    var st = zeroed(Stat)
-    if syscall(nr.FSTAT, fd, &st) != 0 { return false }
-    let mode = if LINUX_STAT_MODE_WORD == 3 { st.word3 } else { st.word2 }
-    let uid = if LINUX_STAT_MODE_WORD == 3 { st.word3 >> 32 } else { st.word3 }
-    let links = if LINUX_STAT_MODE_WORD == 3 { st.word2 } else { st.word2 >> 32 }
-    (mode & 0xf03f) == REGULAR && (uid & 0xffffffff) == syscall(nr.GETUID) && links == 1
+    let st = os_fd_info(fd)
+    st.status == 0 && (st.mode & 0xf03f) == REGULAR &&
+        st.uid == syscall(LINUX_NR_GETUID) && st.links == 1
 }
 
 pub fn executable(path: *u8) -> bool {
-    syscall(nr.ACCESS, -100, path, 1) == 0 && kind(path) == REGULAR
-}
-
-pub struct Dir { fd: i64, data: *u8, at: i64, end: i64, file_type: u8 }
-
-pub fn directory(a: *Arena, path: *u8) -> *Dir {
-    let d = alloc(a, size_of(Dir)) as *Dir
-    d.fd = open_file(path, nr.O_DIRECTORY, 0)
-    if d.fd >= 0 { d.data = alloc(a, 8192) }
-    d
-}
-
-// Result borrows the getdents64 buffer until the next call.
-pub fn next_file(d: *Dir) -> *u8 {
-    while d.fd >= 0 {
-        if d.at == d.end {
-            d.end = syscall(LINUX_NR_GETDENTS64, d.fd, d.data, 8192)
-            d.at = 0
-            if d.end == -4 { d.end = 0; continue }
-            if d.end <= 0 { break }
-        }
-        let row = d.data + d.at
-        let size = row[16] as i64 + (row[17] as i64 << 8)
-        if size < 20 || size > d.end - d.at { break }
-        d.at += size
-        d.file_type = row[18]
-        let name = row + 19
-        if !equal(name, ".") && !equal(name, "..") { return name }
-    }
-    null
+    syscall(LINUX_NR_FACCESSAT, -100, path, 1) == 0 && kind(path) == REGULAR
 }
 
 pub fn read_all(a: *Arena, fd: i64, limit: i64) -> *u8 {

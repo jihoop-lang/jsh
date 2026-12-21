@@ -46,7 +46,7 @@ pub fn borrow(sh: *Shell) -> *Scratch {
     var s = sh.free
     if s != null { sh.free = s.next }
     else {
-        s = alloc(sh.mem, size_of(Scratch)) as *Scratch
+        s = alloc_one(Scratch, sh.mem)
         s.a = arena()
     }
     s
@@ -74,7 +74,7 @@ pub fn job_codes(j: *Job, a: *Arena, failures_only: bool) -> *u8 {
     var i = 0
     var failed = false
     while i < j.count {
-        if i > 0 { push(b, if failures_only { 124 } else { 32 }) }
+        if i > 0 { push(b, if failures_only { '|' } else { ' ' }) }
         if j.stages[i].code != 0 { failed = true }
         number(b, j.stages[i].code)
         i += 1

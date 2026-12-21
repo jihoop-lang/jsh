@@ -68,10 +68,12 @@ jsh -c 'false | true; why'
 
 ## 세션 시작하기
 
-Linux x86-64 또는 AArch64용 [실행 파일과 체크섬](https://jihoop-lang.github.io/jsh/?lang=ko#install)을 내려받거나 jihoop 0.9.0으로 빌드하세요.
+Linux x86-64 또는 AArch64용 [실행 파일과 체크섬](https://jihoop-lang.github.io/jsh/?lang=ko#install)을 내려받거나 현재 jihoop 소스 트리의 컴파일러로 빌드하세요.
 빌드 도구는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다.
 
 ```sh
+git clone https://github.com/jihoop-lang/jihoop.git
+./jihoop/dev
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
 ./dev

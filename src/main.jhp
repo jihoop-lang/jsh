@@ -107,7 +107,7 @@ fn stream(sh: *Shell) -> i64 {
                 complain("stdin", "expected a command up to 8 MiB without NUL bytes")
                 return 2
             }
-            push(b, ch as i64)
+            push(b, ch)
             if ch != '\n' { continue }
             lines += 1
             if b.len >= 2 && b.data[b.len - 2] == '\\' {
@@ -137,7 +137,7 @@ fn stream(sh: *Shell) -> i64 {
 fn main(argc: i64, argv: **u8) -> i64 {
     if !sys.standard_streams() { return 1 }
     let a = arena()
-    let sh = alloc(a, size_of(Shell)) as *Shell
+    let sh = alloc_one(Shell, a)
     sh.mem = a
     sh.pid = os_id()
     sh.tty = -1

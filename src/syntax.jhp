@@ -86,7 +86,7 @@ fn skip(p: *Parse, newline: bool) {
 }
 
 fn part(p: *Parse, w: *Word, kind: i64, start: i64, end: i64) -> *Part {
-    let t = alloc(p.a, size_of(Part)) as *Part
+    let t = alloc_one(Part, p.a)
     t.kind = kind
     t.text = substring(p.a, p.s + start, end - start)
     if w.parts == null { w.parts = t } else { w.tail.next = t }
@@ -139,7 +139,7 @@ fn parameter(p: *Parse, w: *Word) {
         if p.depth >= 32 { fail(p, "parameter nesting exceeds 32"); return }
         let t = part(p, w, VARIABLE, start, p.pos)
         t.action = s[p.pos + 1]
-        t.fallback = alloc(p.a, size_of(Word)) as *Word
+        t.fallback = alloc_one(Word, p.a)
         p.pos += 2
         p.depth += 1
         read_word(p, t.fallback, true)
@@ -215,7 +215,7 @@ fn read_word(p: *Parse, w: *Word, brace: bool) {
 
 fn argument(p: *Parse, cmd: *Command) {
     let s = p.s
-    let w = alloc(p.a, size_of(Word)) as *Word
+    let w = alloc_one(Word, p.a)
     w.start = p.pos
     if cmd.words == null { cmd.words = w } else { cmd.last.next = w }
     cmd.last = w
@@ -274,7 +274,7 @@ fn parse_pipeline(p: *Parse, pipe: *Pipeline) {
     let s = p.s
     pipe.start = p.pos
     while p.error == null {
-        let cmd = alloc(p.a, size_of(Command)) as *Command
+        let cmd = alloc_one(Command, p.a)
         if pipe.first == null { pipe.first = cmd } else { pipe.last.next = cmd }
         pipe.last = cmd
         pipe.count += 1
@@ -328,7 +328,7 @@ fn loop_values(p: *Parse, b: *Block) {
         while p.error == null {
             skip(p, false)
             if s[p.pos] == 0 || s[p.pos] == '\n' || operator(s[p.pos]) { break }
-            let w = alloc(p.a, size_of(Word)) as *Word
+            let w = alloc_one(Word, p.a)
             w.start = p.pos
             word(p, w)
             if tail == null { b.values = w } else { tail.next = w }
@@ -342,7 +342,7 @@ fn loop_values(p: *Parse, b: *Block) {
 
 fn block(p: *Parse, pipe: *Pipeline, kind: i64) {
     if p.depth >= 32 { fail(p, "block nesting exceeds 32"); return }
-    let b = alloc(p.a, size_of(Block)) as *Block
+    let b = alloc_one(Block, p.a)
     pipe.block = b
     b.kind = kind
     p.depth += 1
@@ -363,7 +363,7 @@ fn block(p: *Parse, pipe: *Pipeline, kind: i64) {
         if !take(p, "then") { fail(p, "expected 'then'"); return }
         b.body = section(p)
         if take(p, "elif") {
-            b.other = alloc(p.a, size_of(Pipeline)) as *Pipeline
+            b.other = alloc_one(Pipeline, p.a)
             b.other.start = p.pos - 4
             block(p, b.other, IF)
         } else {
@@ -392,7 +392,7 @@ fn block(p: *Parse, pipe: *Pipeline, kind: i64) {
         if s[0] != '<' && s[0] != '>' && !starts(s, "&>") &&
             !(digit(s[0]) && (s[1] == '<' || s[1] == '>')) { break }
         if pipe.first == null {
-            pipe.first = alloc(p.a, size_of(Command)) as *Command
+            pipe.first = alloc_one(Command, p.a)
             pipe.last = pipe.first
         }
         argument(p, pipe.first)
@@ -411,7 +411,7 @@ fn pipeline_list(p: *Parse) -> *Pipeline {
             if gate != ALWAYS { fail(p, "expected a command after the condition") }
             break
         }
-        let pipe = alloc(p.a, size_of(Pipeline)) as *Pipeline
+        let pipe = alloc_one(Pipeline, p.a)
         if first == null { first = pipe } else { last.next = pipe }
         last = pipe
         pipe.gate = gate
@@ -443,7 +443,7 @@ fn pipeline_list(p: *Parse) -> *Pipeline {
 }
 
 pub fn parse(a: *Arena, s: *u8) -> *Parse {
-    let p = alloc(a, size_of(Parse)) as *Parse
+    let p = alloc_one(Parse, a)
     p.a = a
     p.s = s
     p.first = pipeline_list(p)
@@ -479,9 +479,9 @@ pub fn report(p: *Parse) {
     safe(b, substring(p.a, p.s + begin, p.pos - begin))
     let count = uni.width(b.data, b.len)
     safe(b, substring(p.a, p.s + p.pos, end - p.pos))
-    push(b, 10)
+    push(b, '\n')
     var i = 0
-    while i < count { push(b, 32); i += 1 }
+    while i < count { push(b, ' '); i += 1 }
     add(b, "^\n")
     write_all(2, b.data, b.len)
 }

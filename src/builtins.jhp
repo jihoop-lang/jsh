@@ -76,7 +76,7 @@ fn list_vars(a: *Arena, m: *env.Map, only_exported: bool) {
     while it != null {
         if !only_exported || it.exported {
             let b = buffer(a)
-            safe(b, it.name); push(b, 61); quote(b, it.value)
+            safe(b, it.name); push(b, '='); quote(b, it.value)
             println(str(b))
         }
         it = it.next
@@ -143,7 +143,7 @@ fn read_line(sh: *Shell, a: *Arena, key: *u8) -> i64 {
         if n <= 0 { code = 1; break }
         if c == '\n' { break }
         if b.len == 1048576 { code = complain("read", "line exceeds 1 MiB"); break }
-        if c != 0 { push(b, c as i64) }
+        if c != 0 { push(b, c) }
     }
     if sh.interactive { sys.unwatch(&w) }
     env.set(&sh.vars, key, str(b), false)
@@ -171,7 +171,7 @@ fn history(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
         }
         let b = buffer(a)
         number(b, i); add(b, "  ")
-        if e.stages[0] != 0 { push(b, 91); add(b, e.stages); push(b, 93) }
+        if e.stages[0] != 0 { push(b, '['); add(b, e.stages); push(b, ']') }
         else { number(b, e.status) }
         add(b, "  ")
         number(b, e.ms); add(b, "ms  "); safe(b, e.dir); add(b, "  "); safe(b, e.line)

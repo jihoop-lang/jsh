@@ -26,13 +26,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/jihoop
-          ref: ab5fba7433a71079afdba776ef33422f8f03f7e3
+          ref: f9559ad92ba382c94aa1f758174f1235699bce53
           path: out/jihoop
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/folio
-          ref: f4710cc6550ceb8d9c795795c5e9deef6095a2a9
+          ref: 41105c9b9731b5090d8d9cffa567fa9209b11c19
           path: out/folio
           persist-credentials: false
       - name: Build the pinned compiler
@@ -40,11 +40,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/jihoop-script
-          ref: 4ac1b8541539892641fca34f7f52268009544f7f
+          ref: e09546297f9168b02be1bed9a4a57d9caff7797f
           path: out/jihoop-script
           persist-credentials: false
       - name: Bootstrap Jihoop Script with its locked compiler
         run: |
+          (cd out/jihoop-script/compiler && "$JIHOOP" fetch --local jihoop ../../jihoop)
           ./out/jihoop-script/dev
           echo "$PWD/out/jihoop-script/out" >> "$GITHUB_PATH"
       - name: Test both optimization levels in a controlling terminal

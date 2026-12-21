@@ -102,7 +102,7 @@ fn expand(p: *Plan, w: *syn.Word, out: *Strings, glob: bool) {
 }
 
 fn redirect(p: *Plan, c: *Call, w: *syn.Word) {
-    let r = alloc(p.a, size_of(Redirect)) as *Redirect
+    let r = alloc_one(Redirect, p.a)
     r.kind = w.red
     r.fd = w.fd
     r.from = w.from
@@ -147,7 +147,7 @@ fn expand_words(p: *Plan, c: *Call, first: *syn.Word, aliases: bool) {
 }
 
 fn prepare(sh: *Shell, a: *Arena, pipe: *syn.Pipeline, source_text: *u8, preview: bool) -> *Plan {
-    let p = alloc(a, size_of(Plan)) as *Plan
+    let p = alloc_one(Plan, a)
     p.a = a
     p.sh = sh
     p.preview = preview
@@ -155,7 +155,7 @@ fn prepare(sh: *Shell, a: *Arena, pipe: *syn.Pipeline, source_text: *u8, preview
     p.block = pipe.block
     var cmd = pipe.first
     while cmd != null && p.error == null {
-        let c = alloc(a, size_of(Call)) as *Call
+        let c = alloc_one(Call, a)
         if p.first == null { p.first = c } else { p.last.next = c }
         p.last = c
         c.pipe_error = cmd.pipe_error
@@ -186,7 +186,7 @@ fn prepare(sh: *Shell, a: *Arena, pipe: *syn.Pipeline, source_text: *u8, preview
 // A preview only reads the current environment and directory entries.
 // Do not open targets, change shell state, or run command substitutions.
 fn quote(b: *Buffer, value: *u8) {
-    push(b, 39)
+    push(b, '\'')
     var s = value
     while true {
         let end = find(s, '\'')
@@ -195,7 +195,7 @@ fn quote(b: *Buffer, value: *u8) {
         add(b, "'\\''")
         s = s + end + 1
     }
-    push(b, 39)
+    push(b, '\'')
 }
 
 // Inspect explicit '<' paths once per pipeline, before printing any
@@ -203,7 +203,7 @@ fn quote(b: *Buffer, value: *u8) {
 // ordinary arguments we can only report a spelling match, since we
 // don't know whether the program interprets them as filenames.
 fn inputs(a: *Arena, first: *Call) -> *Strings {
-    let ids = alloc(a, size_of(Strings)) as *Strings
+    let ids = alloc_one(Strings, a)
     var c = first
     while c != null {
         var r = c.red
@@ -253,7 +253,7 @@ fn preview_call(b: *Buffer, c: *Call, first: *Call, ids: *Strings) {
     while i < c.prefix.n {
         let prefix = c.prefix.v[i]
         let split = find(prefix, '=') + 1
-        append(b, prefix, split); quote(b, prefix + split); push(b, 32)
+        append(b, prefix, split); quote(b, prefix + split); push(b, ' ')
         i += 1
     }
     if c.args.n == 0 { add(b, "shell") }
@@ -269,7 +269,7 @@ fn preview_call(b: *Buffer, c: *Call, first: *Call, ids: *Strings) {
         }
         i = 1
         while i < c.args.n {
-            push(b, 32); quote(b, c.args.v[i])
+            push(b, ' '); quote(b, c.args.v[i])
             i += 1
         }
     }
@@ -307,7 +307,7 @@ fn inspect_plan(sh: *Shell, parsed: *syn.Parse) -> *u8 {
         if pipe.block != null {
             add(b, "Control flow (not evaluated)  ")
             safe(b, substring(a, parsed.s + pipe.start, pipe.end - pipe.start))
-            push(b, 10)
+            push(b, '\n')
             if pipe.first == null { pipe = pipe.next; continue }
         }
         let p = prepare(sh, a, pipe, parsed.s, true)
@@ -315,7 +315,7 @@ fn inspect_plan(sh: *Shell, parsed: *syn.Parse) -> *u8 {
         if pipe.gate == syn.ON_FAILURE { add(b, "if failed\n") }
         if pipe.background { add(b, "background\n") }
         if p.error != null {
-            safe(b, p.what); add(b, ": "); safe(b, p.error); push(b, 10)
+            safe(b, p.what); add(b, ": "); safe(b, p.error); push(b, '\n')
         } else {
             var c = p.first
             let ids = inputs(a, c)
@@ -323,7 +323,7 @@ fn inspect_plan(sh: *Shell, parsed: *syn.Parse) -> *u8 {
             while c != null {
                 number(b, i); add(b, "  "); preview_call(b, c, p.first, ids)
                 if c.next != null { add(b, if c.pipe_error { " |&" } else { " |" }) }
-                push(b, 10)
+                push(b, '\n')
                 i += 1
                 c = c.next
             }

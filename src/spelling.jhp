@@ -1,6 +1,7 @@
 // A suggestion is diagnostic text only. Never retry an altered command.
 import "common.jhp" *
 import "system.jhp" as sys
+import std.directory { open_dir, next_file, close_dir }
 import "files.jhp" as files
 
 fn name_byte(c: u8) -> bool { alpha(c) || digit(c) || c == '-' || c == '.' }
@@ -46,9 +47,9 @@ pub fn hint(a: *Arena, name: *u8, path: *u8, builtins: *u8) -> *u8 {
     var budget = 20000
     while i < dirs.n && i < 128 && budget > 0 && rank < 3 {
         let base = dirs.v[i]
-        let d = sys.directory(a, base)
+        let d = open_dir(a, base)
         while budget > 0 {
-            let candidate = sys.next_file(d)
+            let candidate = next_file(d)
             if candidate == null { break }
             budget -= 1
             let r = distance(name, n, candidate)
@@ -60,7 +61,7 @@ pub fn hint(a: *Arena, name: *u8, path: *u8, builtins: *u8) -> *u8 {
             rank = r
             if r == 3 { break }
         }
-        if d.fd >= 0 { os_close(d.fd) }
+        close_dir(d)
         i += 1
     }
     best

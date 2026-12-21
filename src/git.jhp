@@ -51,10 +51,10 @@ fn worker(sh: *Shell, mask: i64, output: i64) {
 
 pub fn start(sh: *Shell, a: *Arena, mask: i64) -> *Status {
     if equal(variable(sh, "JSH_GIT_STATUS"), "0") { return null }
-    var pair = 0
-    if sys.pipe(&pair) < 0 { return null }
-    let fd = pair & 0xffffffff
-    let output = pair >> 32
+    var pair = zeroed(Pipe)
+    if os_pipe(&pair) < 0 { return null }
+    let fd = pair.read_fd
+    let output = pair.write_fd
     let pid = os_fork()
     if pid == 0 { worker(sh, mask, output); exit(1) }
     os_close(output)
@@ -62,7 +62,7 @@ pub fn start(sh: *Shell, a: *Arena, mask: i64) -> *Status {
     sys.set_group(pid, pid)
     sh.git_pid = pid
     sh.git_result = -1
-    let g = alloc(a, size_of(Status)) as *Status
+    let g = alloc_one(Status, a)
     g.fd = fd
     g.chunk = alloc(a, 16384)
     g.record = alloc(a, 1024)
@@ -113,7 +113,7 @@ pub fn drain(g: *Status, a: *Arena) {
 
 fn count(b: *Buffer, mark: *u8, n: i64) {
     if n <= 0 { return }
-    if b.len > 0 { push(b, 32) }
+    if b.len > 0 { push(b, ' ') }
     add(b, mark)
     number(b, n)
 }

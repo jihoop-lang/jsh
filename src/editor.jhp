@@ -28,7 +28,7 @@ fn basic(a: *Arena) -> *u8 {
         if rc == -4 { continue }
         if rc <= 0 && b.len == 0 { return null }
         if rc <= 0 || c == '\n' { break }
-        if c != 0 && b.len < LIMIT { push(b, c as i64) }
+        if c != 0 && b.len < LIMIT { push(b, c) }
     }
     str(b)
 }
@@ -150,7 +150,7 @@ fn choose(e: *Editor, delta: i64) {
     b.len = 0
     append(b, m.original, m.start)
     add(b, c.value)
-    if space_after { push(b, 32) }
+    if space_after { push(b, ' ') }
     e.pos = b.len
     add(b, tail)
 }
@@ -250,10 +250,10 @@ fn paste(e: *Editor) -> i64 {
         var i = 0
         while i < k.bytes && b.len <= LIMIT {
             let c = k.text[i]
-            if c == '\r' { push(b, 10) }
+            if c == '\r' { push(b, '\n') }
             else if c == '\n' && prev == '\r' {}
-            else if c == '\n' || c == '\t' || (c >= 32 && c != 127) { push(b, c as i64) }
-            else { push(b, 63) }
+            else if c == '\n' || c == '\t' || (c >= 32 && c != 127) { push(b, c) }
+            else { push(b, '?') }
             prev = c
             i += 1
         }

@@ -2,7 +2,7 @@ import "common.jhp" *
 import "system.jhp" as sys
 import "files.jhp" as files
 import "env.jhp" as env
-import "nr.jhp" as nr
+import libjihoop.numbers { LINUX_O_NOFOLLOW }
 
 pub import "state.jhp" { Entry, History }
 
@@ -10,11 +10,11 @@ pub fn failed(e: *Entry) -> bool { e.status != 0 || e.stages[0] != 0 }
 
 const LIMIT = 2048
 const BYTES = 2097152
-const NOFOLLOW_NONBLOCK = nr.O_NOFOLLOW | 0x800
+const NOFOLLOW_NONBLOCK = LINUX_O_NOFOLLOW | 0x800
 
 fn init(h: *History) {
     h.a = arena()
-    h.entries = alloc(h.a, LIMIT * size_of(Entry)) as *Entry
+    h.entries = alloc_array(Entry, h.a, LIMIT)
 }
 
 fn store(h: *History, e: *Entry) {
@@ -51,7 +51,7 @@ fn encode(b: *Buffer, s: *u8) {
         if c == '\\' { add(b, "\\\\") }
         else if c == '\n' { add(b, "\\n") }
         else if c == '\t' { add(b, "\\t") }
-        else { push(b, c as i64) }
+        else { push(b, c) }
         i += 1
     }
 }
@@ -169,12 +169,12 @@ pub fn record(a: *Arena, h: *History, e: *Entry) {
         if sys.private_file(fd) {
             let b = buffer(a)
             number(b, e.status)
-            if e.stages[0] != 0 { push(b, 58); add(b, e.stages) }
-            push(b, 9)
-            number(b, e.ms); push(b, 9)
-            encode(b, e.dir); push(b, 9)
-            encode(b, e.dest); push(b, 9)
-            encode(b, e.line); push(b, 10)
+            if e.stages[0] != 0 { push(b, ':'); add(b, e.stages) }
+            push(b, '\t')
+            number(b, e.ms); push(b, '\t')
+            encode(b, e.dir); push(b, '\t')
+            encode(b, e.dest); push(b, '\t')
+            encode(b, e.line); push(b, '\n')
             ok = write_all(fd, b.data, b.len)
         }
         os_close(fd)

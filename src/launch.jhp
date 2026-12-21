@@ -1,8 +1,8 @@
 fn capture_output(p: *Plan, t: *syn.Part) -> *u8 {
-    var pair = 0
-    if sys.pipe(&pair) < 0 { invalid(p, "$()", "cannot open pipe"); return "" }
-    let input = pair & 0xffffffff
-    let output = pair >> 32
+    var pair = zeroed(Pipe)
+    if os_pipe(&pair) < 0 { invalid(p, "$()", "cannot open pipe"); return "" }
+    let input = pair.read_fd
+    let output = pair.write_fd
     let pid = os_fork()
     if pid == 0 {
         let interactive = p.sh.interactive
@@ -114,7 +114,7 @@ fn invoke(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
 // redirect or when a sourced file exits the shell.
 fn in_shell(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
     if c.red == null { return invoke(sh, a, p, c) }
-    let saved = alloc(a, 24) as *i64
+    let saved = alloc_array(i64, a, 3)
     var i = 0
     while i < 3 {
         saved[i] = sys.duplicate(i)
@@ -132,19 +132,15 @@ fn in_shell(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
     rc
 }
 
-fn close_pair(pair: i64) {
-    if pair != 0 { os_close(pair & 0xffffffff); os_close(pair >> 32) }
-}
-
-fn child(sh: *Shell, a: *Arena, p: *Plan, c: *Call, input: i64, pair: i64,
-         barrier: i64, grouped: bool, pgid: i64, background: bool) {
+fn child(sh: *Shell, a: *Arena, p: *Plan, c: *Call, input: i64, pair: *Pipe,
+         barrier: *Pipe, grouped: bool, pgid: i64, background: bool) {
     if grouped { sys.set_group(0, pgid) }
     jobs.child_mode(sh)
-    if barrier != 0 {
-        os_close(barrier >> 32)
+    if barrier.open {
+        os_close(barrier.write_fd)
         var b: u8 = 0
-        while os_read(barrier & 0xffffffff, &b, 1) == -4 {}
-        os_close(barrier & 0xffffffff)
+        while os_read(barrier.read_fd, &b, 1) == -4 {}
+        os_close(barrier.read_fd)
     }
     if input >= 0 {
         if os_dup(input, 0) < 0 { exit(1) }
@@ -154,9 +150,9 @@ fn child(sh: *Shell, a: *Arena, p: *Plan, c: *Call, input: i64, pair: i64,
         if dev < 0 || os_dup(dev, 0) < 0 { exit(1) }
         os_close(dev);
     }
-    if pair != 0 {
-        if os_dup(pair >> 32, 1) < 0 { exit(1) }
-        close_pair(pair)
+    if pair.open {
+        if os_dup(pair.write_fd, 1) < 0 { exit(1) }
+        os_close_pipe(pair)
     }
     exit(invoke(sh, a, p, c))
 }
@@ -181,25 +177,25 @@ fn launch(sh: *Shell, a: *Arena, p: *Plan, pipe: *syn.Pipeline, label: *u8) -> i
     // A single shared barrier prevents a fast first stage from exiting
     // or reading the tty before the process group is fully assembled.
     let grouped = sh.tty >= 0 || (pipe.background && !sh.child)
-    var barrier = 0
-    if grouped && sys.pipe(&barrier) < 0 { return complain("job", "cannot create a start pipe") }
+    var barrier = zeroed(Pipe)
+    if grouped && os_pipe(&barrier) < 0 { return complain("job", "cannot create a start pipe") }
     let j = jobs.create(pipe.count, label)
     var input = -1
     var i = 0
     var c = first
     var err = 0
     while c != null {
-        var pair = 0
+        var pair = zeroed(Pipe)
         if c.next != null {
-            err = sys.pipe(&pair)
+            err = os_pipe(&pair)
             if err < 0 { break }
         }
         let pid = os_fork()
         if pid == 0 {
-            child(sh, a, p, c, input, pair, barrier, grouped, j.pgid, pipe.background && sh.tty < 0)
+            child(sh, a, p, c, input, &pair, &barrier, grouped, j.pgid, pipe.background && sh.tty < 0)
             exit(1)
         }
-        if pid < 0 { close_pair(pair); err = pid; break }
+        if pid < 0 { os_close_pipe(&pair); err = pid; break }
         if grouped {
             if i == 0 { j.pgid = pid }
             sys.set_group(pid, j.pgid)
@@ -208,7 +204,7 @@ fn launch(sh: *Shell, a: *Arena, p: *Plan, pipe: *syn.Pipeline, label: *u8) -> i
         stage.name = dup(j.a, command_name(c))
         stage.pid = pid
         if input >= 0 { os_close(input); input = -1 }
-        if pair != 0 { os_close(pair >> 32); input = pair & 0xffffffff }
+        if pair.open { os_close(pair.write_fd); input = pair.read_fd }
         i += 1
         c = c.next
     }
@@ -222,11 +218,11 @@ fn launch(sh: *Shell, a: *Arena, p: *Plan, pipe: *syn.Pipeline, label: *u8) -> i
             var status = 0
             sys.wait(pid, &status, 0)
         }
-        close_pair(barrier)
+        os_close_pipe(&barrier)
         release(j.a)
         return failure("pipeline", err)
     }
-    close_pair(barrier)
+    os_close_pipe(&barrier)
     if pipe.background {
         sh.background = j.stages[j.count - 1].pid
         jobs.park(sh, a, j)

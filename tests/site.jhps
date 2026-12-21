@@ -1,9 +1,10 @@
 // Validate Folio output under the deployed /jsh/ base, offline.
+import "@std/testing.jhps" { run_checked }
 import "@std/path.jhps" as path
 import "@std/re.jhps" as re
 let site = "out/site/dist"
 let binary = path.absolute("out/jsh")
-let version = read_text("jihoop.jihoop").split('version "')[1].split('"')[0]
+let version = read_text("jihoop.jihoop").split_once('version "')[1].split_once('"')[0]
 let pages = {}
 let attrs = re.compile(`([\w-]+)="([^"]*)"`)
 fn unescape(s) {
@@ -16,14 +17,14 @@ fn parse(file) {
     var language = null
     var sample = ""
     for part in html.split("<")[1:] {
-        let end = part.find(">")
-        if end < 0 { continue }
-        let tag = part[:end].split()[0]
-        if !(tag in ["html","h1","h2","h3","a","use","link","code","/code"]) && !(" id=" in part[:end]) && !(" src=" in part[:end]) {
-            if language != null { sample += part[end+1:] }
+        let markup, text = part.split_once(">")
+        if text == null { continue }
+        let tag = markup.split()[0]
+        if !(tag in ["html","h1","h2","h3","a","use","link","code","/code"]) && !(" id=" in markup) && !(" src=" in markup) {
+            if language != null { sample += text }
             continue
         }
-        let a = {key: unescape(value) for key, value in re.findall(attrs, part[:end])}
+        let a = {key: unescape(value) for key, value in re.findall(attrs, markup)}
         if tag == "html" { page.locale = a.lang }
         if tag in ["h1", "h2", "h3"] { page.headings.push(tag) }
         if "id" in a {
@@ -41,7 +42,7 @@ fn parse(file) {
             page.samples.push([language, unescape(sample).trim()])
             language = null
         }
-        if language != null { sample += part[end+1:] }
+        if language != null { sample += text }
     }
     assert(len([h for h in page.headings if h == "h1"]) == 1, file)
     page
@@ -59,15 +60,15 @@ fn target(file, url) {
     assert(url != "", file)
     if url.starts_with(repo) { assert(is_file(url[len(repo):]), url) }
     if url.starts_with("https://") && !url.starts_with(base) { return null }
-    assert(url.starts_with(base) || !url.starts_with("/") && !(":" in url.split("/")[0]), url)
+    assert(url.starts_with(base) || !url.starts_with("/") && !(":" in url.split_once("/")[0]), url)
     let local = if url.starts_with(base) { url[len(base):] } else { url }
-    let parts = local.split("#")
-    let rel = decode(parts[0].split("?")[0])
+    let location, fragment = local.split_once("#")
+    let rel = decode(location.split_once("?")[0])
     let folder = if url.starts_with(base) { "." } else { path.dirname(file) }
     var dest = if rel == "" && !url.starts_with(base) { file } else { path.normalize(path.join(folder, rel)) }
     if rel.ends_with("/") || (url.starts_with(base) && rel == "") { dest = path.normalize(path.join(dest, "index.html")) }
     assert(!dest.starts_with("../") && !dest.starts_with("/") && is_file("{site}/{dest}"), "{file}: {url} -> {dest}")
-    if len(parts) > 1 && parts[1] != "" { assert(decode(parts[1]) in pages[dest].ids, url) }
+    if fragment != null && fragment != "" { assert(decode(fragment) in pages[dest].ids, url) }
     dest
 }
 for p in path.glob("**/*.html", site) {
@@ -104,9 +105,7 @@ for css in path.glob("*.css", site) {
     }
 }
 fn checked(cmd, input = "") {
-    let result = run(cmd, {"cwd": args[0], "input": input, "timeout_ms": 5000})
-    assert(result.status == 0, "{cmd}: {result.stderr}")
-    result.stdout
+    run_checked(cmd, {"cwd": args[0], "input": input, "timeout_ms": 5000}).stdout
 }
 assert(checked([binary, "--version"]) == "jsh {version}\n")
 var count = 0
