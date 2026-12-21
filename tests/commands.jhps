@@ -201,7 +201,10 @@ environment.JIHOOP_SCRIPT = ""
 environment.PATH = args[2] + ":" + environment.PATH
 write_text(home + "/count words.jhps", `for line in lines() { println(len(line.split())) }`)
 invoke(["count words.jhps"], stdin="one two\nthree\n", out="2\n1\n")
-check("echo red blue red | '{exe}' 'count words.jhps' | cat", "3\n")
+// Keep paths out of shell source, even under a checkout containing apostrophes.
+let quoted = "count 'words'.jhps"
+command(["ln", "-s", "count words.jhps", home + "/" + quoted])
+invoke(["-c", 'echo red blue red | "$0" "$1" | cat', exe, quoted], "3\n")
 check("echo red blue red | jihoop-script 'count words.jhps' | cat", "3\n")
 // Login PATH and runtime lookup must work with just the system path.
 environment.PATH = "/usr/bin:/bin"
