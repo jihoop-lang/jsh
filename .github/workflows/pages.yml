@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/jihoop
-          ref: f9559ad92ba382c94aa1f758174f1235699bce53
+          ref: c04c5222e372d8408a17951f19819770d7ec7b63
           path: out/jihoop
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/jihoop-script
-          ref: 9266d94016769972e01a96daf373269fb368fa49
+          ref: e930189d21e0baba512c68922c2987f5c32240eb
           path: out/jihoop-script
           persist-credentials: false
       - name: Bootstrap Jihoop Script with its locked compiler
