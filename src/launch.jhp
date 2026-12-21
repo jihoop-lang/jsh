@@ -87,7 +87,9 @@ fn invoke(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
     if c.args.n == 0 { return p.capture_status }
     let name = c.args.v[0]
     if c.builtin {
-        let rc = if c.function == null { builtin(sh, a, c.args.n, c.args.v) }
+        if c.script != null { c.args.v[0] = c.script }
+        let rc = if c.script != null { source(sh, c.args.n, c.args.v) }
+            else if c.function == null { builtin(sh, a, c.args.n, c.args.v) }
             else { call_function(sh, a, c) }
         env.restore(&sh.vars, saved)
         return rc
@@ -170,8 +172,7 @@ fn launch(sh: *Shell, a: *Arena, p: *Plan, pipe: *syn.Pipeline, label: *u8) -> i
         let name = command_name(first)
         let start = sys.millis()
         let code = in_shell(sh, a, p, first)
-        if first.function == null && !equal(name, "why") && !equal(name, "fg") && !equal(name, "wait") &&
-            !equal(name, "source") && !equal(name, ".") {
+        if first.function == null && !equal(name, "why") && !equal(name, "fg") && !equal(name, "wait") {
             jobs.builtin_result(sh, name, code, start)
         }
         return code

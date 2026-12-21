@@ -6,5 +6,9 @@ trap 'rm -rf "$work"' EXIT
 script=${JIHOOP_SCRIPT:-jihoop-script}
 if [ -z "${JIHOOP_SCRIPT:-}" ] && [ -x ../jihoop-script/out/jihoop-script ]; then
     script=../jihoop-script/out/jihoop-script
+elif [ -z "${JIHOOP_SCRIPT:-}" ] && [ -x ../../jihoop-script/out/jihoop-script ]; then
+    script=../../jihoop-script/out/jihoop-script
 fi
+JIHOOP_SCRIPT=$(realpath "$(command -v "$script")")
+export JIHOOP_SCRIPT
 "$script" tests/site.jhps "$work"

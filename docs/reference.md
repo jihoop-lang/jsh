@@ -5,7 +5,7 @@
 ```text
 jsh [--private] [--no-config]
 jsh [-n] -c COMMAND [NAME [ARG ...]]
-jsh [-n] [--] FILE [ARG ...]
+jsh [-n] [--] FILE.jhps [ARG ...]
 jsh [-n] -
 jsh --plan COMMAND
 jsh --version
@@ -13,7 +13,7 @@ jsh --help
 ```
 
 - With terminal input and terminal standard error, `jsh` starts the [editor](editor.md). `--private` disables disk history. `--no-config` skips [interactive configuration](install.md).
-- `-c` runs a command string. The next argument gives `$0`, then come `$1` and the rest. With a file, `$0` is its path. `--` ends option processing.
+- `-c` runs a command string. The next argument gives `$0`, then come `$1` and the rest. Script files receive arguments in `args`. `--` ends option processing.
 - `-` or redirected input consumes complete commands as they arrive. A later syntax error does not undo earlier commands from the stream.
 - `-n` or `--check` parses the entire input without running or expanding it. `--plan` prints a [preview](pipelines.md). A syntactically valid plan can still report a missing command or expansion error and exit zero.
 - `-h` is short for `--help`. Use `help` inside jsh for keyboard shortcuts.
@@ -37,10 +37,10 @@ printf 'echo piped\n' | jsh
 | `set -o pipefail`, `set +o pipefail` | Enable or disable failure propagation |
 | `why` | Explain the last foreground pipeline |
 | `jobs`, `fg`, `bg`, `wait` | List, resume or wait for [jobs](jobs.md) |
-| `source FILE`, `. FILE` | Run a file in this shell |
+| `source FILE.jhps [ARG ...]`, `. FILE.jhps` | Apply Jihoop Script settings |
 | `true`, `:`, `false` | Return zero, zero or one |
 | `break`, `continue` | Leave a loop or start its next iteration |
-| `return [N]`, `exit [N]` | Return from a function or sourced file, or leave jsh |
+| `return [N]`, `exit [N]` | Return from a function, or leave jsh |
 | `help` | Show keys and common commands |
 
 `printf`, `test`, `[` and `ls` are external programs. A command containing `/` uses that path directly. Otherwise jsh checks `PATH` in order. Empty path entries refer to the working directory.
@@ -80,4 +80,4 @@ Newlines and `;` separate commands. `&&` and `||` have equal precedence and shor
 
 Zero means success. `false` and ordinary expansion failures return 1. Syntax and invocation errors use 2. A command found but not executable normally returns 126, a missing command 127, and a process killed by a signal 128 plus its number. `return` and `exit` accept 0 through 255 and default to the current status.
 
-Interactive edits are limited to 64 KiB. Script files, a pending stdin command and captured command output have an 8 MiB limit and cannot contain NUL. Function and source nesting share a depth limit of 32. jsh 0.1 supports descriptors 0, 1 and 2, here-strings, and the control structures in this manual. Here-documents, arrays, process substitution and POSIX compatibility are outside this version.
+Interactive edits are limited to 64 KiB. A pending stdin command and captured command output have an 8 MiB limit and cannot contain NUL. Functions nest up to 32 levels. Settings output is limited to 256 KiB. jsh 0.1 supports descriptors 0, 1 and 2, here-strings, and the control structures in this manual. Here-documents, arrays, process substitution and POSIX compatibility are outside this version.

@@ -151,7 +151,7 @@ fn prompt(b: *Buffer, e: *Editor) -> i64 {
 
 fn command_style(e: *Editor, s: *u8) -> i64 {
     if rt.description(s) != null || env.lookup(&e.sh.aliases, s) != null ||
-        env.lookup(&e.sh.functions, s) != null { return SUCCESS }
+        env.lookup(&e.sh.scripts, s) != null || env.lookup(&e.sh.functions, s) != null { return SUCCESS }
     if s[0] == '$' || s[0] == '\'' || s[0] == '"' || s[0] == '~' { return ACCENT }
     var err = 0
     let dirs = files.split_path(e.frame, variable(e.sh, "PATH"))

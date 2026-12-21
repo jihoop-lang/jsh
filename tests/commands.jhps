@@ -109,9 +109,10 @@ command(["chmod", "700", tool])
 check("PATH=bin custom 'one arg'; PATH=bin; custom other", "one arg\nother\n")
 check("cd bin; PATH=:/usr/bin; custom ok", "ok\n")
 write_text(home + "/" + "sample.jsh", "#!/usr/bin/env jsh\nx=inside\necho \"$0\" \"$1\"\n")
-invoke(["sample.jsh", "arg"], out="sample.jsh arg\n")
-check("source sample.jsh; echo $x", "{exe} \ninside\n")
-invoke(["missing.jsh"], status=127, error="no such file")
+invoke(["sample.jsh", "arg"], status=2, error=".jhps")
+invoke(["-n", "sample.jsh"], status=2, error=".jhps")
+check("source sample.jsh", status=1, error=".jhps")
+check("mkcd 'two words'; pwd; cd -", home + "/two words\n" + home + "\n")
 mkdir(home + "/" + "a")
 mkdir(home + "/" + "b")
 for name in ["a/x.txt", "a/z.txt", "a/.dot.txt", "b/한.txt", "b/y.txt", "b/*lit"] {
@@ -138,9 +139,7 @@ check("fn greet {{ echo \"$1\"; return 7; echo no; }}; greet \"a b\"; echo $?", 
 check("fn items {{ for v; do echo $v; done; }}; items one two | wc -l", "2\n")
 check("fn forever {{ forever; }}; forever", status=1, error="nesting")
 check("fn echo {{ true; }}", status=1, error="redefine")
-check("return", status=1, error="function or sourced file")
-write_text(home + "/" + "def.jsh", "fn greet {{ echo hi; }}\nreturn 12\necho after\n")
-check("source def.jsh; echo $?; greet", "12\nhi\n")
+check("return", status=1, error="function")
 check("echo *.not-found", status=1, error="no matches")
 check("echo bad >a/*.txt", status=1, error="ambiguous redirection")
 mkdir(home + "/" + "a/sub")
@@ -175,7 +174,38 @@ for path in ["nested", "should-not-exist", "skipped", "planned", "state"] {
     assert(!exists(home + "/" + path), path)
 }
 // Execute a real Script filter with a quoted filename and a shell pipeline.
+environment.JIHOOP_SCRIPT = home + "/missing-runtime"
+invoke(["sample.jhps"], status=127, error="JIHOOP_SCRIPT")
+environment.JIHOOP_SCRIPT = args[2] + "/jihoop-script"
+write_text(home + "/-args.jhps", `#!/usr/bin/env jsh
+for arg in args { println(arg) }
+exit(37)
+`)
+invoke(["--check", "--", "-args.jhps"])
+invoke(["--", "-args.jhps", "two words", "", "--version", "$HOME"], out="two words\n\n--version\n$HOME\n", status=37)
+write_text(home + "/bad.jhps", "let x =")
+invoke(["-n", "bad.jhps"], status=1, error="bad.jhps")
+check("source bad.jhps", status=1, error="bad.jhps")
+write_text(home + "/setup.jhps", `import "@std/jsh.jhps" as jsh
+jsh.alias("hello", "echo hi")
+jsh.export_var("VALUE", args[0])
+jsh.chdir("bin")
+jsh.pipefail(true)
+`)
+check("source setup.jhps 'a b'; hello; printenv VALUE; pwd; false | true", "hi\na b\n{home}/bin\n", status=1)
+write_text(home + "/register.jhps", `import "@std/jsh.jhps" as jsh
+jsh.command("setup", cwd() + "/setup.jhps")`)
+check("source register.jhps; setup 'two words'; echo $VALUE; pwd", "two words\n{home}/bin\n")
+write_text(home + "/invalid.jhps", `println("export\tDEMO\tchanged")
+println("touch leaked")`)
+check("source invalid.jhps; echo $DEMO", "inherited\n", error="invalid jsh setting")
+assert(!exists(home + "/leaked"))
+write_text(home + "/fail.jhps", `println("export\tDEMO\tchanged"); exit(42)`)
+check("source fail.jhps; echo $? $DEMO", "42 inherited\n")
+environment.JIHOOP_SCRIPT = ""
 environment.PATH = args[2] + ":" + environment.PATH
 write_text(home + "/count words.jhps", `for line in lines() { println(len(line.split())) }`)
+invoke(["count words.jhps"], stdin="one two\nthree\n", out="2\n1\n")
+check("echo red blue red | '{exe}' 'count words.jhps' | cat", "3\n")
 check("echo red blue red | jihoop-script 'count words.jhps' | cat", "3\n")
 println("{exe}: {checks} command cases passed")

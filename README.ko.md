@@ -11,6 +11,8 @@ jsh는 [jihoop](https://github.com/jihoop-lang/jihoop)으로 만든 실험적인
 Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패한 단계를 찾고, 지금 있는 디렉터리에서 썼던 명령을 검색할 수 있습니다.
 입력 편집, 명령 해석과 프로세스 실행을 jsh가 직접 처리합니다.
 
+스크립트를 실행하거나 검사하려면 `jihoop-script`를 `PATH`에 추가하거나 `JIHOOP_SCRIPT`에 실행 파일의 절대 경로를 지정하세요. 대화형 셸은 별도로 설치한 실행기 없이도 동작합니다.
+
 ## jpm으로 설치하기
 
 [jpm](https://github.com/jihoop-lang/jpm)과 jihoop을 설치한 뒤
@@ -24,8 +26,21 @@ jsh --plan 'echo red blue red | jtop 1'
 jsh -c 'echo red blue red | jtop 1'
 ```
 
-마지막 명령은 `red 2`를 출력합니다. 소스 파일은 `jihoop-script file.jhps`로
+마지막 명령은 `red 2`를 출력합니다. 소스 파일은 `jsh file.jhps`로
 바로 실행하세요. `jihoop-script rep` 뒤에 Tab을 누르면 `repl`이 완성됩니다.
+
+## 프로젝트 셸로 사용하기
+
+`@std/jsh.jhps`가 포함된 Jihoop Script가 필요합니다. 설치되어 있지 않으면 `jpm install jihoop-script`를 실행하세요. 이 저장소의 루트에서 기본 설정을 복사합니다. 기존 파일은 유지합니다.
+
+```sh
+config="${XDG_CONFIG_HOME:-$HOME/.config}/jsh"
+mkdir -p "$config"
+cp -n examples/config.jhps examples/jp.jhps "$config/"
+jsh
+```
+
+`jp` 뒤에서 Tab을 누르면 `~/jihoop-project` 아래의 프로젝트를 고를 수 있습니다. `jp jsh`는 `jihoop-coreutils/jsh`로 이동합니다. Alt-G는 Git 상태 확인 명령을, Alt-T는 테스트 명령을 입력합니다. 실행하려면 Enter를 누르세요. 기존 셸 파일은 Jihoop Script로 옮겨야 합니다.
 
 ## 명령 미리보기
 
@@ -50,7 +65,7 @@ jsh -c 'false | true; why'
 ## 세션 시작하기
 
 Linux x86-64 또는 AArch64용 [실행 파일과 체크섬](https://jihoop-lang.github.io/jsh/?lang=ko#install)을 내려받거나 jihoop 0.9.0으로 빌드하세요.
-빌드 도구는 `$JIHOOP`, 형제 디렉터리 `../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다.
+빌드 도구는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
@@ -66,15 +81,15 @@ cd jsh
 - `exit`으로 원래 셸로 돌아갑니다.
 
 위 세션은 기록을 메모리에만 보관하고 시작 파일을 건너뜁니다.
-평소에 사용할 설정은 [설치 안내](docs/ko/install.md)와 [설정 예제](examples/config.jsh)를 참고하세요.
+평소에 사용할 설정은 [설치 안내](docs/ko/install.md)와 [설정 예제](examples/config.jhps)를 참고하세요.
 기존 POSIX, bash, zsh, fish 스크립트는 각 인터프리터로 실행하세요.
-[jsh 스크립트](docs/ko/scripts.md)에는 고유한 문법과 확장 규칙이 있습니다.
+새 [스크립트](docs/ko/scripts.md)는 Jihoop Script(`.jhps`)로 작성하세요.
 
 ## 개발과 검증
 
 ```sh
 ./dev test
-./out/jsh examples/greet.jsh Ada "Grace Hopper"
+./dev run examples/greet.jhps Ada "Grace Hopper"
 ./dev bench --runs 61
 ```
 

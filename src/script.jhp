@@ -1,0 +1,130 @@
+// Replace jsh before installing shell signal handlers. Keep stdin and
+// argument boundaries intact, including empty strings and option-like args.
+fn exec_script(sh: *Shell, check: bool, argc: i64, argv: **u8) -> i64 {
+    let a = sh.mem
+    var name = variable(sh, "JIHOOP_SCRIPT")
+    if name[0] == 0 { name = "jihoop-script" }
+    var err = 0
+    let path = files.locate(a, files.split_path(a, variable(sh, "PATH")), name, &err)
+    if path == null {
+        if err == -2 {
+            complain(name, "Jihoop Script not found. Install jihoop-script or set JIHOOP_SCRIPT")
+            return 127
+        }
+        failure(name, err)
+        return 126
+    }
+    var args = zeroed(Strings)
+    insert(a, &args, path)
+    insert(a, &args, if check { "check" } else { "run" })
+    let file = argv[0]
+    insert(a, &args, if file[0] == '-' { join(a, "./", file) } else { file })
+    if !check {
+        insert(a, &args, "--")
+        var i = 1
+        while i < argc {
+            insert(a, &args, argv[i])
+            i += 1
+        }
+    }
+    insert(a, &args, null)
+    failure(path, sys.exec(path, args.v, env.exported(a, &sh.vars)))
+    126
+}
+
+// Parse data, never evaluate stdout as a shell program. Stage changes in
+// scratch storage so a bad record or a failing script changes no settings.
+fn merge_settings(dest: *env.Map, staged: *env.Map) {
+    var it = staged.head
+    while it != null {
+        env.set(dest, it.name, it.value, it.exported)
+        it = it.next
+    }
+}
+
+fn apply_settings(sh: *Shell, a: *Arena, data: *u8) -> i64 {
+    var staged = zeroed(Shell)
+    staged.scripts.a = a
+    staged.vars.a = a
+    staged.aliases.a = a
+    staged.bindings.a = a
+    staged.completions.a = a
+    staged.pipefail = sh.pipefail
+    var dir: *u8 = null
+    var line = data
+    var row = 0
+    while line[0] != 0 {
+        row += 1
+        let end = find(line, '\n')
+        let next = line + end + if line[end] == 0 { 0 } else { 1 }
+        line[end] = 0
+        let first = find(line, '\t')
+        let bad = join(a, "invalid jsh setting on output line ", decimal(a, row))
+        if line[first] == 0 { return complain("source", bad) }
+        line[first] = 0
+        let name = line + first + 1
+        let second = find(name, '\t')
+        if second == 0 || name[second] == 0 { return complain("source", bad) }
+        name[second] = 0
+        let value = name + second + 1
+        if value[find(value, '\t')] != 0 || name[find(name, '=')] != 0 { return complain("source", bad) }
+        if equal(line, "alias") || equal(line, "export") {
+            if assign(&staged, a, line, join(a, name, join(a, "=", value))) != 0 { return 1 }
+        } else if equal(line, "option") && equal(name, "pipefail") && (equal(value, "on") || equal(value, "off")) {
+            staged.pipefail = equal(value, "on")
+        } else if equal(line, "command") && valid_name(name) && description(name) == null &&
+            value[0] == '/' && files.is_script(value) {
+            env.set(&staged.scripts, name, value, false)
+        } else if equal(line, "complete") {
+            env.set(&staged.completions, name, value, false)
+        } else if equal(line, "bind") && second == 1 && name[0] >= 'a' && name[0] <= 'z' {
+            env.set(&staged.bindings, name, value, false)
+        } else if equal(line, "cd") && equal(name, "cwd") && dir == null {
+            dir = value
+        } else { return complain("source", bad) }
+        line = next
+    }
+    if dir != null {
+        let args = alloc(a, 2 * size_of(*u8)) as **u8
+        args[1] = dir
+        if change_dir(sh, a, "cd", 2, args) != 0 { return 1 }
+    }
+    merge_settings(&sh.scripts, &staged.scripts)
+    merge_settings(&sh.vars, &staged.vars)
+    merge_settings(&sh.aliases, &staged.aliases)
+    merge_settings(&sh.bindings, &staged.bindings)
+    merge_settings(&sh.completions, &staged.completions)
+    sh.pipefail = staged.pipefail
+    0
+}
+
+fn load_settings(sh: *Shell, n: i64, v: **u8) -> i64 {
+    if !files.is_script(v[0]) { return complain(v[0], "expected a Jihoop Script file (.jhps)") }
+    var pair = 0
+    if sys.pipe(&pair) < 0 { return complain("source", "cannot open pipe") }
+    let input = pair & 0xffffffff
+    let output = pair >> 32
+    let pid = os_fork()
+    if pid == 0 {
+        let interactive = sh.interactive
+        jobs.child_mode(sh)
+        if interactive { sys.ignore(20, true) }
+        os_close(input)
+        if os_dup(output, 1) < 0 { exit(1) }
+        os_close(output)
+        exit(exec_script(sh, false, n, v))
+    }
+    os_close(output)
+    if pid < 0 { os_close(input); return failure("source", pid) }
+    let scratch = borrow(sh)
+    let data = sys.read_all(scratch.a, input, 262144)
+    os_close(input)
+    var status = 0
+    let waited = sys.wait(pid, &status, 0)
+    var code = if (status & 127) != 0 { 128 + (status & 127) } else { (status >> 8) & 255 }
+    if waited < 0 { code = failure("source", waited) }
+    else if data == null { code = complain("source", "expected up to 256 KiB of settings without NUL") }
+    else if code == 0 { code = apply_settings(sh, scratch.a, data) }
+    recycle(sh, scratch)
+    code
+}

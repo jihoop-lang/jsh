@@ -1,0 +1,21 @@
+// ~/.config/jsh/config.jhps
+import "@std/jsh.jhps" as jsh
+
+for name, command in {"ll": "ls -lah", "gs": "git status -sb", "recent": "history --here"}.items() {
+    jsh.alias(name, command)
+}
+jsh.complete("./dev", ["build", "test", "bench", "site"])
+jsh.bind_alt("g", "git status -sb")
+jsh.bind_alt("t", "./dev test")
+// jsh.pipefail(true)
+
+let config = env("XDG_CONFIG_HOME", "")
+let base = if config.starts_with("/") { config } else { env("HOME") + "/.config" }
+let projects = env("JIHOOP_PROJECTS", env("HOME") + "/jihoop-project")
+let jump = base + "/jsh/jp.jhps"
+if is_file(jump) && is_dir(projects) {
+    jsh.command("jp", jump)
+    let names = [name for name in listdir(projects) if !name.starts_with(".") && is_dir(projects + "/" + name) && len(name.split()) == 1]
+    if is_dir(projects + "/jihoop-coreutils/jsh") { names.push("jsh") }
+    jsh.complete("jp", names)
+}

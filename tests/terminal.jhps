@@ -18,7 +18,7 @@ var pending = b""
 fn fixture(flags = "", extra = "") {
     write_text("pty-program", `#!/bin/sh
 export PATH=/usr/bin:/bin TERM=xterm-256color LC_ALL=C DEMO=inherited
-export HOME="$PWD" XDG_CONFIG_HOME="$PWD/config" XDG_STATE_HOME="$PWD/state"
+export JIHOOP_SCRIPT="$PWD/script" HOME="$PWD" XDG_CONFIG_HOME="$PWD/config" XDG_STATE_HOME="$PWD/state"
 ` + extra + "\nexec ./shell " + flags + "\n")
     assert(run(["chmod", "700", "pty-program"]).status == 0)
 }
@@ -101,7 +101,7 @@ fn streaming() {
         assert(take_until(b"\n") == b"streaming\n")
         close_fd(input >> 32)
         wait_exit(0)
-    } catch e { cleanup(); throw e }
+    } catch e { cleanup(); throw str(e) }
     close_fd(fd)
 }
 fn session(test, flags = "", status = 0, extra = "") {
@@ -121,12 +121,14 @@ fn session(test, flags = "", status = 0, extra = "") {
         test(initial)
         wait_exit(status)
         assert(attrs() == saved, "terminal settings leaked")
-    } catch e { cleanup(); throw e }
+    } catch e { cleanup(); throw str(e) }
     close_fd(fd)
 }
 fn editor(initial) {
     assert("Ctrl-G" in initial)
     execute("hello", "from-config\n")
+    execute("\x1bg", "bound\n")
+    execute("echo cust\t", "custom-choice\n")
     execute("echo apple", "apple\n")
     frame("echo app", "apple")
     execute("\x1b[C", "apple\n")
@@ -180,10 +182,16 @@ fn editor(initial) {
     let failed = execute("history --failed")[0]
     assert("false" in failed && !("echo private" in failed))
     assert("feature/input" in execute("cd project", "")[1])
+    for branch in ["feature/input", "packed"] {
+        frame("git switch " + branch[:3] + "\t", "git switch " + branch)
+        keys("\x03")
+        take_until(close_prompt)
+        prompt()
+    }
     execute("echo fresh", "fresh\n")
-    execute("cd ..")
+    execute("\x1bu")
     execute("echo fresh-global", "fresh-global\n")
-    execute("z proj", home + "/project\n")
+    execute("\x1bc", home + "/project\n")
     frame("echo fre", "fresh")
     execute("\x06", "fresh\n")
     let here = execute("history --here")[0]
@@ -228,9 +236,18 @@ fn editor(initial) {
 streaming()
 mkdir("config")
 mkdir("config/jsh")
-write_text("config/jsh/config.jsh", "alias hello='echo from-config'\n")
+write_text("config/jsh/config.jhps", `import "@std/jsh.jhps" as jsh
+jsh.alias("hello", "echo from-config")
+jsh.bind_alt("g", "echo bound")
+jsh.complete("echo", ["custom-choice"])
+`)
 mkdir("project")
 mkdir("project/.git")
+mkdir("project/.git/refs")
+mkdir("project/.git/refs/heads")
+mkdir("project/.git/refs/heads/feature")
+write_text("project/.git/refs/heads/feature/input", "abc")
+write_text("project/.git/packed-refs", "abc refs/heads/packed\n")
 write_text("project/.git/HEAD", "ref: refs/heads/feature/input\n")
 write_text("한 글$HOME;touch bad", "safe\n")
 write_text("keep", "original")

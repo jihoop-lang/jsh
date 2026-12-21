@@ -117,10 +117,11 @@ for file, page in pages.items() {
     }
 }
 assert(count > 0)
-for example in path.glob("examples/*.jsh") { checked([binary, "--check", path.absolute(example)]) }
-let greet = path.absolute("examples/greet.jsh")
+for example in path.glob("examples/*.jhps") { checked([binary, "--check", path.absolute(example)]) }
+let greet = path.absolute("examples/greet.jhps")
+checked([binary, "--check", greet])
 assert(checked([binary, greet, "Ada", "Grace Hopper"]) == "Hello, Ada!\nHello, Grace Hopper!\n")
-assert(checked([binary, "-c", 'source "$1"; lines "$2"', "demo", path.absolute("examples/config.jsh"), greet]).trim() == str(len(read_text(greet).trim().split("\n"))))
+assert(checked([binary, "-c", 'source "$1"; alias gs', "demo", path.absolute("examples/config.jhps")]).trim() == "git status -sb")
 let downloads = site + "/downloads"
 let hashes = {name: digest for digest, name in read_text(downloads + "/SHA256SUMS").trim().split("\n").map(split)}
 assert(sorted(hashes.keys()) == ["jsh-aarch64-linux", "jsh-x86_64-linux"])

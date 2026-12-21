@@ -1,0 +1,10 @@
+#!/usr/bin/env jsh
+fn greet(name) {
+    println("Hello, {name}!")
+}
+
+if len(args) == 0 {
+    greet("world")
+} else {
+    for name in args { greet(name) }
+}

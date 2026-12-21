@@ -1,10 +1,11 @@
 import std.bytes { equal }
 
 pub fn builtin_names() -> *u8 {
-    "alias bg break cd continue echo exit export false fg help history jobs pwd read return set source true type unalias unset wait which why z"
+    "alias bg break cd continue echo exit export false fg help history jobs mkcd pwd read return set source true type unalias unset wait which why z"
 }
 
 pub fn description(s: *u8) -> *u8 {
+    if equal(s, "mkcd") { return "create and enter a directory" }
     if equal(s, "cd") { return "change directory, cd - goes back" }
     if equal(s, "z") { return "jump to a recently visited directory" }
     if equal(s, "pwd") { return "print the working directory" }
@@ -17,7 +18,7 @@ pub fn description(s: *u8) -> *u8 {
     if equal(s, "set") { return "set -o pipefail, set +o pipefail" }
     if equal(s, "unset") { return "remove a variable" }
     if equal(s, "export") { return "pass variables to child processes" }
-    if equal(s, "source") || equal(s, ".") { return "run a file in this shell" }
+    if equal(s, "source") || equal(s, ".") { return "apply Jihoop Script settings" }
     if equal(s, "read") { return "read a line into a variable" }
     if equal(s, "jobs") { return "list background and suspended jobs" }
     if equal(s, "fg") { return "resume a job in the foreground" }

@@ -32,6 +32,7 @@ pub struct Scratch { a: *Arena, next: *Scratch }
 
 pub struct Shell {
     mem: *Arena, free: *Scratch
+    scripts: env.Map, completions: env.Map, bindings: env.Map
     vars: env.Map, aliases: env.Map, functions: env.Map, history: History
     status: i64, pid: i64, argc: i64, argv: **u8, exiting: bool
     interactive: bool, tty: i64, group: i64, pipefail: bool

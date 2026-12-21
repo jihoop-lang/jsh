@@ -11,12 +11,16 @@ fn help() {
   Ctrl-U / Ctrl-K    cut left / right  Ctrl-Y          paste cut text
   Ctrl-C / Ctrl-D    cancel / exit on an empty line
 
+  Alt-U              insert ../ or start cd ../
+  Alt-C              choose a recent directory on an empty line
+  mkcd DIR           create and enter a directory
   why                inspect each stage of the previous pipeline
   set -o pipefail    propagate the rightmost failure (+o to undo)
   history --here     show commands from this directory
   history --failed   find failures     z NAME          jump by name
   jobs               show jobs         fg %1 / bg %1   resume a job
   alias ll='ls -l'   define a shortcut, unalias ll to remove
+  source FILE.jhps   apply settings from Jihoop Script
   type NAME          show where a command comes from
 
   Start a line with a space to keep it out of history.
@@ -29,7 +33,9 @@ fn change_dir(sh: *Shell, a: *Arena, name: *u8, n: i64, v: **u8) -> i64 {
     var path = if n == 1 { variable(sh, "HOME") } else { v[1] }
     var show = false
     if equal(name, "z") {
-        path = hist.jump(&sh.history, if n == 1 { "" } else { v[1] }, old)
+        if n == 1 || path[0] != '/' {
+            path = hist.jump(&sh.history, if n == 1 { "" } else { v[1] }, old)
+        }
         if path == null { return complain("z", "no matching directory in history") }
         show = true
     } else if equal(path, "-") {
@@ -52,6 +58,8 @@ fn lookup_command(sh: *Shell, a: *Arena, name: *u8) -> i64 {
     if alias != null { print(name); print(" is an alias for "); println(alias.value); return 0 }
     if description(name) != null { print(name); println(" is a jsh builtin"); return 0 }
     if env.lookup(&sh.functions, name) != null { print(name); println(" is a jsh function"); return 0 }
+    let script = env.lookup(&sh.scripts, name)
+    if script != null { println(script.value); return 0 }
     var err = 0
     let path = files.locate(a, files.split_path(a, variable(sh, "PATH")), name, &err)
     if path == null { return complain(name, "command not found") }
@@ -182,6 +190,12 @@ fn builtin(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
         return 0
     }
     if equal(cmd, "pwd") { println(sys.cwd(a)); return 0 }
+    if equal(cmd, "mkcd") {
+        if n != 2 || equal(v[1], "-") { return complain(cmd, "expected one directory") }
+        let rc = os_mkdir(v[1])
+        if rc < 0 && rc != -17 { return failure(v[1], rc) }
+        return change_dir(sh, a, "cd", n, v)
+    }
     if equal(cmd, "cd") || equal(cmd, "z") { return change_dir(sh, a, cmd, n, v) }
     if equal(cmd, "break") || equal(cmd, "continue") {
         if sh.loops == 0 || n != 1 { return complain(cmd, "expected a loop and no arguments") }
@@ -194,7 +208,7 @@ fn builtin(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
         if code < 0 || code > 255 { complain(cmd, "expected a status from 0 to 255"); return 2 }
         if equal(cmd, "exit") { sh.exiting = true }
         else {
-            if sh.depth == 0 { return complain(cmd, "expected a function or sourced file") }
+            if sh.depth == 0 { return complain(cmd, "expected a function") }
             sh.returning = true
         }
         return code
@@ -208,8 +222,8 @@ fn builtin(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
         return complain("set", "use set -o pipefail or set +o pipefail")
     }
     if equal(cmd, "source") || equal(cmd, ".") {
-        if n != 2 { return complain(cmd, "expected a script path") }
-        return source(sh, v[1])
+        if n < 2 { return complain(cmd, "expected a .jhps path") }
+        return source(sh, n - 1, v + 1)
     }
     if equal(cmd, "read") {
         if n == 2 { return read_line(sh, a, v[1]) }

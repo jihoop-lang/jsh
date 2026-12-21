@@ -4,7 +4,7 @@ struct Redirect {
 
 struct Call {
     args: Strings, prefix: Strings, red: *Redirect, last: *Redirect
-    pipe_error: bool, builtin: bool, function: *u8, path: *u8, err: i64, next: *Call, deferred: bool
+    pipe_error: bool, builtin: bool, script: *u8, function: *u8, path: *u8, err: i64, next: *Call, deferred: bool
 }
 
 struct Plan {
@@ -166,6 +166,10 @@ fn prepare(sh: *Shell, a: *Arena, pipe: *syn.Pipeline, source_text: *u8, preview
             if fn_body != null { c.function = fn_body.value; c.builtin = true }
         }
         if !c.builtin && !c.deferred {
+            let script = env.lookup(&sh.scripts, c.args.v[0])
+            if script != null { c.script = script.value; c.builtin = true }
+        }
+        if !c.builtin && !c.deferred {
             var path = variable(sh, "PATH")
             var i = 0
             while i < c.prefix.n {
@@ -255,6 +259,7 @@ fn preview_call(b: *Buffer, c: *Call, first: *Call, ids: *Strings) {
     if c.args.n == 0 { add(b, "shell") }
     else {
         if c.deferred { add(b, "deferred "); safe(b, c.args.v[0]) }
+        else if c.script != null { add(b, "script "); quote(b, c.script) }
         else if c.function != null { add(b, "function "); safe(b, c.args.v[0]) }
         else if c.builtin { add(b, "builtin "); safe(b, c.args.v[0]) }
         else if c.path != null { safe(b, c.path) }

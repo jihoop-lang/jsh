@@ -12,6 +12,8 @@ Inspect a command before pressing Enter, see which pipeline stage failed,
 and find a command you ran in this directory. The editor, parser and process
 launcher are part of jsh. Shell input goes directly to the jsh evaluator.
 
+To run or check `.jhps` files, put `jihoop-script` on `PATH` or set `JIHOOP_SCRIPT` to its absolute path. The interactive shell works without it.
+
 ## Install with jpm
 
 With [jpm](https://github.com/jihoop-lang/jpm) and jihoop installed, run
@@ -25,8 +27,21 @@ jsh --plan 'echo red blue red | jtop 1'
 jsh -c 'echo red blue red | jtop 1'
 ```
 
-The last command prints `red 2`. Use `jihoop-script file.jhps` to run
+The last command prints `red 2`. Use `jsh file.jhps` to run
 a source file directly. Press Tab after `jihoop-script rep` to complete `repl`.
+
+## Project shortcuts
+
+Use a Jihoop Script build with `@std/jsh.jhps`. Install it with `jpm install jihoop-script` if needed. Copy the starter files from the checkout root, preserving existing files.
+
+```sh
+config="${XDG_CONFIG_HOME:-$HOME/.config}/jsh"
+mkdir -p "$config"
+cp -n examples/config.jhps examples/jp.jhps "$config/"
+jsh
+```
+
+Press Tab after `jp ` to choose a project in `~/jihoop-project`. Use `jp jsh` to jump to `jihoop-coreutils/jsh`. Alt-G inserts a Git status command and Alt-T inserts the test command. Press Enter to run. Port old shell files to Jihoop Script.
 
 ## Preview a command
 
@@ -52,7 +67,7 @@ failure. [How previews and pipeline reports work](docs/pipelines.md).
 
 Download a [standalone binary and checksums](https://jihoop-lang.github.io/jsh/#install)
 for Linux x86-64 or AArch64, or build with jihoop 0.9.0. The build driver
-uses `$JIHOOP`, a sibling `../jihoop/out/jihoop` or `jihoop` on `PATH`.
+uses `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop` or `jihoop` on `PATH`.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
@@ -68,15 +83,15 @@ cd jsh
 - Type `exit` to return to your original shell.
 
 This session uses in-memory history and skips the interactive startup file.
-See the [installation guide](docs/install.md) and [example config](examples/config.jsh)
+See the [installation guide](docs/install.md) and [example config](examples/config.jhps)
 for everyday use. Keep running existing POSIX, bash, zsh and fish scripts
-with their own interpreters. [jsh scripting](docs/scripts.md) has its own rules.
+with their own interpreters. Write new [scripts](docs/scripts.md) in Jihoop Script (`.jhps`).
 
 ## Development
 
 ```sh
 ./dev test
-./out/jsh examples/greet.jsh Ada "Grace Hopper"
+./dev run examples/greet.jhps Ada "Grace Hopper"
 ./dev bench --runs 61
 ```
 

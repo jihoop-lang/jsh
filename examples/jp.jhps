@@ -1,0 +1,11 @@
+// Registered by config.jhps. Change the calling shell's directory.
+import "@std/jsh.jhps" as jsh
+
+let root = env("JIHOOP_PROJECTS", env("HOME") + "/jihoop-project")
+let name = if len(args) == 0 { "" } else { args[0] }
+if len(args) > 1 || "/" in name || name == ".." || name == "." {
+    eprintln("usage: jp [project]")
+    exit(2)
+}
+let path = if name == "jsh" { root + "/jihoop-coreutils/jsh" } else { root + "/" + name }
+jsh.chdir(path)

@@ -3,6 +3,8 @@
 jsh 0.1 runs on Linux x86-64 and AArch64. It is a standalone executable.
 External programs such as `ls`, `tr` and `git` come from your `PATH`.
 
+To run or check `.jhps` files, put `jihoop-script` on `PATH` or set `JIHOOP_SCRIPT` to its absolute path. The interactive shell works without it.
+
 ## Try a private session
 
 Use a new, empty directory and a POSIX-style host shell such as bash or zsh. The commands below need `curl` and GNU `sha256sum`. If you use fish, first open `sh`. The files come from the latest successful main build.
@@ -47,14 +49,14 @@ Use `jsh` by name if that directory is in `PATH`. To remove it, delete the execu
 
 ## Build from source
 
-Use [jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0. The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. Tests use Jihoop Script, standard Linux utilities and a working pseudo-terminal. The first test run fetches the pinned tui testing library with Git.
+Use [jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0. The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. Tests use Jihoop Script, standard Linux utilities and a working pseudo-terminal. The first test run fetches the pinned tui testing library with Git.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
 ./dev
 ./out/jsh --version
-./out/jsh examples/greet.jsh Ada "Grace Hopper"
+./dev run examples/greet.jhps Ada "Grace Hopper"
 ./dev test
 ```
 
@@ -62,15 +64,15 @@ The example prints two greetings. `Grace Hopper` stays one argument. Use `./dev 
 
 ## Configure the prompt session
 
-Interactive startup reads `$XDG_CONFIG_HOME/jsh/config.jsh` or `~/.config/jsh/config.jsh` when the base is unset or relative. Create that file and add only the commands you want. It runs as ordinary jsh code.
+Interactive startup reads `$XDG_CONFIG_HOME/jsh/config.jhps` or `~/.config/jsh/config.jhps` if the base is unset or relative. Install a Jihoop Script build with `@std/jsh.jhps` for this example.
 
-```jsh
-alias ll='ls -lah'
-alias recent='history --here'
-fn greet { echo "Hello, $1!"; }
+```jhps
+import "@std/jsh.jhps" as jsh
+jsh.alias("ll", "ls -lah")
+jsh.bind_alt("g", "git status -sb")
 ```
 
-Use `source ~/.config/jsh/config.jsh` to reload the default file. Start `jsh --no-config` to bypass it. Command strings, script files and redirected input skip it automatically. See the [sample configuration](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jsh) and [history settings](history.md).
+Use `source ~/.config/jsh/config.jhps` to reload the default file. Start `jsh --no-config` to bypass it. Command strings, script files and redirected input skip it automatically. See the [sample configuration](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhps) and [history settings](history.md).
 
 ## Compatibility
 
@@ -89,5 +91,5 @@ jsh --plan 'echo red blue red | jtop 1'
 jsh -c 'echo red blue red | jtop 1'
 ```
 
-The last command prints `red 2`. Use `jihoop-script file.jhps` to run
+The last command prints `red 2`. Use `jsh file.jhps` to run
 a source file directly. Press Tab after `jihoop-script rep` to complete `repl`.

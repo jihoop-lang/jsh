@@ -1,8 +1,32 @@
 # Writing scripts
 
-## Pass arguments to a function
+## Pass arguments to Jihoop Script
 
-Save this as `greet.jsh`, or open the [example in the repository](https://github.com/jihoop-lang/jsh/blob/main/examples/greet.jsh).
+Put `jihoop-script` on `PATH` or set `JIHOOP_SCRIPT` to its absolute path. Save this [example](https://github.com/jihoop-lang/jsh/blob/main/examples/greet.jhps) as `greet.jhps`.
+
+```jhps
+#!/usr/bin/env jsh
+fn greet(name) {
+    println("Hello, {name}!")
+}
+
+if len(args) == 0 {
+    greet("world")
+} else {
+    for name in args { greet(name) }
+}
+```
+
+```sh
+jsh -n greet.jhps
+jsh greet.jhps Ada "Grace Hopper"
+```
+
+The first command checks the file without running it. The second passes two names in `args`, keeping `Grace Hopper` together. The script can read standard input and its exit code goes back to the caller.
+
+## When to use shell syntax
+
+Use shell syntax for interactive commands, `-c` and standard input. Write files in Jihoop Script. Port the contents of old shell files before changing the extension.
 
 ```jsh
 fn greet {
@@ -18,14 +42,7 @@ else
 fi
 ```
 
-Check the syntax, then run it.
-
-```sh
-jsh -n greet.jsh
-jsh greet.jsh Ada "Grace Hopper"
-```
-
-The loop receives two names. A standalone `"$@"` passes one word per argument. Inside `greet`, `$1` is the function’s first argument. Positional arguments revert on return. Other variables are shared with the caller. The test command `[` comes from `PATH`, so leave spaces around its arguments.
+The loop iterates over the shell arguments. A standalone `"$@"` passes one word per argument. Inside `greet`, `$1` is the function’s first argument. Positional arguments revert on return. Other variables are shared with the caller. The test command `[` comes from `PATH`, so leave spaces around its arguments.
 
 ## Preserve word boundaries
 
@@ -84,6 +101,15 @@ fn lines {
 lines notes.md || echo "Could not count lines" >&2
 ```
 
-`&&` runs the next pipeline on success and `||` runs it on failure. Use `return` inside a function or sourced file, and `exit` to leave the script. Use `set -o pipefail` when an earlier failed [pipeline stage](pipelines.md) must fail the whole pipeline.
+`&&` runs the next pipeline on success and `||` runs it on failure. Use `return` inside a function, and `exit` to leave the script. Use `set -o pipefail` when an earlier failed [pipeline stage](pipelines.md) must fail the whole pipeline.
 
-Run `source ./helpers.jsh` to load a trusted file in the current shell. It can change your variables, functions and working directory. A script launched with `jsh helpers.jsh` has its own process.
+`source ./settings.jhps ARG` runs trusted settings in a child process. Read arguments in `args`. Reserve stdout for settings and use `eprintln` for messages. Only a successful exit with a valid batch changes the shell. External effects such as file writes are not rolled back.
+
+```jhps
+import "@std/jsh.jhps" as jsh
+jsh.export_var("EDITOR", "vi")
+jsh.complete("./dev", ["build", "test"])
+jsh.pipefail(true)
+```
+
+Use `jsh.chdir(path)` once per invocation to change directory. Register a settings script by absolute path with `jsh.command("jp", absolute_path)`. Copy [config](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhps) and [jp](https://github.com/jihoop-lang/jsh/blob/main/examples/jp.jhps) into the config directory and try `jp jsh`. Set `JIHOOP_PROJECTS` to override `~/jihoop-project`.

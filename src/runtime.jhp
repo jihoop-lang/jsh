@@ -59,23 +59,12 @@ fn evaluate(sh: *Shell, s: *u8, first: *syn.Pipeline) -> i64 {
     sh.status
 }
 
-pub fn source(sh: *Shell, path: *u8) -> i64 {
-    if sh.depth >= 32 { return complain(path, "source nesting exceeds 32") }
-    let fd = sys.open_file(path, 0, 0)
-    if fd < 0 { return failure(path, fd) }
-    let a = arena()
-    let s = sys.read_all(a, fd, 8388608)
-    os_close(fd)
-    if s == null {
-        release(a)
-        return complain(path, "expected text up to 8 MiB without NUL bytes")
-    }
-    sh.depth += 1
-    let code = run(sh, syn.parse(a, s))
-    sh.returning = false
-    sh.depth -= 1
-    release(a)
-    code
-}
+include "script.jhp"
 
 pub fn preview(sh: *Shell, parsed: *syn.Parse) -> *u8 { inspect_plan(sh, parsed) }
+
+pub fn run_script(sh: *Shell, check: bool, n: i64, v: **u8) -> i64 {
+    exec_script(sh, check, n, v)
+}
+
+pub fn source(sh: *Shell, n: i64, v: **u8) -> i64 { load_settings(sh, n, v) }

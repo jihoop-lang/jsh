@@ -6,6 +6,8 @@ compiler=${JIHOOP:-}
 if [ -z "$compiler" ]; then
     if [ -x "$root/../jihoop/out/jihoop" ]; then
         compiler="$root/../jihoop/out/jihoop"
+    elif [ -x "$root/../../jihoop/out/jihoop" ]; then
+        compiler="$root/../../jihoop/out/jihoop"
     else
         compiler=jihoop
     fi
@@ -21,10 +23,12 @@ mkdir -p "$root/out"
 script=${JIHOOP_SCRIPT:-jihoop-script}
 if [ -z "${JIHOOP_SCRIPT:-}" ] && [ -x "$root/../jihoop-script/out/jihoop-script" ]; then
     script="$root/../jihoop-script/out/jihoop-script"
+elif [ -z "${JIHOOP_SCRIPT:-}" ] && [ -x "$root/../../jihoop-script/out/jihoop-script" ]; then
+    script="$root/../../jihoop-script/out/jihoop-script"
 fi
 case ${1:-build} in
     build) build -O3 jsh; "$root/out/jsh" --version ;;
-    run) shift; build -O3 jsh; exec "$root/out/jsh" "$@" ;;
+    run) shift; build -O3 jsh; export JIHOOP_SCRIPT="$script"; exec "$root/out/jsh" "$@" ;;
     test)
         build -O0 jsh-debug
         build -O3 jsh
@@ -37,6 +41,7 @@ case ${1:-build} in
             "$script" "$root/tests/commands.jhps" "$root/out/$binary" "$work/$binary" "$bindir"
             mkdir "$work/$binary-tty"
             ln -s "$root/out/$binary" "$work/$binary-tty/shell"
+            ln -s "$bindir/jihoop-script" "$work/$binary-tty/script"
             (cd "$work/$binary-tty" && "$work/terminal")
         done
         ;;

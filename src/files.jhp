@@ -15,6 +15,11 @@ pub fn parent(a: *Arena, path: *u8) -> *u8 {
     substring(a, path, n - 1)
 }
 
+pub fn is_script(path: *u8) -> bool {
+    let n = length(path)
+    n >= 5 && equal(path + (n - 5), ".jhps")
+}
+
 pub fn basename(path: *u8) -> *u8 {
     var n = length(path)
     while n > 0 && path[n - 1] != '/' { n -= 1 }

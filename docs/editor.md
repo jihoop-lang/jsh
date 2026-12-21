@@ -11,6 +11,8 @@ Change `>` to `>>` and watch the output action change to `append`. Press **Esc**
 
 ## Completion and suggestions
 
+- Press **Alt-C** on an empty line to choose a recent directory. Use Tab after `z QUERY` to narrow the list, then Enter to jump.
+- **Alt-U** inserts `../` or starts `cd ../` on an empty line. Use `mkcd DIR` to create and enter a directory. Tab after `git switch` suggests local branches in ordinary Git checkouts. Tab after `jpm run` suggests installed packages.
 - **Tab** completes names from the command position, paths, environment variables and some subcommands of `git`, `jihoop` and `jpm`. Try `git che` or `echo $HO` followed by Tab.
 - If multiple items match, Tab extends the common prefix first. Cycle with **Tab** and **Shift-Tab** or the arrow keys. **Esc** restores the previous input.
 - File completion escapes spaces. For `cd` it offers directories. A mistyped command may get a spelling hint when run. jsh leaves the correction up to you.

@@ -3,6 +3,8 @@
 jsh 0.1은 Linux x86-64와 AArch64에서 실행 파일 하나로 동작합니다.
 `ls`, `tr`, `git` 같은 외부 프로그램은 `PATH`에서 찾습니다.
 
+스크립트를 실행하거나 검사하려면 `jihoop-script`를 `PATH`에 추가하거나 `JIHOOP_SCRIPT`에 실행 파일의 절대 경로를 지정하세요. 대화형 셸은 별도로 설치한 실행기 없이도 동작합니다.
+
 ## 비공개 세션 열기
 
 빈 디렉터리를 새로 만들고 bash나 zsh 같은 셸에서 아래 명령을 실행하세요. `curl`과 GNU `sha256sum`이 필요합니다. fish를 사용한다면 먼저 `sh`를 여세요. 내려받는 파일은 main 브랜치에서 마지막으로 빌드와 배포를 마친 결과물입니다.
@@ -47,14 +49,14 @@ install -m 755 "jsh-$(uname -m)-linux" "$HOME/.local/bin/jsh"
 
 ## 소스에서 빌드하기
 
-[jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0을 사용하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다. 테스트에는 Jihoop Script와 기본 Linux 도구, 가상 터미널이 필요합니다. 첫 실행 시 Git으로 고정된 버전의 tui 테스트 라이브러리를 받습니다.
+[jihoop](https://github.com/jihoop-lang/jihoop) 0.9.0을 사용하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다. 테스트에는 Jihoop Script와 기본 Linux 도구, 가상 터미널이 필요합니다. 첫 실행 시 Git으로 고정된 버전의 tui 테스트 라이브러리를 받습니다.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
 ./dev
 ./out/jsh --version
-./out/jsh examples/greet.jsh Ada "Grace Hopper"
+./dev run examples/greet.jhps Ada "Grace Hopper"
 ./dev test
 ```
 
@@ -62,15 +64,15 @@ cd jsh
 
 ## 시작 파일 설정하기
 
-대화형 세션을 열면 `$XDG_CONFIG_HOME/jsh/config.jsh`를 읽습니다. 기준 경로가 없거나 상대 경로라면 `~/.config/jsh/config.jsh`를 사용합니다. 이 파일은 일반 jsh 코드로 실행되므로 필요한 명령만 적으세요.
+대화형 셸은 `$XDG_CONFIG_HOME/jsh/config.jhps`를 읽습니다. 기준 경로가 없거나 상대 경로라면 `~/.config/jsh/config.jhps`를 사용합니다. 아래 예제에는 `@std/jsh.jhps`를 제공하는 Jihoop Script가 필요합니다.
 
-```jsh
-alias ll='ls -lah'
-alias recent='history --here'
-fn greet { echo "Hello, $1!"; }
+```jhps
+import "@std/jsh.jhps" as jsh
+jsh.alias("ll", "ls -lah")
+jsh.bind_alt("g", "git status -sb")
 ```
 
-기본 경로의 설정을 다시 읽으려면 `source ~/.config/jsh/config.jsh`를 실행하세요. 시작 파일을 건너뛰려면 `jsh --no-config`로 여세요. 명령 문자열, 스크립트 파일, 리다이렉트한 입력을 실행할 때는 자동으로 건너뜁니다. [설정 예제](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jsh)와 [기록 설정](history.md)도 참고하세요.
+기본 경로의 설정을 다시 읽으려면 `source ~/.config/jsh/config.jhps`를 실행하세요. 시작 파일을 건너뛰려면 `jsh --no-config`로 여세요. 명령 문자열, 스크립트 파일, 리다이렉트한 입력을 실행할 때는 자동으로 건너뜁니다. [설정 예제](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhps)와 [기록 설정](history.md)도 참고하세요.
 
 ## 호환성
 
@@ -89,5 +91,5 @@ jsh --plan 'echo red blue red | jtop 1'
 jsh -c 'echo red blue red | jtop 1'
 ```
 
-마지막 명령은 `red 2`를 출력합니다. 소스 파일은 `jihoop-script file.jhps`로
+마지막 명령은 `red 2`를 출력합니다. 소스 파일은 `jsh file.jhps`로
 바로 실행하세요. `jihoop-script rep` 뒤에 Tab을 누르면 `repl`이 완성됩니다.

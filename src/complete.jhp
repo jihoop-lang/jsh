@@ -141,6 +141,11 @@ fn commands(m: *Menu, sh: *Shell, q: *u8) {
         if rank > 0 { offer(m, fn_entry.name, fn_entry.name, "function", rank + 150, false) }
         fn_entry = fn_entry.next
     }
+    var script = sh.scripts.head
+    while script != null {
+        candidate(m, script.name, "Jihoop Script", q)
+        script = script.next
+    }
     var alias = sh.aliases.head
     while alias != null {
         let rank = score(alias.name, q)
@@ -204,6 +209,97 @@ fn variables(m: *Menu, sh: *Shell, q: *u8, prefix: *u8) {
     }
 }
 
+// Keep Tab local. Never start git, run plugins, or fetch an index.
+fn candidate(m: *Menu, name: *u8, detail: *u8, q: *u8) {
+    let rank = score(name, q)
+    if rank == 0 { return }
+    let value = escape(m.a, name, false)
+    if value != null { offer(m, dup(m.a, name), value, detail, rank + 100, false) }
+}
+
+fn branches(m: *Menu, base: *u8, prefix: *u8, q: *u8, depth: i64, budget: *i64) {
+    if depth > 12 || *budget <= 0 { return }
+    let d = sys.directory(m.a, base)
+    while *budget > 0 {
+        let name = sys.next_file(d)
+        if name == null { break }
+        *budget -= 1
+        let path = files.child(m.a, base, name)
+        let label = join(m.a, prefix, name)
+        let kind = sys.inspect(path, 256)
+        if kind == sys.DIRECTORY { branches(m, path, join(m.a, label, "/"), q, depth + 1, budget) }
+        else if kind == sys.REGULAR { candidate(m, label, "branch", q) }
+    }
+    if d.fd >= 0 { os_close(d.fd) }
+}
+
+fn git_refs(m: *Menu, q: *u8) {
+    let a = m.a
+    var dir = sys.cwd(a)
+    while dir[0] == '/' {
+        let git = files.child(a, dir, ".git")
+        if sys.kind(git) == sys.DIRECTORY {
+            var budget = 2048
+            branches(m, files.child(a, git, "refs/heads"), "", q, 0, &budget)
+            let path = files.child(a, git, "packed-refs")
+            if sys.inspect(path, 256) != sys.REGULAR { return }
+            let fd = sys.open_file(path, 0x800, 0)
+            if fd < 0 { return }
+            var line = sys.read_all(a, fd, 1048576)
+            os_close(fd)
+            while line != null && line[0] != 0 && budget > 0 {
+                let n = find(line, '\n')
+                let more = line[n] != 0
+                line[n] = 0
+                let ref = line + find(line, ' ')
+                if starts(ref, " refs/heads/") {
+                    candidate(m, ref + 12, "branch", q)
+                    budget -= 1
+                }
+                if !more { break }
+                line = line + n + 1
+            }
+            return
+        }
+        if equal(dir, "/") { break }
+        dir = files.parent(a, dir)
+    }
+}
+
+fn recent_dirs(m: *Menu, sh: *Shell, q: *u8) {
+    let here = sys.cwd(m.a)
+    var i = sh.history.n
+    var last = ""
+    while i > 0 {
+        i -= 1
+        let dir = sh.history.entries[i].dest
+        if dir[0] != '/' || equal(dir, last) || equal(dir, here) { continue }
+        last = dir
+        let leaf = files.basename(dir)
+        var rank = score(leaf, q)
+        if rank == 0 { rank = score(dir, q) }
+        if rank == 0 { continue }
+        let value = escape(m.a, dir, false)
+        if value != null { offer(m, leaf, value, dir, rank, false) }
+    }
+}
+
+fn packages(m: *Menu, sh: *Shell, q: *u8) {
+    var prefix = variable(sh, "JPM_PREFIX")
+    if prefix[0] == 0 { prefix = files.child(m.a, variable(sh, "HOME"), ".local") }
+    if prefix[0] != '/' { return }
+    let dir = files.child(m.a, prefix, "share/jpm/apps")
+    let d = sys.directory(m.a, dir)
+    while true {
+        let name = sys.next_file(d)
+        if name == null { break }
+        if sys.kind(files.child(m.a, files.child(m.a, dir, name), "receipt")) == sys.REGULAR {
+            candidate(m, name, "installed", q)
+        }
+    }
+    if d.fd >= 0 { os_close(d.fd) }
+}
+
 fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
     if equal(cmd, "git") {
         options(m, q, "add bisect blame branch checkout cherry-pick clone commit diff fetch grep init log merge mv pull push rebase reflog remote reset restore revert rm show stash status switch tag worktree", "git")
@@ -212,7 +308,7 @@ fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
     } else if equal(cmd, "jihoop-script") {
         options(m, q, "build check doc emit-core repl run search --version --help", "jihoop-script")
     } else if equal(cmd, "jpm") {
-        options(m, q, "info install list path remove run search sync tui update", "jpm")
+        options(m, q, "deps doctor info init install list path remove run search sync tui update", "jpm")
     } else if equal(cmd, "history") {
         options(m, q, "--here --failed", "filter")
     } else if equal(cmd, "set") { options(m, q, "-o +o", "option") }
@@ -243,6 +339,7 @@ pub fn complete(a: *Arena, sh: *Shell, line: *u8, cursor: i64) -> *Menu {
     let parsed = syn.parse(a, s)
     var pipe = parsed.first
     var cmd = ""
+    var sub = ""
     var count = 0
     var target = false
     var q = ""
@@ -273,6 +370,7 @@ pub fn complete(a: *Arena, sh: *Shell, line: *u8, cursor: i64) -> *Menu {
             if w.red != 0 && w.raw == null && w.red != syn.COPY { target = true }
             if w.red == 0 && (count > 0 || !w.assignment) {
                 if count == 0 && w.raw != null { cmd = w.raw }
+                if count == 1 && w.raw != null { sub = w.raw }
                 count += 1
             }
             w = w.next
@@ -293,7 +391,29 @@ pub fn complete(a: *Arena, sh: *Shell, line: *u8, cursor: i64) -> *Menu {
     } else if !target && (equal(cmd, "unset") || equal(cmd, "export")) {
         variables(m, sh, q, "")
     } else {
-        if !target && count == 1 { subcommands(m, cmd, q) }
+        if !target && count == 1 && equal(cmd, "z") {
+            recent_dirs(m, sh, q)
+            return m
+        }
+        if !target && count == 1 {
+            subcommands(m, cmd, q)
+            var list = env.get(&sh.completions, cmd)
+            while list[0] != 0 {
+                let n = find(list, ' ')
+                if n > 0 { candidate(m, substring(a, list, n), "config", q) }
+                if list[n] == 0 { break }
+                list = list + n + 1
+            }
+        }
+        if !target && count == 2 && equal(cmd, "git") &&
+            (equal(sub, "switch") || equal(sub, "checkout") || equal(sub, "merge") || equal(sub, "rebase")) {
+            git_refs(m, q)
+        }
+        if !target && count == 2 && equal(cmd, "jpm") {
+            if equal(sub, "deps") { options(m, q, "add fetch list remove update", "dependency") }
+            else if equal(sub, "run") || equal(sub, "remove") || equal(sub, "update") ||
+                equal(sub, "path") || equal(sub, "info") { packages(m, sh, q) }
+        }
         if m.count == 0 || q[0] != 0 { paths(m, sh, q, !target && equal(cmd, "cd"), false) }
     }
     m

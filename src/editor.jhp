@@ -286,7 +286,23 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
         }
         return ACCEPT
     }
-    if ctrl(k, 'r') { refresh_search(e) }
+    if k.mods == key.ALT && code >= 97 && code <= 122 {
+        let name = alloc(e.frame, 2)
+        name[0] = code as u8
+        let binding = env.lookup(&e.sh.bindings, name)
+        if binding != null {
+            type_text(e, binding.value, length(binding.value))
+            return EDIT
+        }
+    }
+    if alt(k, 'c') && b.len == 0 {
+        type_text(e, "z ", 2)
+        tab(e, false)
+    } else if alt(k, 'u') {
+        let up = if b.len == 0 { "cd ../" } else { "../" }
+        type_text(e, up, length(up))
+    }
+    else if ctrl(k, 'r') { refresh_search(e) }
     else if ctrl(k, 'g') || alt(k, 'p') { e.preview = !e.preview; e.scroll = 0 }
     else if e.preview && code == key.PAGE_DOWN && e.more { e.scroll += 1 }
     else if e.preview && code == key.PAGE_UP && e.scroll > 0 { e.scroll -= 1 }
