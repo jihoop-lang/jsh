@@ -23,6 +23,9 @@ fn help() {
   source FILE.jhps   apply settings from Jihoop Script
   type NAME          show where a command comes from
 
+  Git  ✓ clean  + staged  ~ unstaged  ? untracked  ! conflicts  ↑ ahead  ↓ behind
+  Set JSH_GIT_STATUS=0 to skip background checks.
+
   Start a line with a space to keep it out of history.
   https://jihoop-lang.github.io/jsh/docs/`)
 }

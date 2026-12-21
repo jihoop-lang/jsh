@@ -1,0 +1,142 @@
+// One read-only status request per prompt. Keep only the prefix of each
+// NUL-delimited record, so even a large working tree uses bounded memory.
+import "common.jhp" *
+import "state.jhp" *
+import "system.jhp" as sys
+import "files.jhp" as files
+import "env.jhp" as env
+import "jobs.jhp" as jobs
+
+pub struct Status {
+    fd: i64, chunk: *u8, record: *u8, used: i64
+    branch: *u8, oid: *u8, seen: bool
+    staged: i64, changed: i64, unknown: i64, conflicts: i64
+    ahead: i64, behind: i64
+}
+
+fn worker(sh: *Shell, mask: i64, output: i64) {
+    if sys.set_group(0, 0) < 0 { exit(1) }
+    jobs.child_mode(sh)
+    sys.restore_mask(mask)
+    let dev = sys.open_file("/dev/null", 2, 0)
+    if dev < 0 || os_dup(dev, 0) < 0 || os_dup(dev, 2) < 0 || os_dup(output, 1) < 0 { exit(1) }
+    let a = arena()
+    let dirs = files.split_path(a, variable(sh, "PATH"))
+    var i = 0
+    while i < dirs.n {
+        let dir = dirs.v[i]
+        i += 1
+        if dir[0] != '/' { continue }
+        let exe = files.child(a, dir, "git")
+        if !sys.executable(exe) { continue }
+        var args = zeroed(Strings)
+        insert(a, &args, exe)
+        insert(a, &args, "--no-optional-locks")
+        insert(a, &args, "-c")
+        insert(a, &args, "core.fsmonitor=false")
+        insert(a, &args, "status")
+        insert(a, &args, "--porcelain=v2")
+        insert(a, &args, "--branch")
+        insert(a, &args, "-z")
+        insert(a, &args, "--no-renames")
+        insert(a, &args, "--ignore-submodules=all")
+        insert(a, &args, "--untracked-files=normal")
+        insert(a, &args, null)
+        env.set(&sh.vars, "GIT_TERMINAL_PROMPT", "0", true)
+        sys.exec(exe, args.v, env.exported(a, &sh.vars))
+        exit(1)
+    }
+    exit(1)
+}
+
+pub fn start(sh: *Shell, a: *Arena, mask: i64) -> *Status {
+    if equal(variable(sh, "JSH_GIT_STATUS"), "0") { return null }
+    var pair = 0
+    if sys.pipe(&pair) < 0 { return null }
+    let fd = pair & 0xffffffff
+    let output = pair >> 32
+    let pid = os_fork()
+    if pid == 0 { worker(sh, mask, output); exit(1) }
+    os_close(output)
+    if pid < 0 { os_close(fd); return null }
+    sys.set_group(pid, pid)
+    sh.git_pid = pid
+    sh.git_result = -1
+    let g = alloc(a, size_of(Status)) as *Status
+    g.fd = fd
+    g.chunk = alloc(a, 16384)
+    g.record = alloc(a, 1024)
+    g
+}
+
+fn parse(g: *Status, a: *Arena) {
+    let r = g.record
+    r[g.used] = 0
+    if starts(r, "# branch.head ") {
+        g.seen = true
+        if !equal(r + 14, "(detached)") { g.branch = dup(a, r + 14) }
+    } else if starts(r, "# branch.oid ") && g.used >= 21 {
+        g.oid = substring(a, r + 13, 8)
+    } else if starts(r, "# branch.ab +") {
+        let n = find(r + 13, ' ') + 13
+        if r[n] != 0 && r[n + 1] == '-' {
+            r[n] = 0
+            g.ahead = natural(r + 13)
+            g.behind = natural(r + n + 2)
+        }
+    } else if starts(r, "1 ") && g.used >= 4 {
+        if r[2] != '.' { g.staged += 1 }
+        if r[3] != '.' { g.changed += 1 }
+    } else if starts(r, "? ") { g.unknown += 1 }
+    else if starts(r, "u ") { g.conflicts += 1 }
+    g.used = 0
+}
+
+// Called only for a readable pipe. Read one chunk before polling input again.
+pub fn drain(g: *Status, a: *Arena) {
+    let n = os_read(g.fd, g.chunk, 16384)
+    if n == -4 { return }
+    if n <= 0 {
+        os_close(g.fd)
+        g.fd = -1
+        if n < 0 { g.seen = false }
+        return
+    }
+    var i = 0
+    while i < n {
+        let c = g.chunk[i]
+        if c == 0 { parse(g, a) }
+        else if g.used < 1023 { g.record[g.used] = c; g.used += 1 }
+        i += 1
+    }
+}
+
+fn count(b: *Buffer, mark: *u8, n: i64) {
+    if n <= 0 { return }
+    if b.len > 0 { push(b, 32) }
+    add(b, mark)
+    number(b, n)
+}
+
+pub fn summary(g: *Status, a: *Arena) -> *u8 {
+    let b = buffer(a)
+    count(b, "!", g.conflicts)
+    count(b, "+", g.staged)
+    count(b, "~", g.changed)
+    count(b, "?", g.unknown)
+    count(b, "↑", g.ahead)
+    count(b, "↓", g.behind)
+    if b.len == 0 { return "✓" }
+    str(b)
+}
+
+pub fn cancel(sh: *Shell, g: *Status) {
+    if g.fd >= 0 { os_close(g.fd); g.fd = -1 }
+    if sh.git_pid > 0 {
+        let pid = sh.git_pid
+        if sys.signal(-pid, 9) < 0 { sys.signal(pid, 9) }
+        var status = 0
+        sys.wait(pid, &status, 0)
+        sh.git_pid = 0
+    }
+}

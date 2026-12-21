@@ -3,12 +3,13 @@ import "system.jhp" as sys
 import std.terminal as tty
 import "../vendor/tui/input.jhp" as key
 
-struct Poll { input: i64, signals: i64 }
+pub const UPDATE = 0x110027
+struct Poll { input: i64, signals: i64, extra: i64 }
 
 pub struct Terminal {
     saved: tty.RawMode, old_mask: i64, signals: i64, event: *u8
     rows: i64, cols: i64, decoder: key.Decoder, pending: *u8, bytes: i64
-    sig: i64
+    sig: i64, extra: i64, deadline: i64
 }
 
 fn measure(t: *Terminal) {
@@ -20,6 +21,7 @@ fn measure(t: *Terminal) {
 
 pub fn open(t: *Terminal, a: *Arena) -> bool {
     measure(t)
+    t.extra = -1
     t.signals = sys.signal_fd(&t.old_mask)
     if t.signals < 0 { return false }
     if tty.raw(0, &t.saved) != 0 {
@@ -72,8 +74,14 @@ pub fn read(t: *Terminal, k: *key.Key) {
         var fds = zeroed(Poll)
         fds.input = 1 << 32
         fds.signals = t.signals | (1 << 32)
-        let wait = if t.bytes == 0 || t.decoder.pasting { -1 } else { 40 }
-        let ready = os_poll((&fds) as *i64, 2, wait)
+        var wait = if t.bytes == 0 || t.decoder.pasting { -1 } else { 40 }
+        if t.deadline > 0 && !t.decoder.pasting {
+            let left = t.deadline - sys.millis()
+            if left <= 0 { k.code = UPDATE; return }
+            if wait < 0 || left < wait { wait = left }
+            fds.extra = t.extra | (1 << 32)
+        } else { fds.extra = -1 }
+        let ready = os_poll((&fds) as *i64, 3, wait)
         if ready == -4 { continue }
         if ready < 0 { break }
         if ready == 0 { expired = true; continue }
@@ -88,6 +96,7 @@ pub fn read(t: *Terminal, k: *key.Key) {
             t.sig = sig
             break
         }
+        if (fds.input >> 48) == 0 { k.code = UPDATE; return }
         if t.bytes >= 127 { t.bytes = 0 }
         let n = os_read(0, t.pending + t.bytes, 1)
         if n == -4 || n == -11 { continue }

@@ -130,6 +130,14 @@ fn collect(sh: *Shell, fg: *Job, block: bool) -> bool {
     var status = 0
     let pid = sys.wait(-1, &status, if block { 2 | 8 } else { 1 | 2 | 8 })
     if pid <= 0 { return false }
+    // The editor's helper shares SIGCHLD with user jobs but is never a job.
+    if pid == sh.git_pid {
+        if (status & 255) != 127 {
+            sh.git_result = status
+            sh.git_pid = 0
+        }
+        return true
+    }
     if fg != null && update(fg, pid, status) { return true }
     var j = sh.jobs
     while j != null {
@@ -140,7 +148,7 @@ fn collect(sh: *Shell, fg: *Job, block: bool) -> bool {
 }
 
 pub fn poll(sh: *Shell) {
-    while sh.jobs != null && collect(sh, null, false) {}
+    while (sh.jobs != null || sh.git_pid > 0) && collect(sh, null, false) {}
 }
 
 pub fn wait_for(sh: *Shell, j: *Job) -> i64 {

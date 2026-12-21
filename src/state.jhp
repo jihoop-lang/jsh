@@ -36,6 +36,7 @@ pub struct Shell {
     vars: env.Map, aliases: env.Map, functions: env.Map, history: History
     status: i64, pid: i64, argc: i64, argv: **u8, exiting: bool
     interactive: bool, tty: i64, group: i64, pipefail: bool
+    git_pid: i64, git_result: i64
     last: *Job, jobs: *Job, next_id: i64, background: i64, reports: i64
     depth: i64, child: bool, private: bool
     loops: i64, flow: i64, returning: bool, cancelled: bool, guard: *Watch

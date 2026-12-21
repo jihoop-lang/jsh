@@ -5,6 +5,8 @@ import "history.jhp" as hist
 import "terminal.jhp" as term
 import "syntax.jhp" as syn
 import "jobs.jhp" as jobs
+import "git.jhp" as git
+import "system.jhp" as sys
 import "view.jhp" as view
 import "view.jhp" { Editor }
 import "complete.jhp" as complete
@@ -354,15 +356,42 @@ pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
     var k = zeroed(key.Key)
     var action = EDIT
     view.draw(&e, false)
+    var request: *git.Status = null
+    if e.branch[0] != 0 {
+        request = git.start(sh, a, e.tty.old_mask)
+        if request != null {
+            e.tty.extra = request.fd
+            e.tty.deadline = sys.millis() + 3000
+        }
+    }
     while action == EDIT {
         term.read(&e.tty, &k)
-        action = handle(&e, &k)
+        if k.code != term.UPDATE { action = handle(&e, &k) }
+        if request != null && action == EDIT {
+            if k.code == term.UPDATE {
+                if sys.millis() >= e.tty.deadline { git.cancel(sh, request) }
+                else { git.drain(request, a) }
+                e.tty.extra = request.fd
+                // A paste may have consumed SIGCHLD before the final pipe read.
+                if request.fd < 0 { jobs.poll(sh) }
+            }
+            if request.fd < 0 && sh.git_pid == 0 {
+                if sh.git_result == 0 && request.seen && request.used == 0 {
+                    if request.branch != null { e.branch = request.branch }
+                    else if request.oid != null { e.branch = request.oid }
+                    e.git_status = git.summary(request, a)
+                }
+                request = null
+                e.tty.deadline = 0
+            } else if k.code == term.UPDATE { continue }
+        }
         if action == EDIT && !term.ready() { view.draw(&e, false) }
     }
     e.search = false
     if action == CANCEL {
         add(e.text, "^C")
     }
+    if request != null { git.cancel(sh, request) }
     view.draw(&e, true)
     term.close(&e.tty)
     release(e.frame)

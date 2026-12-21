@@ -16,7 +16,7 @@ pub struct Editor {
     text: *Buffer, pos: i64, kill: *Buffer, undo: *Buffer, undo_pos: i64, can_undo: bool
     draft: *Buffer, draft_pos: i64, index: i64
     menu: *complete.Menu, query: *Buffer, search: bool, here: bool, failed: bool
-    dir: *u8, path: *u8, branch: *u8, message: *u8, color: bool
+    dir: *u8, path: *u8, branch: *u8, git_status: *u8, message: *u8, color: bool
     preview: bool, scroll: i64, more: bool, continued: bool
 }
 
@@ -57,11 +57,13 @@ pub fn shorten(a: *Arena, path: *u8, home: *u8) -> *u8 {
     path
 }
 
-// No subprocess on the prompt path. Only read a small regular HEAD.
+// Show HEAD immediately while Git computes the full status.
 pub fn branch(a: *Arena, dir: *u8) -> *u8 {
     var base = dir
     while base[0] == '/' {
-        let path = files.child(a, base, ".git/HEAD")
+        let repo = files.child(a, base, ".git")
+        if sys.kind(repo) == sys.REGULAR { return "git" }
+        let path = files.child(a, repo, "HEAD")
         if sys.kind(path) == sys.REGULAR {
             let fd = sys.open_file(path, nr.O_NOFOLLOW | 0x800, 0)
             if fd < 0 { return "" }
@@ -133,6 +135,15 @@ fn prompt(b: *Buffer, e: *Editor) -> i64 {
             paint(b, e, OPERATOR)
             add(b, "  ")
             used += 2 + clip(b, e.branch, cols / 5)
+            if e.git_status != null {
+                let width = uni.width(e.git_status, length(e.git_status))
+                if cols - used - width >= 18 {
+                    paint(b, e, if equal(e.git_status, "✓") { SUCCESS } else { ACCENT })
+                    push(b, 32)
+                    add(b, e.git_status)
+                    used += 1 + width
+                }
+            }
         }
         let code = indicator(e)
         if code[0] != 0 && cols - used > 14 {
