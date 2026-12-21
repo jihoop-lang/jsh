@@ -4,9 +4,8 @@ import "@std/jsh.jhps" as jsh
 for name, command in {"ll": "ls -lah", "gs": "git status -sb", "recent": "history --here"}.items() {
     jsh.alias(name, command)
 }
-jsh.complete("./dev", ["build", "test", "bench", "site"])
 jsh.bind_alt("g", "git status -sb")
-jsh.bind_alt("t", "./dev test")
+jsh.bind_alt("t", "jbuild test")
 // jsh.pipefail(true)
 
 let config = env("XDG_CONFIG_HOME", "")

@@ -58,20 +58,20 @@ Use `jsh` by name if that directory is in `PATH`. To remove it, delete the execu
 
 ## Build from source
 
-Use the current [jihoop source tree](https://github.com/jihoop-lang/jihoop). The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. Tests use Jihoop Script, standard Linux utilities and a working pseudo-terminal. The first test run fetches the pinned tui testing library with Git.
+Install [jbuild](https://github.com/jihoop-lang/jbuild) and use the current [jihoop source tree](https://github.com/jihoop-lang/jihoop). The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. Tests use Jihoop Script, standard Linux utilities and a working pseudo-terminal. The first test run fetches the pinned tui testing library with Git.
 The tests also compare the two bundled input and Unicode modules with
 that revision using `jihoop path tui`.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
-./dev
+jbuild build
 ./out/jsh --version
-./dev run examples/greet.jhps Ada "Grace Hopper"
-./dev test
+jbuild run -- examples/greet.jhps Ada "Grace Hopper"
+jbuild test
 ```
 
-The example prints two greetings. `Grace Hopper` stays one argument. Use `./dev run --private` to build and start jsh from the caller’s directory.
+The example prints two greetings. `Grace Hopper` stays one argument. Use `jbuild run -- --private` to build and start jsh from the caller’s directory.
 
 ## Configure the prompt session
 

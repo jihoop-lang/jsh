@@ -3,26 +3,9 @@
 const {chromium} = require('playwright-core')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const http = require('node:http')
 const path = require('node:path')
-const {once} = require('node:events')
-const root = path.resolve(__dirname, '../out/site/dist')
 const shots = path.resolve(__dirname, '../out/screens')
 fs.mkdirSync(shots, {recursive: true})
-const types = {
-  '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.wasm': 'application/wasm',
-  '.woff2': 'font/woff2', '.json': 'application/json'
-}
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://localhost')
-  const file = path.resolve(root, url.pathname.slice(5) + (url.pathname.endsWith('/') ? 'index.html' : ''))
-  if (!url.pathname.startsWith('/jsh/') || !file.startsWith(root + path.sep) || !fs.statSync(file, {throwIfNoEntry: false})?.isFile()) {
-    return res.writeHead(404).end()
-  }
-  res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream')
-  fs.createReadStream(file).pipe(res)
-})
 const errors = []
 async function checkAxe(page, name) {
   await page.addScriptTag({path: require.resolve('axe-core/axe.min.js')})
@@ -32,13 +15,9 @@ async function checkAxe(page, name) {
   if (issues.length) errors.push([name, issues])
 }
 async function main() {
-  let base = process.env.BASE_URL
-  if (!base) {
-    server.listen(0, '127.0.0.1')
-    await once(server, 'listening')
-    base = 'http://127.0.0.1:' + server.address().port + '/jsh/'
-  }
-  const browser = await chromium.launch({executablePath: process.env.BROWSER, headless: true})
+  const base = process.env.BASE_URL || (process.env.FOLIO_URL && process.env.FOLIO_URL + 'jsh/')
+  assert(base, 'Use jbuild test browser for local checks or set BASE_URL')
+  const browser = await chromium.launch({executablePath: process.env.BROWSER || process.env.CHROME, headless: true})
   try {
     const page = await browser.newPage({
       locale: 'en-US', viewport: {width: 1440, height: 950},
@@ -113,4 +92,4 @@ async function main() {
 main().catch(error => {
   console.error(error)
   process.exitCode = 1
-}).finally(() => { if (server.listening) server.close() })
+})

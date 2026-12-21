@@ -12,7 +12,7 @@ while pos < len(args) {
     if flag == "--no-tty" { tty = false }
     else if flag == "--runs" { pos += 1; runs = int(args[pos]) }
     else if flag.starts_with("--runs=") { runs = int(flag[7:]) }
-    else if flag in ["-h", "--help"] { println("usage: ./dev bench [--runs N] [--no-tty]"); exit(0) }
+    else if flag in ["-h", "--help"] { println("usage: jbuild run bench -- [--runs N] [--no-tty]"); exit(0) }
     else { throw "unknown option {flag}" }
     pos += 1
 }

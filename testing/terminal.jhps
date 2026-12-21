@@ -1,0 +1,127 @@
+// Run in a private HOME. The test-only package pins tui independently of jsh.
+import "@std/testing.jhps" { run_checked, with_cleanup }
+import "@tui/testing/terminal.jhps" { send, frame_reader, terminal_pair, piped_child, start_child, wait_child }
+import "@tui/testing/pty.jhp" { resize, modes, foreground_group, send_signal }
+import "@std/re.jhps" as re
+
+let open_prompt = b"\x1b[?2004h"
+pub let close_prompt = b"\x1b[?2004l"
+pub let drawn = b"\x1b[?25h"
+let escape = re.compile(`\x1b\[[?0-9;]*[a-zA-Z~]`)
+pub let home = env("JBUILD_TMP")
+pub let history = home + "/state/jsh/history"
+var fd = -1
+var pid = -1
+var saved = []
+var take_until = null
+
+fn fixture(extra = {}) {
+    let vars = {"PATH": "/usr/bin:/bin", "TERM": "xterm-256color", "LC_ALL": "C",
+                "DEMO": "inherited", "HOME": home, "JIHOOP_SCRIPT": env("JIHOOP_SCRIPT"),
+                "XDG_CONFIG_HOME": home + "/config", "XDG_STATE_HOME": home + "/state"}
+    for key, value in extra.items() {
+        if value == null { vars.pop(key) } else { vars[key] = value }
+    }
+    vars
+}
+fn attrs() { [modes(fd, i) for i in range(5)] }
+pub fn plain(data) { re.sub(escape, "", data.decode()).replace("\r", "") }
+pub fn keys(text) { send(fd, bytes(text)) }
+pub fn frame(text, expected = "") {
+    keys(text)
+    var view = plain(take_until(drawn))
+    while !(expected in view) { view = plain(take_until(drawn)) }
+    view
+}
+pub fn prompt() { [plain(take_until(open_prompt)), plain(take_until(drawn))] }
+pub fn execute(cmd, expected = null) {
+    keys(cmd + "\r")
+    take_until(close_prompt)
+    let result = prompt()
+    if expected != null { assert(result[0] == expected, "{cmd}: {result[0]} != {expected}") }
+    result
+}
+pub fn foreground(cmd, interrupt) {
+    keys(cmd + "\r")
+    take_until(close_prompt)
+    let deadline = monotonic_ns() + 3000000000
+    while foreground_group(fd) == pid {
+        assert(monotonic_ns() < deadline, "terminal was never handed to child")
+        sleep_ms(5)
+    }
+    assert(attrs() == saved)
+    keys(interrupt)
+    let result = prompt()
+    assert(foreground_group(fd) == pid)
+    result
+}
+fn wait_exit(code) {
+    let status = wait_child(pid, 3000)
+    pid = -1
+    assert(status == code << 8, "unexpected wait status {status}")
+}
+pub fn streaming() {
+    with_cleanup(fn(defer) {
+        let child, reader, writer, close_writer = piped_child(defer, [env("JSH_BINARY")], fixture(), cwd=home)
+        fd = reader
+        pid = child
+        take_until = frame_reader(fd, 3000)
+        send(writer, b"echo streaming\n")
+        assert(take_until(b"\n") == b"streaming\n")
+        close_writer()
+        wait_exit(0)
+    })
+}
+pub fn session(test, flags = [], status = 0, extra = {}) {
+    with_cleanup(fn(defer) {
+        let master, slave, close_slave = terminal_pair(defer, 96, 24)
+        fd = master
+        saved = attrs()
+        take_until = frame_reader(fd, 3000)
+        pid = start_child(defer, [env("JSH_BINARY")] + flags, slave, slave, slave, fixture(extra), cwd=home, controlling=true)
+        close_slave()
+        take_until(open_prompt)
+        let initial = plain(take_until(drawn))
+        assert((modes(fd, 1) & (11 << 32)) == 0)
+        test(initial)
+        wait_exit(status)
+        assert(attrs() == saved, "terminal settings leaked")
+    })
+}
+pub fn until(marker) { take_until(marker) }
+pub fn dimensions(cols, rows) {
+    resize(fd, cols, rows)
+    take_until(drawn)
+}
+pub fn terminate() { send_signal(pid, 15) }
+
+pub fn setup() {
+    mkdir(home + "/config")
+    mkdir(home + "/config/jsh")
+    write_text(home + "/config/jsh/config.jhps", `import "@std/jsh.jhps" as jsh
+    jsh.alias("hello", "echo from-config")
+    jsh.bind_alt("g", "echo bound")
+    jsh.complete("echo", ["custom-choice", "--custom-flag"])
+    `)
+    mkdir(home + "/project")
+    mkdir(home + "/project/.git")
+    mkdir(home + "/project/.git/refs")
+    mkdir(home + "/project/.git/refs/heads")
+    mkdir(home + "/project/.git/refs/heads/feature")
+    write_text(home + "/project/.git/refs/heads/feature/input", "abc")
+    write_text(home + "/project/.git/packed-refs", "abc refs/heads/packed\n")
+    write_text(home + "/project/.git/HEAD", "ref: refs/heads/feature/input\n")
+    write_text(home + "/한 글$HOME;touch bad", "safe\n")
+    write_text(home + "/keep", "original")
+    write_text(home + "/shared-1", "first\n")
+    write_text(home + "/shared-2", "second\n")
+    write_text(home + "/pause", `set -eu
+    saved=$(stty -g)
+    stty raw -echo
+    raw=$(stty -g)
+    kill -STOP $$
+    actual=$(stty -g)
+    stty "$saved"
+    test "$actual" = "$raw" && echo restored
+    `)
+}

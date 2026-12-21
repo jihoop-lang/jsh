@@ -1,8 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-work=$(mktemp -d "$PWD/out/login.XXXXXXXX")
-trap 'rm -rf "$work"' EXIT
+work=$JBUILD_TMP
 export DESTDIR="$work/system root"
 mkdir -p "$DESTDIR/etc" "$work/home/.config/jsh" "$work/home/.local/bin"
 printf '/bin/bash' > "$DESTDIR/etc/shells"

@@ -17,7 +17,6 @@ jobs:
     permissions:
       contents: read
     env:
-      JIHOOP: ${{ github.workspace }}/out/jihoop/out/jihoop
       FOLIO_DIR: ${{ github.workspace }}/out/folio
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -25,35 +24,15 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: jihoop-lang/jihoop
-          ref: 5bdcf46855c8a22b68ffc9ae6214f1ff603d8ec7
-          path: out/jihoop
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
           repository: jihoop-lang/folio
           ref: 998720f0dc8afb5ce5004acb583bd08d47dc7b8e
           path: out/folio
           persist-credentials: false
-      - name: Build the pinned compiler
-        run: ./out/jihoop/dev
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: jihoop-lang/jihoop-script
-          ref: 6feb6fb1d60bd34fc870f3f12d6593e5474b2543
-          path: out/jihoop-script
-          persist-credentials: false
-      - name: Bootstrap Jihoop Script with its locked compiler
-        run: |
-          (cd out/jihoop-script/compiler && "$JIHOOP" fetch --local jihoop ../../jihoop)
-          ./out/jihoop-script/dev
-          echo "$PWD/out/jihoop-script/out" >> "$GITHUB_PATH"
+      - uses: jihoop-lang/jbuild@3feaf11598292cc42145a9fca69797452fa9f566 # 0.1.0
       - name: Test both optimization levels in a controlling terminal
-        run: ./dev test
-      - name: Build manual and Linux executables
-        run: ./dev site
-      - name: Test links, translations, examples and downloads
-        run: ./tests/site
+        run: jbuild test
+      - name: Verify the manuals, links, examples and downloads
+        run: jbuild test site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         if: github.ref == 'refs/heads/main'
         with:

@@ -75,10 +75,12 @@ uses `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop` or `jihoop` on
 
 ```sh
 git clone https://github.com/jihoop-lang/jihoop.git
-./jihoop/dev
+git clone https://github.com/jihoop-lang/jbuild.git
+./jbuild/bootstrap
+export PATH="$PWD/jbuild/out:$PATH"
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
-./dev
+jbuild build
 ./out/jsh --private --no-config
 ```
 
@@ -96,11 +98,17 @@ with their own interpreters. Write new [scripts](docs/scripts.md) in Jihoop Scri
 ## Development
 
 ```sh
-./dev test
-./dev run examples/greet.jhps Ada "Grace Hopper"
-./dev bench --runs 61
+jbuild test --groups
+jbuild test --show terminal/editing
+jbuild test terminal/editing
+jbuild test terminal
+jbuild test
+jbuild run -- examples/greet.jhps Ada "Grace Hopper"
+jbuild run bench -- --runs 61
 ```
 
+Install [Jihoop Script](https://github.com/jihoop-lang/jihoop-script) for the test harness.
+Browse [the plan](build.jbuild) with `jbuild test --list`.
 The tests run both debug and optimized builds with isolated home directories
 and controlling terminals. The [benchmarks](docs/benchmarks.md) compare small,
 reproducible workloads, including time to the first interactive command output.

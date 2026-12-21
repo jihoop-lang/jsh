@@ -1,0 +1,82 @@
+// Validate Folio output under the deployed /jsh/ base, offline.
+import "@std/testing.jhps" { run_checked }
+import "@std/path.jhps" as path
+import "@std/re.jhps" as re
+pub let site = "out/site/dist"
+pub let binary = path.absolute("out/jsh")
+pub let version = read_text("jihoop.jihoop").split_once('version "')[1].split_once('"')[0]
+pub let pages = {}
+let attrs = re.compile(`([\w-]+)="([^"]*)"`)
+fn unescape(s) {
+    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&#x27;", "'").replace("&amp;", "&")
+}
+fn parse(file) {
+    let html = read_text("{site}/{file}")
+    assert(!('{{' in html), file)
+    let page = {"links": [], "ids": set(), "headings": [], "samples": [], "locale": null, "alternate": null}
+    var language = null
+    var sample = ""
+    for part in html.split("<")[1:] {
+        let markup, text = part.split_once(">")
+        if text == null { continue }
+        let tag = markup.split()[0]
+        if !(tag in ["html","h1","h2","h3","a","use","link","code","/code"]) && !(" id=" in markup) && !(" src=" in markup) {
+            if language != null { sample += text }
+            continue
+        }
+        let a = {key: unescape(value) for key, value in re.findall(attrs, markup)}
+        if tag == "html" { page.locale = a.lang }
+        if tag in ["h1", "h2", "h3"] { page.headings.push(tag) }
+        if "id" in a {
+            assert(!(a.id in page.ids), "{file}: {a.id}")
+            page.ids.add(a.id)
+        }
+        if tag in ["a", "link", "use"] { page.links.push(a.href) }
+        if "src" in a { page.links.push(a.src) }
+        if a.get("rel") == "alternate" { page.alternate = a.href }
+        if tag == "code" && ("class" in a || a.get("id") == "install-code") {
+            language = a.get("class", "language-sh").replace("language-", "")
+            sample = ""
+        }
+        if language != null && tag == "/code" {
+            page.samples.push([language, unescape(sample).trim()])
+            language = null
+        }
+        if language != null { sample += text }
+    }
+    assert(len([h for h in page.headings if h == "h1"]) == 1, file)
+    page
+}
+fn decode(url) {
+    if !("%" in url) { return url }
+    let chunks = url.split("%")
+    var data = bytes(chunks[0])
+    for chunk in chunks[1:] { data += bytes([int(chunk[:2], 16)]) + bytes(chunk[2:]) }
+    data.decode()
+}
+pub fn target(file, url) {
+    let repo = "https://github.com/jihoop-lang/jsh/blob/main/"
+    let base = "https://jihoop-lang.github.io/jsh/"
+    assert(url != "", file)
+    if url.starts_with(repo) { assert(is_file(url[len(repo):]), url) }
+    if url.starts_with("https://") && !url.starts_with(base) { return null }
+    assert(url.starts_with(base) || !url.starts_with("/") && !(":" in url.split_once("/")[0]), url)
+    let local = if url.starts_with(base) { url[len(base):] } else { url }
+    let location, fragment = local.split_once("#")
+    let rel = decode(location.split_once("?")[0])
+    let folder = if url.starts_with(base) { "." } else { path.dirname(file) }
+    var dest = if rel == "" && !url.starts_with(base) { file } else { path.normalize(path.join(folder, rel)) }
+    if rel.ends_with("/") || (url.starts_with(base) && rel == "") { dest = path.normalize(path.join(dest, "index.html")) }
+    assert(!dest.starts_with("../") && !dest.starts_with("/") && is_file("{site}/{dest}"), "{file}: {url} -> {dest}")
+    if fragment != null && fragment != "" { assert(decode(fragment) in pages[dest].ids, url) }
+    dest
+}
+for p in path.glob("**/*.html", site) {
+    let file = p[len(site)+1:]
+    pages[file] = parse(file)
+}
+pub let docs = sorted(path.glob("*.md", "docs"))
+pub let home = pages["index.html"]
+pub fn checked(cmd, input = "") {
+    run_checked(cmd, {"cwd": env("JBUILD_TMP"), "input": input, "timeout_ms": 5000}).stdout
+}

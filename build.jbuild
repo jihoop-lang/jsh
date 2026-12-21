@@ -1,0 +1,100 @@
+build {
+    exec "${jihoop}" "build" "--offline" "-O3"
+}
+
+target binaries "Compile both optimization levels for command and PTY tests" {
+    needs build
+    exec "${jihoop}" "build" "--offline" "-O0" "-o" "out/jsh-debug"
+}
+
+target terminal "Fetch the locked terminal test library" {
+    cwd "testing"
+    exec "${jihoop}" "fetch"
+}
+
+target bench "Compare startup and PTY timings with installed shells" {
+    needs build
+    exec "${script}" "build" "testing/bench.jhps" "-o" "${work}/bench"
+    cwd "${work}"
+    exec "./bench" "${bin}" args
+}
+
+target site "Build the manual and both Linux downloads" {
+    needs build
+    env "JIHOOP" "${jihoop}"
+    exec "./site/build"
+}
+
+// One empty home and a fixed environment per command and optimization level.
+fixture shell {
+    needs binaries
+    cwd "${tmp}"
+    clearenv
+    env "HOME" "${tmp}"
+    env "PATH" "/usr/bin:/bin"
+    env "TERM" "xterm-256color"
+    env "LC_ALL" "C"
+    env "DEMO" "inherited"
+    env "XDG_CONFIG_HOME" "${tmp}/config"
+    env "XDG_STATE_HOME" "${tmp}/state"
+}
+
+fixture files {
+    use shell
+    exec "mkdir" "a" "b"
+    exec "touch" "a/x.txt" "a/z.txt" "a/.dot.txt" "b/한.txt" "b/y.txt" "b/*lit"
+}
+
+fixture invoke {
+    use shell
+    env "JSH_BINARY" "${root}/out/${variant}"
+    env "TEST_RUNTIME" "${script}"
+    prelude `
+        import "@std/testing.jhps" { run_checked }
+        import "@std/path.jhps" as path
+        let exe = env("JSH_BINARY")
+        let runtime = env("TEST_RUNTIME")
+        let home = env("HOME")
+        let environment = env()
+        fn command(argv) { run_checked(argv) }
+        fn invoke(argv, out="", status=0, error=null, stdin="") {
+            let options = {"cwd": home, "env": environment, "input": stdin, "timeout_ms": 5000}
+            let result = run_checked([exe] + argv, options, status, out, if error == null { "" } else { error })
+            result.stdout
+        }
+        fn check(code, out="", status=0, error=null, stdin="") {
+            invoke(["-c", code], out, status, error, stdin)
+        }
+    `
+}
+
+group package "Pinned editor sources and staged login installs" {
+    test vendor "Match the shipped input and Unicode modules with the test lock" {
+        needs terminal
+        cwd "testing"
+        script `import "@std/testing.jhps" { run_checked }
+let tui = run_checked([args[0], "path", "tui"]).stdout.trim()
+for module in ["input.jhp", "unicode.jhp"] {
+    assert(read_bytes("../vendor/tui/" + module) == read_bytes(tui + "/src/" + module), module)
+}` "${jihoop}"
+    }
+    test login "Register once, start a login shell and preserve unrelated commands" {
+        needs build
+        exec "./tests/login" "${script}"
+    }
+}
+
+include "tests/commands.jtest"
+include "tests/sessions.jtest"
+include "tests/terminal.jtest"
+include "tests/site.jtest"
+
+group browser "Local Folio preview with Playwright and Chrome" optional {
+    test pages "Browse both languages and audit keyboard and screen reader access" {
+        needs site
+        env "PATH" "${root}/../folio/out:${path}"
+        env "FOLIO_PORT" "0"
+        exec "cp" "-R" "out/site/dist" "${tmp}/jsh"
+        exec "folio" "serve" "${tmp}" "--" "node" "tests/browser.cjs" timeout 180
+    }
+}

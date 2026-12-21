@@ -108,7 +108,7 @@ lines notes.md || echo "Could not count lines" >&2
 ```jhps
 import "@std/jsh.jhps" as jsh
 jsh.export_var("EDITOR", "vi")
-jsh.complete("./dev", ["build", "test"])
+jsh.bind_alt("t", "jbuild test")
 jsh.pipefail(true)
 ```
 

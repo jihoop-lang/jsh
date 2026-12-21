@@ -73,10 +73,12 @@ Linux x86-64 또는 AArch64용 [실행 파일과 체크섬](https://jihoop-lang.
 
 ```sh
 git clone https://github.com/jihoop-lang/jihoop.git
-./jihoop/dev
+git clone https://github.com/jihoop-lang/jbuild.git
+./jbuild/bootstrap
+export PATH="$PWD/jbuild/out:$PATH"
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
-./dev
+jbuild build
 ./out/jsh --private --no-config
 ```
 
@@ -94,11 +96,17 @@ cd jsh
 ## 개발과 검증
 
 ```sh
-./dev test
-./dev run examples/greet.jhps Ada "Grace Hopper"
-./dev bench --runs 61
+jbuild test --groups
+jbuild test --show terminal/editing
+jbuild test terminal/editing
+jbuild test terminal
+jbuild test
+jbuild run -- examples/greet.jhps Ada "Grace Hopper"
+jbuild run bench -- --runs 61
 ```
 
+테스트를 실행하려면 [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)를 설치하세요.
+`jbuild test --list`로 [테스트 계획](build.jbuild)에 등록한 항목을 모두 볼 수 있습니다.
 테스트는 디버그 빌드와 최적화 빌드를 각각 별도 홈 디렉터리와 제어 터미널에서 실행합니다.
 [벤치마크](docs/ko/benchmarks.md)는 대화형 명령의 첫 출력까지 걸리는 시간 등 작은 작업을 비교합니다.
 

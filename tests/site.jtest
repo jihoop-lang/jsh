@@ -1,0 +1,94 @@
+group site "Manual, examples and Linux downloads" optional {
+    before {
+        needs site
+        env "JIHOOP_SCRIPT" "${script}"
+        prelude `
+            import "@std/path.jhps" as path
+            import "testing/site.jhps" { site, binary, version, pages, docs, home, target, checked }
+        `
+    }
+    test links "Resolve internal links, fragments, source files and stylesheet assets" {
+        script """
+            import "@std/re.jhps" as re
+            for file, page in pages.items() {
+                for url in page.links { target(file, url) }
+            }
+            for css in path.glob("*.css", site) {
+                for ref in re.findall(`url\(([^)]+)\)`, read_text(css)) {
+                    target(path.basename(css), ref.replace("'", "").replace("\"", ""))
+                }
+            }
+            """
+    }
+    test manual "Match every chapter, example, heading and language switch across translations" {
+        script `
+            assert(docs == sorted([p.replace("docs/ko/", "docs/") for p in path.glob("*.md", "docs/ko")]))
+            assert(len(pages) == 2 * len(docs) + 1)
+            for doc in docs {
+                let chapter = if doc == "docs/README.md" { "" } else { path.stem(doc) + "/" }
+                let en = "docs/{chapter}index.html"
+                let ko = "docs/ko/{chapter}index.html"
+                assert(pages[en].locale == "en" && pages[ko].locale == "ko")
+                assert(pages[en].headings == pages[ko].headings && pages[en].samples == pages[ko].samples, doc)
+                assert(target(en, pages[en].alternate) == ko && target(ko, pages[ko].alternate) == en)
+            }
+            assert(home.samples[0] == pages["docs/install/index.html"].samples[0])
+            assert("v{version}" in read_text(site + "/index.html"))
+        `
+    }
+    test search "Index each chapter under the correct language" {
+        script `
+            for dir in ["docs", "docs/ko"] {
+                let index = json_parse(read_text("{site}/{dir}/search.json"))
+                let refs = set([target(dir + "/index.html", row.url) for row in index])
+                assert(len(refs) == len(docs))
+                for ref in refs { assert(ref.starts_with(dir + "/")) }
+            }
+        `
+    }
+    test syntax "Parse shell commands in all documented snippets and check the Script examples" {
+        script `
+            assert(checked([binary, "--version"]) == "jsh {version}\n")
+            var count = 0
+            for file, page in pages.items() {
+                for lang, code in page.samples {
+                    if lang == "jsh" { checked([binary, "-n"], code); count += 1 }
+                    if lang == "sh" { checked(["sh", "-n"], code) }
+                }
+            }
+            assert(count > 0)
+            for example in path.glob("examples/*.jhps") { checked([binary, "--check", path.absolute(example)]) }
+        `
+    }
+    test config "Run a greeting with spaces and source the example Git alias" {
+        script `
+            let greet = path.absolute("examples/greet.jhps")
+            checked([binary, "--check", greet])
+            assert(checked([binary, greet, "Ada", "Grace Hopper"]) == "Hello, Ada!\nHello, Grace Hopper!\n")
+            assert(checked([binary, "-c", 'source "$1"; alias gs', "demo", path.absolute("examples/config.jhps")]).trim() == "git status -sb")
+        `
+    }
+    test downloads "Check hashes and ELF images for both releases and run the host download" {
+        script `
+            import "@std/testing.jhps" { image_code_size }
+            let downloads = site + "/downloads"
+            let hashes = {name: digest for digest, name in read_text(downloads + "/SHA256SUMS").trim().split("\n").map(split)}
+            assert(sorted(hashes.keys()) == ["jsh-aarch64-linux", "jsh-x86_64-linux"])
+            for arch in ["x86_64", "aarch64"] {
+                let name = "jsh-{arch}-linux"
+                let source = path.absolute("{downloads}/{name}")
+                let data = read_bytes(source)
+                assert(image_code_size(data, arch) > 0)
+                assert(checked(["sha256sum", source]).split()[0] == hashes[name])
+                assert("downloads/" + name in home.links)
+                if arch == checked(["uname", "-m"]).trim() {
+                    let exe = env("JBUILD_TMP") + "/" + name
+                    write_bytes(exe, data)
+                    checked(["chmod", "700", exe])
+                    assert(checked([exe, "--version"]) == "jsh {version}\n")
+                    assert(checked([exe, "-c", "echo hello | tr a-z A-Z"]) == "HELLO\n")
+                }
+            }
+        `
+    }
+}

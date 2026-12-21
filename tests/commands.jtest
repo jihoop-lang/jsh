@@ -1,0 +1,241 @@
+group cli "Shell flags and standard input" {
+    matrix "jsh-debug" "jsh"
+    before { use shell }
+    test version "Print the release version" {
+        exec "${root}/out/${variant}" "--version"
+            stdout "jsh 0.1.0\n" stderr "" timeout 5
+    }
+    test help "Describe the execution plan option" {
+        exec "${root}/out/${variant}" "--help" contains "--plan" stderr ""
+    }
+    test missing "Require a program after -c" {
+        exec "${root}/out/${variant}" "-c"
+            status 2 diagnostic "Usage" stdout "" timeout 5
+    }
+    test unknown "Diagnose an unknown option" {
+        exec "${root}/out/${variant}" "--invalid"
+            status 2 diagnostic "Usage" stdout "" timeout 5
+    }
+    test lines "Skip comments and blank lines on stdin" {
+        exec "${root}/out/${variant}"
+            stdin "# comment\n\necho one\necho two\n" stdout "one\ntwo\n" stderr "" timeout 5
+    }
+    test read "Give read the next line of command input" {
+        exec "${root}/out/${variant}"
+            stdin "read msg\ninput text\necho $msg\n" stdout "input text\n" stderr "" timeout 5
+    }
+    test multiline "Continue an unfinished pipeline and loop across lines" {
+        exec "${root}/out/${variant}"
+            stdin "echo first |\ntr a-z A-Z\nfor x in a b; do\necho $x\ndone\n" stdout "FIRST\na\nb\n" stderr "" timeout 5
+    }
+    test position "Report a syntax error on the second line after earlier output" {
+        exec "${root}/out/${variant}"
+            stdin "echo ok\necho '" status 2 stdout "ok\n" diagnostic "line 2" timeout 5
+    }
+    test final "Run the last line without a newline" {
+        exec "${root}/out/${variant}" "-"
+            stdin "echo no-newline" stdout "no-newline\n" stderr "" timeout 5
+    }
+    test nul "Reject NUL in a command stream" {
+        exec "${root}/out/${variant}" "-"
+            stdin "echo x\0echo y" status 2 diagnostic "NUL" stdout "" timeout 5
+    }
+    test check "Parse without running commands or substitutions" {
+        exec "${root}/out/${variant}" "-n" stdin "touch should-not-exist; echo $(touch nested)" stdout "" stderr ""
+        exec "test" "!" "-e" "should-not-exist"
+        exec "test" "!" "-e" "nested"
+    }
+    test invalid "Detect a missing command even with execution disabled" {
+        exec "${root}/out/${variant}" "-n" "-c" "echo &&"
+            status 2 diagnostic "expected a command" stdout "" timeout 5
+    }
+    test argv "Keep positional parameters and quoted argument boundaries" {
+        exec "${root}/out/${variant}" "-c" "echo $0 $# \"$1\" $2; printf \"[%s]\\n\" \"$@\"" "name" "a b" "c"
+            stdout "name 2 a b c\n[a b]\n[c]\n" stderr "" timeout 5
+    }
+}
+
+group expressions "Exit status, arithmetic, parameters and quoting" {
+    matrix "jsh-debug" "jsh"
+    before { use shell }
+    each {
+        exec "${root}/out/${variant}" "-c" "${source}" expect
+        exec "test" "!" "-e" "skipped"
+        exec "test" "!" "-e" "state"
+    }
+    case exit "Stop immediately and preserve an explicit status" "exit 53; echo bad" status 53 timeout 5
+    case previous "Exit with the previous command’s status" "false; exit" status 1 timeout 5
+    case range "Reject an exit status above 255" "exit 256" status 2 diagnostic "from 0 to 255" timeout 5
+    case newline "Suppress only the requested newline" "echo -n one; echo two" stdout "onetwo\n" timeout 5
+    case arithmetic "Respect precedence, signed operands and remainder" "n=3; echo $((1 + n * 2)) $(( (n - 1) * -2 )) $((n%2))" stdout "7 -4 1\n" timeout 5
+    case comparisons "Compute comparisons, negation and integer division" "echo $((2 <= 3)) $((7 != 7)) $((!0)) $((-7/2))" stdout "1 0 1 -3\n" timeout 5
+    case numeric "Report non-numeric variables" "n=not_numeric; echo $((n+2))" status 1 diagnostic "not an integer" timeout 5
+    case division "Detect division by zero" "echo $((1/0))" status 1 diagnostic "division by zero" timeout 5
+    case overflow "Detect division overflow at the signed lower bound" "echo $((-9223372036854775808 / -1))" status 1 diagnostic "overflow" timeout 5
+    case incomplete "Require an arithmetic operand" "echo $((1 + ))" status 2 diagnostic "expected an integer" timeout 5
+    case length "Count Unicode scalars without evaluating an unused default" "x=한글; echo ${#x} ${x:-$(touch skipped)} ${x:+ok}" stdout "2 한글 ok\n" timeout 5
+    case nested "Preserve spaces in nested defaults and skip inactive branches" `echo "${none:-${also_none:-a b}}" "${none:+$(touch skipped)}"` stdout "a b \n" timeout 5
+    case required "Preserve the required-variable error message" "echo ${missing:?need a value}" status 1 diagnostic "need a value" timeout 5
+    case quotes "Distinguish quotes, escapes and inline comments" `echo 'a $DEMO' "$DEMO!" a\ b "x"'y'z \#lit a#b # ignore` stdout "a $DEMO inherited! a b xyz #lit a#b\n" timeout 5
+    case continuation "Remove escaped newlines and keep quoted ones" `echo a\
+b
+ echo 'x
+y'` stdout "ab\nx\ny\n" timeout 5
+    case empty "Keep empty arguments and escaped operators" `printf '<%s>\n' '' "" "a b" '|' \; \? \* ` stdout "<>\n<>\n<a b>\n<|>\n<;>\n<?>\n<*>\n" timeout 5
+    case variables "Keep expanded values together and preserve quoted empty variables" `v="a b|c"; printf "<%s>\n" $v "${v}!" "$missing"` stdout "<a b|c>\n<a b|c!>\n<>\n" timeout 5
+    case substitution "Nest commands and remove trailing newlines from substitution output" `echo "$(echo $(echo nested))"; echo x"$(printf 'hi\n\n')"y` stdout "nested\nxhiy\n" timeout 5
+    case large "Read a large substitution and preserve its exit status" "v=$(false); echo $?; echo $(seq 1 100000 | wc -l)" stdout "1\n100000\n" timeout 5
+    case lazy "Skip substitutions in short-circuited commands" "true || echo $(touch skipped); false && echo $(touch skipped); echo ok" stdout "ok\n" timeout 5
+    case chains "Evaluate AND and OR chains left to right" "false && echo no || echo yes; true || false && echo done" stdout "yes\ndone\n" timeout 5
+    case status "Keep the previous status available for expansion" "false; echo $?; true && false" status 1 stdout "1\n" timeout 5
+    case control "Escape pipe, redirection, ampersand, dollar and semicolon" `echo control \| \> \& \$ \;` stdout "control | > & $ ;\n" timeout 5
+}
+
+group pipelines "Concurrent pipelines and background jobs" {
+    matrix "jsh-debug" "jsh"
+    before { use shell }
+    each {
+        exec "${root}/out/${variant}" "-c" "${source}" expect
+        exec "test" "!" "-e" "skipped"
+        exec "test" "!" "-e" "state"
+    }
+    case volume "Transfer 200000 lines without blocking" "seq 1 200000 | cat | wc -l" stdout "200000\n" timeout 5
+    case sigpipe "Expose SIGPIPE and the final stage status" "yes | head -n 1; echo $PIPESTATUS" stdout "y\n141 0\n" timeout 5
+    case pipefail "Report pipeline statuses with and without pipefail" "false | true; echo $? $PIPESTATUS; set -o pipefail; false | true; echo $? $PIPESTATUS" stdout "0 1 0\n1 1 0\n" timeout 5
+    case rightmost "Choose the last failing stage with pipefail" "set -o pipefail; sh -c 'exit 9' | sh -c 'exit 5' | true" status 5 timeout 5
+    case signal "Map SIGTERM to shell status 143" "sh -c 'kill -TERM $$'" status 143 timeout 5
+    case wait "Wait for the last background process" "sleep 0.01 & wait $!; echo $?" stdout "0\n" timeout 5
+    case job "Wait for a numbered job and preserve its status" "sh -c 'exit 32' & wait %1" status 32 timeout 5
+    case drain "Reap multiple background jobs" "true & false & wait; jobs" timeout 5
+    case absent "Diagnose a missing job" "wait %999" status 127 diagnostic "no such job" timeout 5
+    case terminal "Require a controlling terminal for fg" "fg" status 1 diagnostic "controlling terminal" timeout 5
+}
+
+group redirect "Descriptor ordering, restoration and here strings" {
+    matrix "jsh-debug" "jsh"
+    before { use shell }
+    each {
+        exec "${root}/out/${variant}" "-c" "${source}" expect
+        exec "test" "!" "-e" "skipped"
+        exec "test" "!" "-e" "state"
+    }
+    case append "Append and read a filename with spaces" `echo hello > 'with space'; echo there >> with\ space; cat < 'with space' | tr a-z A-Z` stdout "HELLO\nTHERE\n" timeout 5
+    case builtin "Restore stdout after redirecting a builtin to stderr" "echo out 1>&2; echo after" stdout "after\n" diagnostic "out\n" timeout 5
+    case stderr "Capture stderr in a file" "sh -c 'echo err >&2' 2> err; cat err" stdout "err\n" timeout 5
+    case merge "Merge stderr into a redirected stdout" "sh -c 'echo first; echo second >&2' >both 2>&1; cat both" stdout "first\nsecond\n" timeout 5
+    case order "Duplicate stdout before changing its destination" "sh -c 'echo err >&2' 2>&1 > empty; cat empty" stdout "err\n" timeout 5
+    case pipe "Pipe both stdout and stderr to the next command" "sh -c 'echo mix >&2' |& tr a-z A-Z" stdout "MIX\n" timeout 5
+    case both "Append both streams to a shared log" "echo all &>log; echo more &>>log; cat log" stdout "all\nmore\n" timeout 5
+    case override "Let an explicit redirection override a pipe" "echo after >file | wc -c; cat file" stdout "0\nafter\n" timeout 5
+    case restore "Restore the original descriptors after partial failure" "echo ok >file 2>no/such/dir || echo restored; echo visible" stdout "restored\nvisible\n" diagnostic "no such file" timeout 5
+    case here "Read a here string in a builtin and a child process" "read -r value <<< 'one two'; echo $value; cat <<<hi" stdout "one two\nhi\n" timeout 5
+    case input "Preserve spaces when reading from stdin" `read x; echo "$x"` stdin "input value\n" stdout "input value\n" timeout 5
+}
+
+group environment "Environment updates, aliases and command lookup" {
+    matrix "jsh-debug" "jsh"
+    before { use shell }
+    each {
+        exec "${root}/out/${variant}" "-c" "${source}" expect
+        exec "test" "!" "-e" "skipped"
+        exec "test" "!" "-e" "state"
+    }
+    case missing "Report a nonexistent directory" "cd missing" status 1 diagnostic "no such file" timeout 5
+    case temporary "Restore a temporary export after an external command" "DEMO=changed; printenv DEMO; DEMO=one printenv DEMO; echo $DEMO" stdout "changed\none\nchanged\n" timeout 5
+    case export "Hide local variables until exported and remove unset variables" "a=local; printenv a || echo hidden; export a; printenv a; unset a; echo X$a" stdout "hidden\nlocal\nX\n" timeout 5
+    case repeated "Restore a repeated assignment after a builtin" "a=old; a=x a=y true; echo $a; printenv a" status 1 stdout "old\n" timeout 5
+    case name "Reject an invalid exported name" "export 9bad=x" status 1 diagnostic "invalid variable" timeout 5
+    case alias "Define, inspect and remove an alias" "alias say='echo hello'; say world; type say; unalias say; type echo" stdout "hello world\nsay is an alias for echo hello\necho is a jsh builtin\n" timeout 5
+    case compound "Limit an alias to one command" "alias bad='true; echo bad'" status 1 diagnostic "single command" timeout 5
+    case missing-command "Return 127 for an unavailable command" "jsh-missing-command" status 127 diagnostic "command not found" timeout 5
+    case suggest "Suggest a nearby builtin name" "ehco should-not-run" status 127 diagnostic "Did you mean 'echo'?" timeout 5
+    case directory "Return 126 for a directory" "./" status 126 diagnostic "directory" timeout 5
+    case lookup "Resolve an external command from PATH" "type cat | grep '/cat$' | wc -l" stdout "1\n" timeout 5
+}
+
+group globs "Globbing over visible, hidden, escaped and Unicode names" {
+    matrix "jsh-debug" "jsh"
+    before { use files }
+    each {
+        exec "${root}/out/${variant}" "-c" "${source}" expect
+        exec "test" "!" "-e" "skipped"
+        exec "test" "!" "-e" "state"
+    }
+    case paths "Expand a pattern across nested directories in sorted order" "echo */*.txt" stdout "a/x.txt a/z.txt b/y.txt b/한.txt\n" timeout 5
+    case classes "Match brackets, negation, one Unicode character and dotfiles" "echo a/[xz].txt a/[!x].txt b/?.txt a/.*" stdout "a/x.txt a/z.txt a/z.txt b/y.txt b/한.txt a/.dot.txt\n" timeout 5
+    case escapes "Distinguish quoted and unquoted pattern fragments" `star='*'; echo a/$star a/\*.txt 'a/*'; echo b/'*'l*` stdout "a/* a/*.txt a/*\nb/*lit\n" timeout 5
+    case directory "Run a directory predicate with short circuiting" "[ -d a ] && echo ok" stdout "ok\n" timeout 5
+    case loop "Iterate over glob results and a quoted literal" `for f in a/*.txt "a b"; do printf "[%s]\n" "$f"; done` stdout "[a/x.txt]\n[a/z.txt]\n[a b]\n" timeout 5
+    case unmatched "Report an unmatched pattern" "echo *.not-found" status 1 diagnostic "no matches" timeout 5
+    case ambiguous "Reject multiple redirection targets" "echo bad >a/*.txt" status 1 diagnostic "ambiguous redirection" timeout 5
+}
+
+group recursive "Recursive globs and symlink cycles" {
+    matrix "jsh-debug" "jsh"
+    before { use files }
+    each {
+        exec "mkdir" "a/sub"
+        exec "touch" "a/sub/test.txt"
+        exec "ln" "-s" ".." "a/sub/back"
+        exec "${root}/out/${variant}" "-c" "${source}" expect
+        exec "test" "!" "-e" "skipped"
+        exec "test" "!" "-e" "state"
+    }
+    case globstar "Descend into directories without following a cycle" "echo a/**/*.txt" stdout "a/sub/test.txt a/x.txt a/z.txt\n" timeout 5
+    case repeated "Deduplicate matches from repeated recursive components" "echo a/**/**/*.txt" stdout "a/sub/test.txt a/x.txt a/z.txt\n" timeout 5
+}
+
+group control "Conditions, loops, compound commands and functions" {
+    matrix "jsh-debug" "jsh"
+    before { use shell }
+    each {
+        exec "${root}/out/${variant}" "-c" "${source}" expect
+        exec "test" "!" "-e" "skipped"
+        exec "test" "!" "-e" "state"
+    }
+    case elif "Select the first successful condition" "if false; then echo no; elif true; then echo yes; else echo no; fi" stdout "yes\n" timeout 5
+    case skip "Return success when no branch runs" "if false; then touch skipped; fi; echo $?" stdout "0\n" timeout 5
+    case nested "Run a conditional inside a substitution" "echo $(if true; then echo nested; fi)" stdout "nested\n" timeout 5
+    case continue "Skip an iteration inside a conditional" `for i in a b c; do if [ "$i" = b ]; then continue; fi; echo "$i"; done` stdout "a\nc\n" timeout 5
+    case break-inner "Break only the innermost loop" "for i in 1 2; do for j in x y; do echo $i$j; break; done; done" stdout "1x\n2x\n" timeout 5
+    case read "Read a line per iteration" "while read line; do echo line=$line; done" stdin "ab\ncd\n" stdout "line=ab\nline=cd\n" timeout 5
+    case redirected "Preserve loop variables through redirected input and output" `printf 'a\nb\n' >input; n=0; while read x; do n=$((n+1)); echo $n-$x; done <input >output; cat output; echo count=$n` stdout "1-a\n2-b\ncount=2\n" timeout 5
+    case block "Redirect a compound command and restore stdout" "if true; then echo body; fi >output; echo after; cat output" stdout "after\nbody\n" timeout 5
+    case failed "Restore descriptors on a failed compound redirection" "if true; then echo body; fi <missing; echo restored" stdout "restored\n" diagnostic "no such file" timeout 5
+    case until "Repeat until the marker file appears" "until [ -f marker ]; do echo once; touch marker; done" stdout "once\n" timeout 5
+    case break "Continue after breaking out of a loop" "while true; do break; done; echo done" stdout "done\n" timeout 5
+    case outside "Require a surrounding loop for break" "break" status 1 diagnostic "loop" timeout 5
+    case function "Pass a spaced argument and return before the final command" `fn greet { echo "$1"; return 7; echo no; }; greet "a b"; echo $?` stdout "a b\n7\n" timeout 5
+    case arguments "Iterate over positional parameters in a pipeline" "fn items { for v; do echo $v; done; }; items one two | wc -l" stdout "2\n" timeout 5
+    case recursion "Bound recursive function calls" "fn forever { forever; }; forever" status 1 diagnostic "nesting" timeout 5
+    case builtin "Prevent a function from replacing a builtin" "fn echo { true; }" status 1 diagnostic "redefine" timeout 5
+    case return "Reject return outside a function" "return" status 1 diagnostic "function" timeout 5
+}
+
+group syntax "Reject malformed input before executing a preceding command" {
+    matrix "jsh-debug" "jsh"
+    before { use shell }
+    each {
+        exec "${root}/out/${variant}" "-c" "touch should-not-exist; ${source}" expect
+        exec "test" "!" "-e" "should-not-exist"
+    }
+    case single "Unclosed single quote" "'" status 2 diagnostic "syntax" timeout 5
+    case double "Unclosed double quote" `"` status 2 diagnostic "syntax" timeout 5
+    case escape "Trailing escape" `echo \` status 2 diagnostic "syntax" timeout 5
+    case pipe "Missing pipeline stage" "echo hi |" status 2 diagnostic "syntax" timeout 5
+    case and "Missing command before AND" "&& echo hi" status 2 diagnostic "syntax" timeout 5
+    case output "Redirection without a filename" "echo >" status 2 diagnostic "syntax" timeout 5
+    case variable "Unclosed parameter expansion" "echo ${bad" status 2 diagnostic "syntax" timeout 5
+    case command "Unclosed command substitution" "echo $(echo" status 2 diagnostic "syntax" timeout 5
+    case paren "Unexpected closing parenthesis" "echo x)" status 2 diagnostic "syntax" timeout 5
+    case separator "Repeated command separator" "echo ;; bad" status 2 diagnostic "syntax" timeout 5
+    case heredoc "Unsupported here document" "echo <<EOF" status 2 diagnostic "syntax" timeout 5
+    case fd "Unsupported descriptor number" "echo 8>file" status 2 diagnostic "syntax" timeout 5
+    case duplicate "Invalid descriptor duplication" "echo 2>&3" status 2 diagnostic "syntax" timeout 5
+    case backticks "Unsupported backtick substitution" "echo `pwd`" status 2 diagnostic "syntax" timeout 5
+    case if "Missing fi" "if true; then :" status 2 diagnostic "syntax" timeout 5
+    case name "Invalid loop variable" "for 9 in a; do :; done" status 2 diagnostic "syntax" timeout 5
+    case while "Missing done" "while false; do :" status 2 diagnostic "syntax" timeout 5
+    case done "Unexpected done" "done" status 2 diagnostic "syntax" timeout 5
+    case function "Missing function brace" "fn a { echo ok" status 2 diagnostic "syntax" timeout 5
+}

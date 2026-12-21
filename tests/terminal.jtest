@@ -1,0 +1,428 @@
+group terminal "Interactive editing, history, job control and login" {
+    matrix "jsh-debug" "jsh"
+    before {
+        needs binaries
+        needs terminal
+        cwd "testing"
+        env "JSH_BINARY" "${root}/out/${variant}"
+        env "JIHOOP_SCRIPT" "${script}"
+        prelude `
+            import "@std/testing.jhps" { run_checked }
+            import "terminal.jhps" { home, history, close_prompt, drawn, plain, keys, frame, prompt, execute, foreground, streaming, session, until, dimensions, terminate, setup }
+            setup()
+        `
+    }
+    test streaming "Read one piped command before stdin closes" {
+        script `streaming()`
+    }
+    test config "Apply aliases, key bindings, custom completions and inline suggestions" {
+        script `
+            session(fn(initial) {
+                assert("Ctrl-G" in initial)
+                execute("hello", "from-config\n")
+                execute("\x1bg", "bound\n")
+                execute("echo cust\t", "custom-choice\n")
+                execute("echo value --cus\t", "value --custom-flag\n")
+                execute("echo apple", "apple\n")
+                frame("echo app", "apple")
+                execute("\x1b[C", "apple\n")
+                execute("\x1b[A", "apple\n")
+                keys("\x04")
+            })
+        `
+    }
+    test editing "Edit Korean, combining marks and emoji with undo and yank" {
+        script `
+            session(fn(initial) {
+                execute("echo 한글!\x1b[D\x7f국", "한국!\n")
+                execute("echo é\x7fA", "A\n")
+                execute("echo 🧑‍💻\x7fok", "ok\n")
+                execute("cho editing\x01e\x05!", "editing!\n")
+                execute("echo cut\x17\x19", "cut\n")
+                execute("echo abc\x7f\x1f", "abc\n")
+                keys("\x04")
+            })
+        `
+    }
+    test files "Quote filenames safely and cycle matches in both directions" {
+        script `
+            session(fn(initial) {
+                execute("cat 한\t", "safe\n")
+                assert(!exists(home + "/bad"))
+                let matches = frame("cat shar\t", "shared-2")
+                assert("cat shared-" in matches && "shared-1" in matches)
+                execute("\t\t", "second\n")
+                execute("cat shar\t\x1b[Z", "second\n")
+                execute("echo shar\t\x1b\x1b[F", "shar\n")
+                execute("echo $DEM\t", "inherited\n")
+                keys("\x04")
+            })
+        `
+    }
+    test tools "Complete commands for jbuild, Jihoop, Script and jpm" {
+        script `
+            session(fn(initial) {
+                for prefix, full in [["jbuild te", "jbuild test"], ["jihoop-script rep", "jihoop-script repl"], ["jpm ins", "jpm install"], ["jihoop bu", "jihoop build"]] {
+                    frame(prefix + "\t", full)
+                    keys("\x03")
+                    until(close_prompt)
+                    assert("[130]" in prompt()[1])
+                }
+                keys("\x04")
+            }, status=130)
+        `
+    }
+    test preview "Warn about overwrites without running substitutions or changing input files" {
+        script `
+            session(fn(initial) {
+                frame("echo $(touch nested) >keep\x07", "overwrite")
+                assert(read_text(home + "/keep") == "original" && !exists(home + "/nested"))
+                keys("\x03")
+                until(close_prompt)
+                assert("[130]" in prompt()[1])
+                frame("sort <keep >./keep\x07", "[also input]")
+                keys("\x03")
+                until(close_prompt)
+                prompt()
+                assert(read_text(home + "/keep") == "original")
+                execute("true")
+                keys("\x04")
+            })
+        `
+    }
+    test paste "Search history, delay pasted commands and continue incomplete input" {
+        script `
+            session(fn(initial) {
+                execute("echo apple", "apple\n")
+                frame("\x12appl", "echo apple")
+                frame("\r", "echo apple")
+                execute("", "apple\n")
+                keys("\x1b[200~echo pasted\r\ntouch after")
+                frame("\x1b[201~", "touch after")
+                assert(!exists(home + "/after"))
+                execute("", "pasted\n")
+                assert(exists(home + "/after"))
+                frame("echo 'one\r", "unclosed single quote")
+                execute("two'", "one\ntwo\n")
+                frame("echo first |\r", "expected a command")
+                execute("tr a-z A-Z", "FIRST\n")
+                keys("\x04")
+            })
+        `
+    }
+    test functions "Complete a newly defined function and search only failed commands" {
+        script `
+            session(fn(initial) {
+                execute(" echo private", "private\n")
+                execute("fn jsh_greet {{ echo hi $1; }}; jsh_greet world", "hi world\n")
+                execute("jsh_gree\tuser", "hi user\n")
+                execute("false")
+                let failed = execute("history --failed")[0]
+                assert("false" in failed && !("echo private" in failed))
+                keys("\x04")
+            })
+        `
+    }
+    test context "Complete loose and packed Git branches and filter suggestions by directory" {
+        script `
+            session(fn(initial) {
+                assert("feature/input" in execute("cd project", "")[1])
+                for branch in ["feature/input", "packed"] {
+                    frame("git switch " + branch[:3] + "\t", "git switch " + branch)
+                    keys("\x03")
+                    until(close_prompt)
+                    prompt()
+                }
+                execute("echo fresh", "fresh\n")
+                execute("\x1bu")
+                execute("echo fresh-global", "fresh-global\n")
+                execute("\x1bc", home + "/project\n")
+                frame("echo fre", "fresh")
+                execute("\x06", "fresh\n")
+                let here = execute("history --here")[0]
+                assert("echo fresh" in here && !("echo fresh-global" in here))
+                keys("\x04")
+            })
+        `
+    }
+    test pipeline "Resize a wide line and inspect failed stages in local history" {
+        script `
+            session(fn(initial) {
+                assert("feature/input" in execute("cd project", "")[1])
+                execute("echo fresh", "fresh\n")
+                dimensions(25, 6)
+                execute("echo " + "이" * 50, "이" * 50 + "\n")
+                dimensions(88, 18)
+                assert("[1|0]" in execute("false | true", "")[1])
+                let why = execute("why")[0]
+                assert("false  exit 1" in why && "true  exit 0" in why)
+                assert("[1|0]" in execute("history --failed --here")[0])
+                let filtered = frame("\x12\x13\x1bh", "[here] [failed]")
+                assert("false | true" in filtered && !("echo fresh" in filtered))
+                frame("\x1b", "❯")
+                execute("true")
+                keys("\x04")
+            })
+        `
+    }
+    test jobs "Return control to the prompt after stop, resume or Ctrl-C" {
+        script `
+            session(fn(initial) {
+                assert("feature/input" in execute("cd project", "")[1])
+                assert("130" in foreground("sleep 30 | cat", "\x03")[1])
+                assert("stopped" in foreground("sleep 30", "\x1a")[0])
+                assert("stopped" in execute("jobs")[0])
+                assert("running" in execute("bg %1")[0])
+                assert("130" in foreground("fg %1", "\x03")[1])
+                assert("stopped" in execute("sh ../pause")[0])
+                execute("fg", "restored\n")
+                for code in ["read value", "while true; do true; done"] {
+                    keys("echo waiting; " + code + "\r")
+                    until(close_prompt)
+                    until(b"waiting\r\n")
+                    sleep_ms(25)
+                    keys("\x03")
+                    assert("130" in prompt()[1])
+                }
+                execute("true")
+                keys("\x04")
+            })
+        `
+    }
+    test draft "Retain a partially edited command when a background job exits" {
+        script `
+            session(fn(initial) {
+                assert("running" in execute("sleep 0.15 &")[0])
+                frame("echo draft", "echo draft")
+                until(b"done 0")
+                assert("echo draft" in plain(until(drawn)))
+                execute("", "draft\n")
+                execute("wait")
+                execute("true")
+                keys("\x04")
+            })
+        `
+    }
+    test options "Suggest options and path arguments without probing user executables" {
+        script `
+            write_text(home + "/argtool", "#!/bin/sh\necho called >> calls\n")
+            run_checked(["chmod", "700", home + "/argtool"])
+            session(fn(initial) {
+                execute("alias gc='git commit'")
+                execute("./argtool run --local-option=value")
+                for input, hint, completed in [
+                    ["git commit ", "--amend", "--ame"],
+                    ["gc --ame", "--amend", ""],
+                    ["echo ok | git log --onel", "--oneline", ""],
+                    ["jihoop build --target ", "aarch64", "aa"],
+                    ["jbuild test --gr", "--groups", ""],
+                    ["jbuild build --target aa", "aarch64", ""],
+                    ["./out/jsh --pri", "--private", ""],
+                    ["tar ", "-xf", "-xf"],
+                    ["tar -cz", "-czf", "f"],
+                    ["tar xz", "xzf", "f"],
+                    ["tar --extr", "--extract", ""],
+                    ["codex ", "exec", "ex\t"],
+                    ["codex --mod", "--model", ""],
+                    ["codex exec --js", "--json", ""],
+                    ["codex resume ", "--last", "--las"],
+                    ["codex mcp ", "list", "li"],
+                    ["codex --sandbox wo", "workspace-write", ""],
+                    ["codex --sandbox=rea", "read-only", ""],
+                    ["ls --color=al", "always", ""],
+                    ["ls -l --hum", "--human-readable", ""],
+                    ["./argtool run --loc", "--local-option", ""],
+                ] {
+                    let screen = frame(input, hint)
+                    assert("Tab" in screen)
+                    let line = frame(completed + "\t", hint + " ")
+                    assert(hint + " " in line.split_once("\n")[0], "completion: {line}")
+                    keys("\x03")
+                    until(close_prompt)
+                    prompt()
+                }
+                frame("ls --col\t", "ls --color=")
+                frame("au\t", "ls --color=auto ")
+                keys("\x03")
+                until(close_prompt)
+                prompt()
+                for prefix in ["ls ", "ls -la ", "tar -xf ", "tar czf "] {
+                    let idle = frame(prefix, prefix)
+                    assert(!("  Tab  " in idle), idle)
+                    let paths = frame("\t", "argtool")
+                    assert(!("option" in paths) && !("--all" in paths), paths)
+                    keys("\x03")
+                    until(close_prompt)
+                    prompt()
+                }
+                for prefix in ["jbuild -C ", "tar -C ", "tar --directory=", "codex --cd ", "codex --add-dir="] {
+                    frame(prefix + "proj\t", prefix + "project/")
+                    keys("\x03")
+                    until(close_prompt)
+                    prompt()
+                }
+                assert(read_text(home + "/calls") == "called\n")
+                assert(!("--human-readable" in frame("ls -- --hum\t", "No match")))
+                keys("\x03")
+                until(close_prompt)
+                prompt()
+                frame("jihoop build -o \t", "argtool")
+                keys("\x03")
+                until(close_prompt)
+                prompt()
+                keys("exit 0\r")
+            }, ["--private", "--no-config"], 0, {"JSH_GIT_STATUS": "0"})
+        `
+    }
+    test pages "Page through completions, search and previews at narrow sizes" {
+        script `
+            for i in range(9) { write_text(home + "/pick-" + str(i), str(i) + "\n") }
+            mkdir(home + "/directory-with-a-long-name")
+            mkdir(home + "/directory-with-a-long-name/한글")
+            mkdir(home + "/directory-with-a-long-name/한글/src")
+            session(fn(initial) {
+                frame("cat pick-\t", "9  PgUp/PgDn")
+                let page = frame("\x1b[6~", "7/9")
+                assert("cat pick-6" in page && "pick-8" in page && !("pick-0" in page))
+                frame("\x1b[5~", "1/9")
+                execute("", "0\n")
+                execute("echo pick-\t\x1b[6~\x1b\x1b[F", "pick-\n")
+                for i in range(9) { execute("echo 후보" + str(i), "후보" + str(i) + "\n") }
+                frame("\x12후보 extra\x17", "1/9")
+                frame("\x1b[6~", "7/9")
+                frame("\x1b[Z", "6/9")
+                frame("\r", "echo 후보3")
+                execute("", "후보3\n")
+                dimensions(25, 6)
+                frame("\x12\x13\x1bh", "find @ ! ")
+                frame("\x1b", "❯")
+                dimensions(48, 2)
+                frame("echo first | echo last\x07", "1  builtin echo 'first'")
+                frame("\x1b[6~", "2  builtin echo 'last'")
+                frame("\x1b[5~", "1  builtin echo 'first'")
+                keys("\x03")
+                until(close_prompt)
+                prompt()
+                dimensions(48, 6)
+                assert("…/한글/src" in execute("cd directory-with-a-long-name/한글/src", "")[1])
+                keys("\x04")
+            }, ["--private", "--no-config"])
+        `
+    }
+    test history "Persist pipeline status and public commands in a mode 0600 history file" {
+        script `
+            session(fn(initial) {
+                execute("echo apple", "apple\n")
+                execute(" echo private", "private\n")
+                frame("echo $(touch nested) >keep\x07", "overwrite")
+                assert(read_text(home + "/keep") == "original" && !exists(home + "/nested"))
+                keys("\x03")
+                until(close_prompt)
+                assert("[130]" in prompt()[1])
+                assert("[1|0]" in execute("false | true", "")[1])
+                keys("\x04")
+            })
+            run_checked(["stat", "-c", "%a", history], stdout="600\n")
+            let data = read_text(history)
+            assert(!("echo private" in data) && !("touch nested" in data) && "echo apple" in data)
+            session(fn(initial) {
+                frame("echo app", "apple")
+                execute("\x06", "apple\n")
+                assert("command not found" in execute("hello")[0])
+                assert("[1|0]" in execute("history --failed")[0])
+                keys("exit 4\r")
+            }, ["--no-config"], 4)
+        `
+    }
+    test private "Keep private edits in memory and restore the terminal on SIGTERM" {
+        script `
+            session(fn(initial) {
+                execute("echo apple", "apple\n")
+                keys("\x04")
+            })
+            let before = read_text(history)
+            session(fn(initial) {
+                execute("echo not-recorded", "not-recorded\n")
+                execute("\x1b[A", "not-recorded\n")
+                terminate()
+            }, ["--private"], 143)
+            assert(read_text(history) == before)
+        `
+    }
+    test symlink "Use memory-only history when the configured file is a symbolic link" {
+        script `
+            run_checked(["ln", "-s", home + "/keep", home + "/unsafe"])
+            session(fn(initial) {
+                assert("memory-only" in execute("echo safe")[0])
+                keys("\x04")
+            }, extra={"JSH_HISTORY": home + "/unsafe"})
+            assert(read_text(home + "/keep") == "original")
+        `
+    }
+    test git "Refresh a prompt during typing and cancel outdated Git workers" {
+        script """
+            // Block the status command until the editor has accepted a partial line.
+            // Control the response without depending on Git, system config or timing.
+            mkdir(home + "/tools")
+            write_text(home + "/tools/git", `#!/bin/sh
+            echo $$ > "$HOME/probe"
+            while [ ! -f "$HOME/reply" ]; do sleep 0.01; done
+            printf '# branch.head feature/input\0# branch.ab +3 -2\0'
+            printf '1 MM file\0u UU conflict\0? line\nbreak\0'
+            `)
+            run_checked(["chmod", "700", home + "/tools/git"])
+            fn wait_probe() {
+                let deadline = monotonic_ns() + 2000000000
+                while !exists(home + "/probe") || read_text(home + "/probe") == "" {
+                    assert(monotonic_ns() < deadline, "missing Git request")
+                    sleep_ms(5)
+                }
+                read_text(home + "/probe").trim()
+            }
+            let git_env = {"PATH": home + "/tools:/usr/bin:/bin"}
+            session(fn(initial) {
+                assert("feature/input" in execute("cd project")[1])
+                wait_probe()
+                frame("echo typing", "echo typing")
+                write_text(home + "/reply", "ok")
+                let updated = frame("", "!1 +1 ~1 ?1 ↑3 ↓2")
+                assert("echo typing" in updated)
+                unlink(home + "/reply")
+                unlink(home + "/probe")
+                execute("", "typing\n")
+                let worker = wait_probe()
+                execute("cd ..")
+                assert(!exists("/proc/" + worker), "Git worker outlived its prompt")
+                unlink(home + "/probe")
+                execute("export JSH_GIT_STATUS=0")
+                assert("feature/input" in execute("cd project")[1])
+                execute("jobs", "")
+                keys("\x04")
+            }, ["--private", "--no-config"], 0, git_env)
+            assert(!exists(home + "/probe"))
+            """
+    }
+    test profile "Apply a login profile before interactive config and recover from a failed profile" {
+        script """
+            // Profile exports must reach the interactive config, even with a minimal login PATH.
+            mkdir(home + "/.local")
+            mkdir(home + "/.local/bin")
+            run_checked(["ln", "-s", env("JIHOOP_SCRIPT"), home + "/.local/bin/jihoop-script"])
+            write_text(home + "/config/jsh/profile.jhps", `println("export\tDEMO\tprofile")`)
+            write_text(home + "/config/jsh/config.jhps", `println("export\tDEMO\t" + env("DEMO") + "-config")`)
+            session(fn(initial) {
+                execute("echo $DEMO", "profile-config\n")
+                keys("\x04")
+            }, ["--private", "--login"], extra={"JIHOOP_SCRIPT": null})
+            session(fn(initial) {
+                execute("echo $DEMO", "inherited-config\n")
+                keys("\x04")
+            }, ["--private"], extra={"JIHOOP_SCRIPT": null})
+            write_text(home + "/config/jsh/profile.jhps", "exit(3)")
+            session(fn(initial) {
+                execute("echo $DEMO", "inherited-config\n")
+                keys("\x04")
+            }, ["--private", "-l"], extra={"JIHOOP_SCRIPT": null})
+            """
+    }
+}

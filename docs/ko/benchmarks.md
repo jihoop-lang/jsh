@@ -19,7 +19,7 @@
 
 현재 Jihoop Script 드라이버는 실행 파일에 인자와 환경변수를 직접 전달합니다. 위 예시는 이전 Python 드라이버로 측정했습니다. 비교할 때는 모든 셸을 함께 다시 측정하세요.
 
-[측정 스크립트](https://github.com/jihoop-lang/jsh/blob/main/tests/bench.jhps)는 고정 시드로 매 회차 셸 순서를 섞습니다. 각 실험에서 셸마다 예열 5회 후 61회 측정했습니다. 임시 홈 디렉터리와 `LC_ALL=C`, `TERM=xterm-256color`를 사용했습니다. 실행 옵션은 `jsh --no-config --private`, `zsh -f`, `fish -N`, `bash --noprofile --norc`입니다. 시스템 시작 파일은 셸마다 다를 수 있습니다.
+[측정 스크립트](https://github.com/jihoop-lang/jsh/blob/main/testing/bench.jhps)는 고정 시드로 매 회차 셸 순서를 섞습니다. 각 실험에서 셸마다 예열 5회 후 61회 측정했습니다. 임시 홈 디렉터리와 `LC_ALL=C`, `TERM=xterm-256color`를 사용했습니다. 실행 옵션은 `jsh --no-config --private`, `zsh -f`, `fish -N`, `bash --noprofile --norc`입니다. 시스템 시작 파일은 셸마다 다를 수 있습니다.
 
 - 앞의 세 실험은 프로세스 시작부터 종료까지 측정하고 출력과 오류를 검사합니다. 두 번째 실험은 `true`를 200회 실행하고 `echo done`을 호출합니다.
 - 파이프라인은 `echo shell | tr a-z A-Z | cat`을 실행하고 `SHELL`이 나오는지 확인합니다.
@@ -30,7 +30,7 @@
 [소스 저장소](install.md)에서 비교할 셸을 `PATH`에 넣고 다음 명령을 실행하세요. 찾지 못한 비교 대상은 건너뜁니다.
 
 ```sh
-./dev bench --runs 61
+jbuild run bench -- --runs 61
 ```
 
 가상 터미널을 쓸 수 없으면 `--no-tty`로 대화형 실험을 빼세요. 결과를 공유할 때는 실행한 작업과 버전, 환경도 함께 기록해 주세요.

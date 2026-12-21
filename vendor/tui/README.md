@@ -5,8 +5,8 @@ at commit `835d4b48dc6c5e1698f0c8b3831248af01bab175`, distributed under
 build offline. jsh manages the terminal itself to share it with foreground
 jobs and keep the user's scrollback.
 
-`./dev test` compares both files with the sources pinned in
-[tests/jihoop.lock](../../tests/jihoop.lock). When updating that dependency,
+`jbuild test` compares both files with the sources pinned in
+[testing/jihoop.lock](../../testing/jihoop.lock). When updating that dependency,
 review changes in `src/input.jhp` and `src/unicode.jhp`, copy the two files
 together and record their source revision here. Use `jihoop path tui` inside
-the tests directory to locate the checkout.
+the testing directory to locate the checkout.

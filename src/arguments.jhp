@@ -11,6 +11,7 @@ pub fn codex_commands(sub: *u8) -> *u8 {
 }
 
 pub fn directory(cmd: *u8, key: *u8) -> bool {
+    if equal(cmd, "jbuild") { return equal(key, "-C") }
     if equal(cmd, "tar") { return equal(key, "-C") || equal(key, "--directory") }
     equal(cmd, "codex") && (equal(key, "-C") || equal(key, "--cd") || equal(key, "--add-dir"))
 }
@@ -21,7 +22,7 @@ pub fn file(cmd: *u8, key: *u8) -> bool {
         return equal(key, "-i") || equal(key, "--image") || equal(key, "--output-schema") ||
             equal(key, "-o") || equal(key, "--output-last-message")
     }
-    (equal(key, "-o") && (equal(cmd, "jihoop") || equal(cmd, "jihoop-script") || equal(cmd, "curl"))) ||
+    (equal(key, "-o") && (equal(cmd, "jihoop") || equal(cmd, "jihoop-script") || equal(cmd, "jbuild") || equal(cmd, "curl"))) ||
         (equal(cmd, "curl") && equal(key, "--output")) || (equal(cmd, "ssh") && equal(key, "-i"))
 }
 
@@ -53,6 +54,12 @@ pub fn flags(cmd: *u8, sub: *u8) -> *u8 {
         if equal(sub, "clone") { return "-b --branch --depth --recursive --single-branch" }
         if sub[0] == 0 { return "-C --git-dir --help --version --work-tree" }
         return ""
+    }
+    if equal(cmd, "jbuild") {
+        if equal(sub, "test") { return "--list --groups --show --json --filter --all --verbose" }
+        if equal(sub, "build") { return "--list -o -O0 -O3 --offline --target" }
+        if equal(sub, "run") { return "--list -O0 -O3 --offline" }
+        return "-C --help --version"
     }
     if equal(cmd, "jihoop") || equal(cmd, "jihoop-script") {
         if equal(sub, "build") { return "-o -O0 -O3 --offline --target" }
@@ -87,7 +94,7 @@ pub fn values(cmd: *u8, prev: *u8) -> *u8 {
         if equal(prev, "--color") { return "auto always never" }
     }
     if equal(cmd, "tar") && (equal(prev, "--format") || equal(prev, "-H")) { return "gnu oldgnu pax posix ustar v7" }
-    if (equal(cmd, "jihoop") || equal(cmd, "jihoop-script")) && equal(prev, "--target") {
+    if (equal(cmd, "jihoop") || equal(cmd, "jihoop-script") || equal(cmd, "jbuild")) && equal(prev, "--target") {
         return "x86_64 aarch64 wasm32"
     }
     if equal(cmd, "set") && (equal(prev, "-o") || equal(prev, "+o")) { return "pipefail" }

@@ -15,9 +15,8 @@ Set `JIHOOP` to the compiler path and `FOLIO_DIR` to the Folio checkout or
 use siblings named `jihoop` and `folio`. From the root of the jsh repository, run
 
 ```sh
-./dev test
-./dev site
-./tests/site
+jbuild test
+jbuild test site
 # Install the current Folio CLI with jpm install folio to preview the site.
 FOLIO_PORT=8000 folio serve out/site/dist
 ```
@@ -25,7 +24,7 @@ FOLIO_PORT=8000 folio serve out/site/dist
 The generated site is in `out/site/dist`. Visit `http://127.0.0.1:8000/`.
 Use Jihoop Script and Node.js 20+ for the checks. The optional browser suite
 uses `playwright-core` and `axe-core`. Put those modules on `NODE_PATH` and
-set `BROWSER` to a Chromium executable. Run `node tests/browser.cjs` to
+set `BROWSER` to a Chromium executable. Run `jbuild test browser` to
 serve a temporary local `/jsh/` site and test viewport sizes, keyboard actions,
 installation commands, search, localization, themes and accessibility. Setting
 `BASE_URL=https://jihoop-lang.github.io/jsh/` runs it against Pages.

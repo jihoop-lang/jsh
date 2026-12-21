@@ -1,0 +1,257 @@
+group process "Process groups, working directories and command search" {
+    matrix "jsh-debug" "jsh"
+    before {
+        use invoke
+    }
+    test tilde "Expand only unquoted home prefixes" {
+        script `check("echo ~ ~/a '~' \"~\"; x=~/b; echo $x", "{home} {home}/a ~ ~\n{home}/b\n")` timeout 15
+    }
+    test status "Explain each stage of a pipeline and its final status" {
+        script `
+            let report = check("false | true; why", out=null)
+            assert("false  exit 1" in report && "true  exit 0" in report && "status 0" in report)
+        ` timeout 15
+    }
+    test child "Keep cd and read in pipeline children from changing the parent" {
+        script `check("cd / | cat; pwd; echo ok | read value; echo X$value", "{home}\nX\n")` timeout 15
+    }
+    test background "Preserve job and pipeline status with pipefail enabled or disabled" {
+        script `
+            for option, expected in [["+o", 0], ["-o", 1]] {
+                let report = check("set {option} pipefail; false | true & jobs >jobs.txt; until grep -q 'done ' jobs.txt; do jobs >jobs.txt; done; cat jobs.txt; wait $!; echo $? $PIPESTATUS", out=null)
+                assert("done {expected} [1|0]" in report, report)
+                assert(report.ends_with("{expected} 1 0\n"), report)
+            }
+        ` timeout 15
+    }
+    test directories "Track the current, previous and home directory" {
+        script `check("cd /; pwd; cd -; echo $PWD $OLDPWD; cd; pwd", "/\n{home}\n{home} /\n{home}\n")` timeout 15
+    }
+    test permission "Distinguish a non-executable file from a missing command" {
+        script `
+            write_text("file", "data")
+            check("./file", status=126, error="permission denied")
+        ` timeout 15
+    }
+    test path "Resolve a relative PATH and an empty PATH component after cd" {
+        script `
+            mkdir(home + "/" + "bin")
+            let tool = home + "/" + "bin" + "/" + "custom"
+            write_text(tool, "#!/bin/sh\nprintf \"%s\\n\" \"$1\"\n")
+            command(["chmod", "700", tool])
+            check("PATH=bin custom 'one arg'; PATH=bin; custom other", "one arg\nother\n")
+            check("cd bin; PATH=:/usr/bin; custom ok", "ok\n")
+        ` timeout 15
+    }
+    test extension "Require .jhps scripts for execution, checking and sourcing" {
+        script `
+            write_text(home + "/" + "sample.jsh", "#!/usr/bin/env jsh\nx=inside\necho \"$0\" \"$1\"\n")
+            invoke(["sample.jsh", "arg"], status=2, error=".jhps")
+            invoke(["-n", "sample.jsh"], status=2, error=".jhps")
+            check("source sample.jsh", status=1, error=".jhps")
+        ` timeout 15
+    }
+    test mkcd "Create and enter a directory with spaces and return" {
+        script `check("mkcd 'two words'; pwd; cd -", home + "/two words\n" + home + "\n")` timeout 15
+    }
+}
+
+group plan "Preview expansion, writes and deferred commands without evaluation" {
+    matrix "jsh-debug" "jsh"
+    before {
+        use invoke
+        write "keep" "unchanged"
+        exec "ln" "-s" "keep" "keep-link"
+        exec "ln" "keep" "keep-hard"
+    }
+    test aliases "Mark an output that aliases an input through dots, symlinks or hard links" {
+        script `
+            for name in ["keep", "./keep", "keep-link", "keep-hard"] {
+                let plan = invoke(["--plan", "cat <keep | sort >" + name], out=null)
+                assert("overwrite '{name}' [also input]" in plan, plan)
+            }
+            assert(read_text(home + "/" + "keep") == "unchanged")
+        ` timeout 15
+    }
+    test distinct "Avoid false warnings for appends, here strings and different files" {
+        script `
+            for line in ["sort <keep >>keep", "echo keep >keep", "cat <keep >other", "cat </dev/null >/dev/null", "sort <<<'keep' >keep"] {
+                assert(!("[also" in invoke(["--plan", line], out=null)))
+            }
+            assert(read_text(home + "/" + "keep") == "unchanged")
+        ` timeout 15
+    }
+    test arguments "Detect argument aliases and combined redirections" {
+        script `
+            assert("[also an argument]" in invoke(["--plan", "cat ./keep | sort > keep"], out=null))
+            assert("[also input]" in invoke(["--plan", "cat &>keep <keep-link"], out=null))
+            assert(read_text(home + "/" + "keep") == "unchanged")
+        ` timeout 15
+    }
+    test effects "Preview globs and deferred substitutions without running or overwriting files" {
+        script `
+            mkdir(home + "/" + "a")
+            mkdir(home + "/" + "b")
+            for name in ["a/x.txt", "a/z.txt", "a/.dot.txt", "b/한.txt", "b/y.txt", "b/*lit"] {
+                write_text(home + "/" + name, "")
+            }
+            let plan = invoke(["--plan", "echo a/*.txt $(touch nested) | cat >keep && touch planned"], out=null)
+            invoke(["--plan", "for f in x; do touch nested; done"], out=null)
+            assert("deferred target" in invoke(["--plan", "echo hi >\"$(touch nested)\""], out=null))
+            for part in ["'a/x.txt'", "'a/z.txt'", "overwrite 'keep'", "Deferred", "if successful", "/cat"] {
+                assert(part in plan, plan)
+            }
+            assert(read_text(home + "/" + "keep") == "unchanged")
+            for path in ["nested", "should-not-exist", "skipped", "planned", "state"] {
+                assert(!exists(home + "/" + path), path)
+            }
+        ` timeout 15
+    }
+}
+
+group scripts "Jihoop Script execution and atomic settings" {
+    matrix "jsh-debug" "jsh"
+    before {
+        use invoke
+        prelude `environment.JIHOOP_SCRIPT = runtime`
+    }
+    test unavailable "Report an explicit missing runtime without using a fallback" {
+        script `
+            environment.JIHOOP_SCRIPT = home + "/missing-runtime"
+            invoke(["sample.jhps"], status=127, error="JIHOOP_SCRIPT")
+        ` timeout 15
+    }
+    test args "Forward empty and quoted arguments and preserve an explicit exit status" {
+        script """
+            write_text(home + "/-args.jhps", `#!/usr/bin/env jsh
+            for arg in args { println(arg) }
+            exit(37)
+            `)
+            invoke(["--check", "--", "-args.jhps"])
+            invoke(["--", "-args.jhps", "two words", "", "--version", "$HOME"], out="two words\n\n--version\n$HOME\n", status=37)
+            """ timeout 15
+    }
+    test invalid "Reject a malformed script in both checking and sourcing modes" {
+        script `
+            write_text(home + "/bad.jhps", "let x =")
+            invoke(["-n", "bad.jhps"], status=1, error="bad.jhps")
+            check("source bad.jhps", status=1, error="bad.jhps")
+        ` timeout 15
+    }
+    test source "Apply aliases, exports, directory changes and pipefail from one script" {
+        script """
+            mkdir("bin")
+            write_text(home + "/setup.jhps", `import "@std/jsh.jhps" as jsh
+            jsh.alias("hello", "echo hi")
+            jsh.export_var("VALUE", args[0])
+            jsh.chdir("bin")
+            jsh.pipefail(true)
+            `)
+            check("source setup.jhps 'a b'; hello; printenv VALUE; pwd; false | true", "hi\na b\n{home}/bin\n", status=1)
+            """ timeout 15
+    }
+    test register "Forward arguments to a registered Script command" {
+        script """
+            mkdir("bin")
+            write_text(home + "/setup.jhps", `import "@std/jsh.jhps" as jsh
+            jsh.alias("hello", "echo hi")
+            jsh.export_var("VALUE", args[0])
+            jsh.chdir("bin")
+            jsh.pipefail(true)
+            `)
+            write_text(home + "/register.jhps", `import "@std/jsh.jhps" as jsh
+            jsh.command("setup", cwd() + "/setup.jhps")`)
+            check("source register.jhps; setup 'two words'; echo $VALUE; pwd", "two words\n{home}/bin\n")
+            """ timeout 15
+    }
+    test rollback "Reject hostile settings as a unit and ignore output from failed scripts" {
+        script """
+            write_text(home + "/invalid.jhps", `println("export\tDEMO\tchanged")
+            println("touch leaked")`)
+            check("source invalid.jhps; echo $DEMO", "inherited\n", error="invalid jsh setting")
+            assert(!exists(home + "/leaked"))
+            write_text(home + "/fail.jhps", `println("export\tDEMO\tchanged"); exit(42)`)
+            check("source fail.jhps; echo $? $DEMO", "42 inherited\n")
+            """ timeout 15
+    }
+    test filter "Use PATH to find a Script filter and quote apostrophes in a pipeline" {
+        script """
+            environment.JIHOOP_SCRIPT = ""
+            environment.PATH = path.dirname(runtime) + ":" + environment.PATH
+            write_text(home + "/count words.jhps", `for line in lines() { println(len(line.split())) }`)
+            invoke(["count words.jhps"], stdin="one two\nthree\n", out="2\n1\n")
+            // Keep paths out of shell source, even under a checkout containing apostrophes.
+            let quoted = "count 'words'.jhps"
+            command(["ln", "-s", "count words.jhps", home + "/" + quoted])
+            invoke(["-c", 'echo red blue red | "$0" "$1" | cat', exe, quoted], "3\n")
+            check("echo red blue red | jihoop-script 'count words.jhps' | cat", "3\n")
+            """ timeout 15
+    }
+}
+
+group login "Profiles, PATH order and runtime fallback" {
+    matrix "jsh-debug" "jsh"
+    before {
+        use invoke
+        exec "mkdir" "-p" ".local/bin" "config/jsh"
+        exec "ln" "-s" "${script}" ".local/bin/jihoop-script"
+        write "count words.jhps" `for line in lines() { println(len(line.split())) }`
+        write "config/jsh/config.jhps" `println("export\tDEMO\tinteractive")`
+        prelude `let local = home + "/.local/bin"
+            let profile = home + "/config/jsh/profile.jhps"
+            environment.JIHOOP_SCRIPT = ""`
+    }
+    test profile "Initialize a login shell without consuming its stdin" {
+        script """
+            write_text(profile, `import "@std/jsh.jhps" as jsh
+            assert(len([line for line in lines()]) == 0)
+            jsh.export_var("DEMO", "profile")
+            `)
+            check("echo $DEMO $PATH", "inherited /usr/bin:/bin\n")
+            invoke(["-lc", "echo $DEMO $1; printenv PATH", "demo", "two words"], "profile two words\n{local}:/usr/bin:/bin\n")
+            invoke(["--login", "-"], "profile\n", stdin="echo $DEMO\n")
+            invoke(["--login", "count words.jhps"], "2\n", stdin="one two\n")
+            invoke(["count words.jhps"], "1\n", stdin="hello\n")
+            invoke(["-l", "--no-config", "-c", "echo $DEMO"], "inherited\n")
+            """ timeout 15
+    }
+    test path "Preserve an existing prefix and restore a missing PATH" {
+        script """
+            write_text(profile, `import "@std/jsh.jhps" as jsh
+            assert(len([line for line in lines()]) == 0)
+            jsh.export_var("DEMO", "profile")
+            `)
+            environment.PATH = "/usr/bin:" + local + ":/bin"
+            invoke(["-lc", "echo $PATH"], environment.PATH + "\n")
+            environment.PATH = ""
+            invoke(["-lc", "echo $PATH"], local + ":/usr/local/bin:/usr/bin:/bin\n")
+            """ timeout 15
+    }
+    test override "Prioritize an explicit runtime over an installed one" {
+        script `
+            environment.JIHOOP_SCRIPT = home + "/unavailable"
+            invoke(["count words.jhps"], status=127, error="JIHOOP_SCRIPT")
+        ` timeout 15
+    }
+    test check "Skip profiles for plan and check modes" {
+        script """
+            write_text(profile, `write_text("profile-ran", "yes")`)
+            invoke(["-l", "--plan", "echo ok"], out=null)
+            invoke(["-l", "-n", "-c", "true"])
+            invoke(["-l", "-n", "count words.jhps"])
+            assert(!exists(home + "/profile-ran"))
+            """ timeout 15
+    }
+    test prefix "Find a runtime under a custom package prefix with spaces" {
+        script """
+            write_text(profile, `import "@std/jsh.jhps" as jsh
+            assert(len([line for line in lines()]) == 0)
+            jsh.export_var("DEMO", "profile")
+            `)
+            environment.JPM_PREFIX = home + "/custom prefix"
+            command(["mv", home + "/.local", environment.JPM_PREFIX])
+            invoke(["count words.jhps"], "1\n", stdin="hello\n")
+            invoke(["-lc", "echo $PATH"], home + "/custom prefix/bin:/usr/bin:/bin\n")
+            """ timeout 15
+    }
+}
