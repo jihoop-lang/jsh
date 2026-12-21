@@ -15,6 +15,16 @@ pub fn parent(a: *Arena, path: *u8) -> *u8 {
     substring(a, path, n - 1)
 }
 
+pub fn jpm_bin(a: *Arena, prefix: *u8, home: *u8) -> *u8 {
+    var base = prefix
+    if base[0] == 0 {
+        if home[0] != '/' { return null }
+        base = child(a, home, ".local")
+    }
+    if base[0] != '/' || base[find(base, ':')] != 0 { return null }
+    child(a, base, "bin")
+}
+
 pub fn is_script(path: *u8) -> bool {
     let n = length(path)
     n >= 5 && equal(path + (n - 5), ".jhps")

@@ -83,6 +83,21 @@ jsh.bind_alt("g", "git status -sb")
 
 Use `source ~/.config/jsh/config.jhps` to reload the default file. Start `jsh --no-config` to bypass it. Command strings, script files and redirected input skip it automatically. See the [sample configuration](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhps) and [history settings](history.md).
 
+## Use as a login shell
+
+Try `jsh -l --private` first. Login mode prepends `$JPM_PREFIX/bin` (default `~/.local/bin`) if the directory exists and is missing from `PATH`. An empty login path starts with `/usr/local/bin:/usr/bin:/bin`. Even outside login mode, when `JIHOOP_SCRIPT` is unset, jsh checks the jpm bin directory after searching `PATH`.
+
+At login jsh reads [profile.jhps](https://github.com/jihoop-lang/jsh/blob/main/examples/profile.jhps) from the same directory as `config.jhps`. Interactive sessions then read `config.jhps`. Startup files receive empty standard input. A failing file is skipped. Bash startup files do not run. Check environment variables and commands needed for desktop or remote sessions before switching.
+
+For a jpm installation, run these commands as your regular user. The [installer](https://github.com/jihoop-lang/jsh/blob/main/install-login) uses sudo to copy the binary and register it in `/etc/shells`. It leaves your account unchanged.
+
+```sh
+"$(jpm path jsh)/install-login"
+/usr/local/bin/jsh -l --private
+```
+
+Exit the test shell, keep your existing terminal open and run `chsh -s /usr/local/bin/jsh` to switch at next login. Use `chsh -s /bin/bash` to restore Bash if that was your previous shell. After updating with jpm, rerun the installer with `--update` to refresh the separate system copy.
+
 ## Compatibility
 
 Run existing bash, zsh and fish scripts with their original interpreter. jsh has its own expansion rules and function syntax. It does not read other shells’ startup files or implement the full POSIX shell language. Keep it as an additional shell while you try it.

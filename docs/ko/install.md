@@ -83,6 +83,21 @@ jsh.bind_alt("g", "git status -sb")
 
 기본 경로의 설정을 다시 읽으려면 `source ~/.config/jsh/config.jhps`를 실행하세요. 시작 파일을 건너뛰려면 `jsh --no-config`로 여세요. 명령 문자열, 스크립트 파일, 리다이렉트한 입력을 실행할 때는 자동으로 건너뜁니다. [설정 예제](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhps)와 [기록 설정](history.md)도 참고하세요.
 
+## 로그인 셸로 사용하기
+
+먼저 `jsh -l --private`로 시험하세요. 로그인 모드에서는 기존 `PATH`에 없는 `$JPM_PREFIX/bin`(기본값 `~/.local/bin`) 디렉터리가 있으면 앞에 추가합니다. `PATH`가 비어 있으면 `/usr/local/bin:/usr/bin:/bin`으로 시작합니다. 일반 실행에서도 `JIHOOP_SCRIPT`를 지정하지 않으면 `PATH` 다음에 jpm 설치 경로에서 실행기를 찾습니다.
+
+로그인할 때는 `config.jhps`와 같은 디렉터리의 [profile.jhps](https://github.com/jihoop-lang/jsh/blob/main/examples/profile.jhps)를 먼저 읽습니다. 대화형 세션에서만 `config.jhps`도 읽습니다. 시작 파일의 표준 입력은 비어 있습니다. 설정에 오류가 있으면 해당 파일을 건너뜁니다. Bash의 시작 파일은 실행되지 않습니다. 데스크톱이나 원격 로그인에 필요한 환경 변수와 명령이 동작하는지 확인하세요.
+
+jpm으로 설치했다면 일반 사용자로 아래 명령을 실행하세요. [설치 도구](https://github.com/jihoop-lang/jsh/blob/main/install-login)는 시스템에 실행 파일을 복사하고 `/etc/shells`에 등록할 때만 sudo를 사용합니다. 계정 설정은 그대로 유지합니다.
+
+```sh
+"$(jpm path jsh)/install-login"
+/usr/local/bin/jsh -l --private
+```
+
+테스트 셸에서 `exit`으로 나온 뒤 기존 터미널을 열어 둔 채 `chsh -s /usr/local/bin/jsh`를 실행하세요. 다시 로그인해야 적용됩니다. 이전 셸이 Bash였다면 `chsh -s /bin/bash`로 되돌릴 수 있습니다. jpm으로 업데이트한 뒤 시스템 복사본도 바꾸려면 설치 도구를 `--update`와 함께 다시 실행하세요.
+
 ## 호환성
 
 기존 bash, zsh, fish 스크립트는 원래 인터프리터로 실행하세요. jsh에는 고유한 확장 규칙과 함수 문법이 있습니다. 다른 셸의 시작 파일을 읽지 않으며 POSIX 셸 언어의 일부만 지원합니다. 익숙해질 때까지 기존 셸과 함께 사용하세요.

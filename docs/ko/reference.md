@@ -3,16 +3,17 @@
 ## 실행 옵션
 
 ```text
-jsh [--private] [--no-config]
-jsh [-n] -c COMMAND [NAME [ARG ...]]
-jsh [-n] [--] FILE.jhps [ARG ...]
-jsh [-n] -
+jsh [-l] [--private] [--no-config]
+jsh [-l] [-n] -c COMMAND [NAME [ARG ...]]
+jsh [-l] [-n] [--] FILE.jhps [ARG ...]
+jsh [-l] [-n] -
 jsh --plan COMMAND
 jsh --version
 jsh --help
 ```
 
 - 표준 입력과 표준 오류가 모두 터미널이면 `jsh`는 [편집기](editor.md)를 엽니다. `--private`는 디스크 기록을 끄고 `--no-config`는 [시작 파일](install.md)을 건너뜁니다.
+- `-l`, `--login` 또는 실행 이름의 첫 글자 `-`는 로그인 모드를 켭니다. `-lc COMMAND`는 `-l -c COMMAND`와 같습니다. `--no-config`, `-n`, `--plan`은 로그인 설정 실행도 건너뜁니다.
 - `-c`는 명령 문자열을 실행합니다. 다음 인자가 `$0`이고 이후 인자부터 `$1`에 들어갑니다. 스크립트는 `args`로 인자를 받습니다. `--`로 옵션 처리를 끝냅니다.
 - `-`나 리다이렉트한 입력은 완성된 명령부터 차례로 실행합니다. 뒤에서 문법 오류가 나도 앞서 실행한 명령은 그대로 남습니다.
 - `-n`이나 `--check`는 입력 전체의 문법만 검사하고 확장이나 실행을 하지 않습니다. `--plan`은 [미리보기](pipelines.md)를 출력합니다. 문법이 맞다면 명령을 찾지 못하거나 확장 오류가 표시돼도 미리보기는 0으로 끝날 수 있습니다.

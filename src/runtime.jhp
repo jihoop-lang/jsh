@@ -64,7 +64,13 @@ include "script.jhp"
 pub fn preview(sh: *Shell, parsed: *syn.Parse) -> *u8 { inspect_plan(sh, parsed) }
 
 pub fn run_script(sh: *Shell, check: bool, n: i64, v: **u8) -> i64 {
-    exec_script(sh, check, n, v)
+    exec_script(sh, check, false, n, v)
 }
 
-pub fn source(sh: *Shell, n: i64, v: **u8) -> i64 { load_settings(sh, n, v) }
+pub fn source(sh: *Shell, n: i64, v: **u8) -> i64 { load_settings(sh, false, n, v) }
+
+pub fn startup(sh: *Shell, path: *u8) {
+    var file = path
+    let code = load_settings(sh, true, 1, &file)
+    if code != 0 { complain(path, "startup settings skipped; use --no-config to bypass") }
+}

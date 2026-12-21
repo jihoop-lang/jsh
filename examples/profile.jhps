@@ -1,0 +1,13 @@
+// ~/.config/jsh/profile.jhps runs once at login, before config.jhps.
+import "@std/jsh.jhps" as jsh
+
+let home = env("HOME", "")
+let paths = env("PATH", "").split(":")
+let extra = []
+for suffix in [".elan/bin", ".cargo/bin", ".graft/profile/bin", "bin"] {
+    let dir = home + "/" + suffix
+    if home.starts_with("/") && is_dir(dir) && !(dir in paths) {
+        extra.push(dir)
+    }
+}
+if len(extra) > 0 { jsh.export_var("PATH", join(extra + paths, ":")) }

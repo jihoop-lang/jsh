@@ -1,11 +1,27 @@
 // Replace jsh before installing shell signal handlers. Keep stdin and
 // argument boundaries intact, including empty strings and option-like args.
-fn exec_script(sh: *Shell, check: bool, argc: i64, argv: **u8) -> i64 {
+fn exec_script(sh: *Shell, check: bool, startup: bool, argc: i64, argv: **u8) -> i64 {
     let a = sh.mem
     var name = variable(sh, "JIHOOP_SCRIPT")
-    if name[0] == 0 { name = "jihoop-script" }
+    let automatic = name[0] == 0
+    if automatic { name = "jihoop-script" }
     var err = 0
-    let path = files.locate(a, files.split_path(a, variable(sh, "PATH")), name, &err)
+    let dirs = files.split_path(a, variable(sh, "PATH"))
+    // A startup file must not accidentally run a program from the current directory.
+    if startup {
+        var i = 0
+        var keep = 0
+        while i < dirs.n {
+            if dirs.v[i][0] == '/' { dirs.v[keep] = dirs.v[i]; keep += 1 }
+            i += 1
+        }
+        dirs.n = keep
+    }
+    if automatic {
+        let bin = files.jpm_bin(a, variable(sh, "JPM_PREFIX"), variable(sh, "HOME"))
+        if bin != null { insert(a, dirs, bin) }
+    }
+    let path = files.locate(a, dirs, name, &err)
     if path == null {
         if err == -2 {
             complain(name, "Jihoop Script not found. Install jihoop-script or set JIHOOP_SCRIPT")
@@ -98,7 +114,7 @@ fn apply_settings(sh: *Shell, a: *Arena, data: *u8) -> i64 {
     0
 }
 
-fn load_settings(sh: *Shell, n: i64, v: **u8) -> i64 {
+fn load_settings(sh: *Shell, startup: bool, n: i64, v: **u8) -> i64 {
     if !files.is_script(v[0]) { return complain(v[0], "expected a Jihoop Script file (.jhps)") }
     var pair = 0
     if sys.pipe(&pair) < 0 { return complain("source", "cannot open pipe") }
@@ -112,7 +128,12 @@ fn load_settings(sh: *Shell, n: i64, v: **u8) -> i64 {
         os_close(input)
         if os_dup(output, 1) < 0 { exit(1) }
         os_close(output)
-        exit(exec_script(sh, false, n, v))
+        if startup {
+            let fd = sys.open_file("/dev/null", 0, 0)
+            if fd < 0 || os_dup(fd, 0) < 0 { exit(1) }
+            os_close(fd)
+        }
+        exit(exec_script(sh, false, startup, n, v))
     }
     os_close(output)
     if pid < 0 { os_close(input); return failure("source", pid) }

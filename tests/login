@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+work=$(mktemp -d "$PWD/out/login.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+export DESTDIR="$work/system root"
+mkdir -p "$DESTDIR/etc" "$work/home/.config/jsh" "$work/home/.local/bin"
+printf '/bin/bash' > "$DESTDIR/etc/shells"
+./install-login out/jsh
+./install-login out/jsh
+shell=$DESTDIR/usr/local/bin/jsh
+cmp out/jsh "$shell"
+test "$(stat -c %a "$shell")" = 755
+printf '/bin/bash\n/usr/local/bin/jsh\n' | cmp - "$DESTDIR/etc/shells"
+ln -s "$1" "$work/home/.local/bin/jihoop-script"
+printf '%s\n' 'println("export\tPROFILE\tloaded")' > "$work/home/.config/jsh/profile.jhps"
+test "$(env -i HOME="$work/home" /bin/bash -c 'exec -a -jsh "$1" -c "printenv PROFILE"' demo "$shell")" = loaded
+printf 'keep' > "$shell"
+if ./install-login out/jsh 2>/dev/null; then exit 1; fi
+test "$(cat "$shell")" = keep
+./install-login --update out/jsh
+cmp out/jsh "$shell"
+unlink "$shell"
+ln -s /bin/bash "$shell"
+if ./install-login --update out/jsh 2>/dev/null; then exit 1; fi
+echo 'Login argv, staged installation, repeated registration and ownership checks passed'

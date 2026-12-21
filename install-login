@@ -1,0 +1,76 @@
+#!/bin/sh
+# Run as the user who owns the build. Never run that build as root.
+set -eu
+usage() {
+    echo 'Usage: ./install-login [--update] [JSH_BINARY]'
+    echo 'Install /usr/local/bin/jsh and register it in /etc/shells. Does not run chsh.'
+}
+update=no
+case ${1-} in
+    --help|-h) usage; exit 0 ;;
+    --update) update=yes; shift ;;
+esac
+if [ "$#" -gt 1 ]; then usage >&2; exit 2; fi
+binary=${1:-${JPM_PREFIX:-$HOME/.local}/bin/jsh}
+if [ ! -f "$binary" ] || [ ! -x "$binary" ]; then
+    echo "Missing executable: $binary. Install jsh with jpm first." >&2
+    exit 1
+fi
+binary=$(realpath -- "$binary")
+case "$("$binary" --version)" in
+    'jsh '*) ;;
+    *) echo 'Expected a jsh executable.' >&2; exit 1 ;;
+esac
+"$binary" --login --no-config -c true
+
+# DESTDIR stages an isolated filesystem tree, without privilege escalation.
+root=${DESTDIR-}
+case "$root" in
+    '') ;;
+    /*) root=$(realpath -e -- "$root"); [ "$root" != / ] || exit 1 ;;
+    *) echo 'DESTDIR must be an absolute directory.' >&2; exit 1 ;;
+esac
+set -- /bin/sh -s -- "$binary" "$root" "$update"
+if [ -z "$root" ] && [ "$(id -u)" != 0 ]; then
+    set -- sudo -- "$@"
+fi
+"$@" <<'REGISTER'
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+src=$1
+root=$2
+shell=/usr/local/bin/jsh
+target=$root$shell
+list=$root/etc/shells
+if [ ! -f "$list" ] || [ -L "$list" ]; then
+    echo "Expected a regular file at $list" >&2
+    exit 1
+fi
+exec 9>>"$list"
+flock -x 9
+mkdir -p "$root/usr/local/bin"
+if [ -L "$target" ] || { [ -e "$target" ] && [ ! -f "$target" ]; }; then
+    echo "Refusing to replace $target" >&2
+    exit 1
+fi
+if [ -f "$target" ] && [ "$3" != yes ] && ! cmp -s "$src" "$target"; then
+    echo "$target already exists. Review it before using --update." >&2
+    exit 1
+fi
+tmp=$(mktemp "$target.XXXXXXXX")
+trap 'rm -f "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+install -m 0755 -- "$src" "$tmp"
+mv -Tf -- "$tmp" "$target"
+if command -v restorecon >/dev/null && [ -z "$root" ]; then restorecon "$target"; fi
+if ! grep -Fxq "$shell" "$list"; then
+    if [ -s "$list" ] && [ -n "$(tail -c 1 "$list")" ]; then printf '\n' >&9; fi
+    printf '%s\n' "$shell" >&9
+fi
+printf 'Registered %s in %s\n' "$target" "$list"
+REGISTER
+if [ -z "$root" ]; then
+    echo 'Test with /usr/local/bin/jsh -l --private'
+    echo 'Then run chsh -s /usr/local/bin/jsh to switch your account.'
+fi

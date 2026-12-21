@@ -208,4 +208,38 @@ write_text(home + "/count words.jhps", `for line in lines() { println(len(line.s
 invoke(["count words.jhps"], stdin="one two\nthree\n", out="2\n1\n")
 check("echo red blue red | '{exe}' 'count words.jhps' | cat", "3\n")
 check("echo red blue red | jihoop-script 'count words.jhps' | cat", "3\n")
+// Login PATH and runtime lookup must work with just the system path.
+environment.PATH = "/usr/bin:/bin"
+let local = home + "/.local/bin"
+command(["mkdir", "-p", local, home + "/config/jsh"])
+command(["ln", "-s", args[2] + "/jihoop-script", local + "/jihoop-script"])
+let profile = home + "/config/jsh/profile.jhps"
+write_text(profile, `import "@std/jsh.jhps" as jsh
+assert(len([line for line in lines()]) == 0)
+jsh.export_var("DEMO", "profile")
+`)
+write_text(home + "/config/jsh/config.jhps", `println("export\tDEMO\tinteractive")`)
+check("echo $DEMO $PATH", "inherited /usr/bin:/bin\n")
+invoke(["-lc", "echo $DEMO $1; printenv PATH", "demo", "two words"], "profile two words\n{local}:/usr/bin:/bin\n")
+invoke(["--login", "-"], "profile\n", stdin="echo $DEMO\n")
+invoke(["--login", "count words.jhps"], "2\n", stdin="one two\n")
+invoke(["count words.jhps"], "1\n", stdin="hello\n")
+invoke(["-l", "--no-config", "-c", "echo $DEMO"], "inherited\n")
+environment.PATH = "/usr/bin:" + local + ":/bin"
+invoke(["-lc", "echo $PATH"], environment.PATH + "\n")
+environment.PATH = ""
+invoke(["-lc", "echo $PATH"], local + ":/usr/local/bin:/usr/bin:/bin\n")
+environment.PATH = "/usr/bin:/bin"
+environment.JIHOOP_SCRIPT = home + "/unavailable"
+invoke(["count words.jhps"], status=127, error="JIHOOP_SCRIPT")
+environment.JIHOOP_SCRIPT = ""
+write_text(profile, `write_text("profile-ran", "yes")`)
+invoke(["-l", "--plan", "echo ok"], out=null)
+invoke(["-l", "-n", "-c", "true"])
+invoke(["-l", "-n", "count words.jhps"])
+assert(!exists(home + "/profile-ran"))
+environment.JPM_PREFIX = home + "/custom prefix"
+command(["mv", home + "/.local", environment.JPM_PREFIX])
+invoke(["count words.jhps"], "1\n", stdin="hello\n")
+invoke(["-lc", "echo $PATH"], home + "/custom prefix/bin:/usr/bin:/bin\n")
 println("{exe}: {checks} command cases passed")

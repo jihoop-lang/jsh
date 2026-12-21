@@ -328,3 +328,24 @@ session(fn(initial) {
 }, "--private --no-config", 0, git_env)
 assert(!exists("probe"))
 println("Background Git status, editing, cancellation and opt-out passed")
+
+// Profile exports must reach the interactive config, even with a minimal login PATH.
+mkdir(".local")
+mkdir(".local/bin")
+assert(run(["ln", "-s", home + "/script", ".local/bin/jihoop-script"]).status == 0)
+write_text("config/jsh/profile.jhps", `println("export\tDEMO\tprofile")`)
+write_text("config/jsh/config.jhps", `println("export\tDEMO\t" + env("DEMO") + "-config")`)
+session(fn(initial) {
+    execute("echo $DEMO", "profile-config\n")
+    keys("\x04")
+}, "--private --login", extra="unset JIHOOP_SCRIPT")
+session(fn(initial) {
+    execute("echo $DEMO", "inherited-config\n")
+    keys("\x04")
+}, "--private", extra="unset JIHOOP_SCRIPT")
+write_text("config/jsh/profile.jhps", "exit(3)")
+session(fn(initial) {
+    execute("echo $DEMO", "inherited-config\n")
+    keys("\x04")
+}, "--private -l", extra="unset JIHOOP_SCRIPT")
+println("Interactive login order, runtime fallback and profile failure recovery passed")
