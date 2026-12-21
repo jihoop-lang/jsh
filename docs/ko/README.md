@@ -2,7 +2,6 @@
 
 jsh는 [jihoop](https://jihoop-lang.github.io/jihoop/)으로 만든 Linux용 네이티브 셸입니다.
 명령을 입력하면서 실제로 전달될 인자와 파일 경로를 미리 볼 수 있습니다.
-설치 전에도 [브라우저 미리보기](https://jihoop-lang.github.io/jsh/?lang=ko#preview)에서 예제 파일로 실험해 보세요.
 
 ## 첫 세션
 

@@ -5,6 +5,15 @@ jsh 0.1은 Linux x86-64와 AArch64에서 실행 파일 하나로 동작합니다
 
 스크립트를 실행하거나 검사하려면 `jihoop-script`를 `PATH`에 추가하거나 `JIHOOP_SCRIPT`에 실행 파일의 절대 경로를 지정하세요. 대화형 셸은 별도로 설치한 실행기 없이도 동작합니다.
 
+## jpm으로 설치하기
+
+[jpm](https://jihoop-lang.github.io/jpm/?lang=ko)을 설치하고 Git과 jpm이 `PATH`에 있는지 확인하세요. 아래 명령으로 새 셸을 엽니다. 로그인 셸은 변경되지 않습니다.
+
+```sh
+jpm install jsh
+jsh
+```
+
 ## 비공개 세션 열기
 
 빈 디렉터리를 새로 만들고 bash나 zsh 같은 셸에서 아래 명령을 실행하세요. `curl`과 GNU `sha256sum`이 필요합니다. fish를 사용한다면 먼저 `sh`를 여세요. 내려받는 파일은 main 브랜치에서 마지막으로 빌드와 배포를 마친 결과물입니다.
@@ -78,12 +87,9 @@ jsh.bind_alt("g", "git status -sb")
 
 기존 bash, zsh, fish 스크립트는 원래 인터프리터로 실행하세요. jsh에는 고유한 확장 규칙과 함수 문법이 있습니다. 다른 셸의 시작 파일을 읽지 않으며 POSIX 셸 언어의 일부만 지원합니다. 익숙해질 때까지 기존 셸과 함께 사용하세요.
 
-## jpm으로 설치하기
+## Jihoop Script 도구
 
-[jpm](https://github.com/jihoop-lang/jpm)과 jihoop을 설치한 뒤
-`jpm sync`와 `jpm install jsh`를 차례로 실행하고 jpm의 bin 디렉터리를
-PATH에 추가하세요. [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)가
-있으면 스크립트를 컴파일한 단어 집계 도구도 함께 써 볼 수 있습니다.
+Jihoop Script가 있으면 단어 집계 도구도 써 보세요.
 
 ```sh
 jpm install jtop

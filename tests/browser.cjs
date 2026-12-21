@@ -59,10 +59,9 @@ async function main() {
       if (content > width) errors.push([name, width, 'horizontal overflow', content])
       await page.screenshot({path: path.join(shots, name + '-' + width + '.png'), fullPage})
     }
-    const see = text => page.waitForFunction(expected => document.querySelector('#result').textContent.includes(expected), text)
     for (const lang of ['en', 'ko']) {
       await visit('?lang=' + lang)
-      await page.waitForSelector('#result .write')
+      await page.waitForSelector('#copy-code')
       assert.equal(await page.getAttribute('html', 'lang'), lang)
       const book = lang === 'ko' ? 'docs/ko/' : 'docs/'
       assert.equal(await page.getAttribute('.actions .button:last-child', 'href'), book)
@@ -71,26 +70,9 @@ async function main() {
         if (width === 1440 || width === 390) await checkAxe(page, lang + width)
       }
       await page.setViewportSize({width: 1280, height: 860})
-      await page.click('#files')
-      assert(await page.isVisible('#workspace'))
-      await page.keyboard.press('Escape')
-      assert(!await page.isVisible('#workspace'))
-      for (const [index, text] of [[1, '[also input]'], [2, '/home/demo/project'], [3, 'Deferred $(']]) {
-        await page.locator('[data-line]').nth(index).click()
-        await see(text)
-      }
-      await page.fill('#line', 'wc -l src/*.jhp')
-      await see('src/colors.jhp')
-      await page.fill('#line', 'echo "안녕하세요" > notes.md')
-      await page.press('#line', 'Control+g')
-      await see("overwrite 'notes.md'")
-      await page.fill('#line', "echo '")
-      await see('unclosed single quote')
-      await page.fill('#line', 'echo "<img src=fake>"')
-      await see('<img src=fake>')
-      assert.equal(await page.locator('#result img').count(), 0)
-      await page.click('#reset-line')
-      await see("overwrite 'report.txt'")
+      assert.equal(await page.textContent('#install-code'), 'jpm install jsh\njsh')
+      assert.equal(await page.locator('#preview').count(), 0)
+      assert.equal(await page.locator('footer a[href="https://jihoop-lang.github.io/"]').count(), 1)
       await page.click('#copy-code')
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.textContent('#install-code'))
       await page.click('.actions .button:last-child')
@@ -115,12 +97,12 @@ async function main() {
       await shot('reference-' + lang, 320)
       await visit(book + 'benchmarks/')
       await shot('bench-' + lang, 390)
-      console.log('Checked', base, lang, 'desktop, mobile, keyboard, clipboard, Wasm, search and language switch')
+      console.log('Checked', base, lang, 'desktop, mobile, keyboard, clipboard, search and language switch')
     }
     await visit('?lang=ko')
     await page.click('#language')
     await page.waitForURL(base + '?lang=en')
-    await page.waitForSelector('#result .write')
+    await page.waitForSelector('#copy-code')
     assert.equal(await page.getAttribute('html', 'lang'), 'en')
   } finally {
     await browser.close()

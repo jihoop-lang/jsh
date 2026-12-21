@@ -28,7 +28,7 @@
     </div>
     {{search}}
     <nav class="tools" aria-label="{{if ko 도구|Tools}}">
-      <a class="try" href="{{root}}?lang={{lang}}#preview">{{if ko 미리보기|Try jsh}}</a>
+      <a class="try" href="{{root}}?lang={{lang}}#install">{{if ko 설치|Install}}</a>
       <a class="github" href="https://github.com/jihoop-lang/jsh">GitHub</a>
       {{languages}}
       <button id="theme" hidden>
@@ -46,6 +46,7 @@
       <article>{{body}}</article>
       <nav class="folio-turn" aria-label="{{if ko 앞뒤 문서|Reading order}}">{{previous}}{{next}}</nav>
       <footer>
+        <a href="https://jihoop-lang.github.io/">{{if ko Jihoop 프로젝트|The Jihoop Project}}</a>
         <a href="{{source}}">{{if ko 원문 보기|View source}}</a>
         <a href="{{root}}?lang={{lang}}#install">{{if ko jsh 설치|Get jsh}}</a>
         <a href="https://github.com/jihoop-lang/folio">{{if ko Folio로 제작|Built with Folio}}</a>

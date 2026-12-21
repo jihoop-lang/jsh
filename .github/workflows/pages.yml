@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/jihoop-script
-          ref: a75e95e88c59f55e7aef24b062c8e93e6dec6c74
+          ref: 4ac1b8541539892641fca34f7f52268009544f7f
           path: out/jihoop-script
           persist-credentials: false
       - name: Bootstrap Jihoop Script with its locked compiler
@@ -49,12 +49,10 @@ jobs:
           echo "$PWD/out/jihoop-script/out" >> "$GITHUB_PATH"
       - name: Test both optimization levels in a controlling terminal
         run: ./dev test
-      - name: Build manual, WebAssembly preview and Linux executables
+      - name: Build manual and Linux executables
         run: ./dev site
       - name: Test links, translations, examples and downloads
         run: ./tests/site
-      - name: Compare browser previews with native jsh
-        run: node tests/preview.mjs
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         if: github.ref == 'refs/heads/main'
         with:

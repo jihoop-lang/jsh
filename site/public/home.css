@@ -29,14 +29,13 @@ pre, kbd, textarea, code { font: 1em/1.7 var(--mono); font-variant-ligatures: no
 .skip { position: absolute; top: -6rem; padding: .65rem 1rem; background: var(--bg); z-index: 2 }
 .skip:focus { top: 1rem; left: 1rem }
 header.wrap { width: 100%; padding-inline: max(6%, calc((100% - 74rem)/2)); background: var(--sky) }
-.bar, nav, .tools, .tools a, .brand, .button, .actions, .eyebrow, .titlebar, .examples,
-.lights, .under, .screen-label, .code-bar, .guide, .code-bar button, .links, .links a, footer { display: flex; align-items: center }
+.bar, nav, .tools, .tools a, .brand, .button, .actions, .eyebrow, .code-bar, .guide, .code-bar button, .links, .links a, footer { display: flex; align-items: center }
 .bar { height: 5.35rem; gap: clamp(2rem, 5vw, 5rem); font-size: .96rem; font-weight: 550 }
 .brand { gap: .65rem; font: 700 2.1rem/1 var(--display); letter-spacing: -.06em }
 .brand img { image-rendering: pixelated }
 nav, .tools, footer { color: #d2d8ee }
 nav { gap: clamp(1.1rem, 2.5vw, 2.3rem) }
-.bar :is(a, button):hover, .under button:hover, .links a:hover, footer a:hover { color: var(--mint) }
+.bar :is(a, button):hover, .links a:hover, footer a:hover { color: var(--mint) }
 .tools { gap: 1.5rem; margin-left: auto; font-size: .93rem }
 .tools a { gap: .5rem }
 .github { padding-left: 1.5rem; border-left: 1px solid #363959 }
@@ -51,19 +50,16 @@ nav { gap: clamp(1.1rem, 2.5vw, 2.3rem) }
 @media(min-width: 1984px) {
   .night { background-size: 100% 100%, 100% 49.5rem }
 }
-.hero {
-  display: grid; grid-template-columns: .95fr 1.15fr; align-items: center; gap: clamp(2rem, 5vw, 5rem);
-  padding-block: clamp(3rem, 5.3vw, 6.65rem) clamp(11rem, 14vw, 17rem);
-}
-.intro { padding-bottom: 1.2rem }
+.hero { text-align: center; padding-block: clamp(4rem, 7vw, 7rem) clamp(13rem, 18vw, 23rem) }
+.eyebrow, .actions { justify-content: center }
 .eyebrow { gap: .55rem; margin-bottom: 1.1rem; color: var(--mint); font: 600 .94rem var(--mono) }
 .eyebrow svg { stroke-width: 2.5; width: 1.35em; height: 1.35em }
 .eyebrow span { font-size: .81em; padding: .13rem .45rem; border-radius: .4rem; background: #182947 }
 h1 { font: 700 clamp(3.15rem, 5.55vw, 4.8rem)/1.01 var(--display); letter-spacing: -.07em }
 h1 em { color: var(--mint); font-style: normal }
 :lang(ko) h1 { font-size: clamp(2.7rem, 4.55vw, 4rem); letter-spacing: -.062em; line-height: 1.17 }
-.summary { color: #c4cde7; max-width: 28rem; margin: 1.5rem 0 1.95rem; font-size: clamp(1.02rem, 1.35vw, 1.17rem); line-height: 1.65; letter-spacing: -.012em; text-wrap: pretty }
-:lang(ko) .summary { max-width: 26rem; letter-spacing: -.03em }
+.summary { color: #c4cde7; max-width: 37rem; margin: 1.5rem auto 1.95rem; font-size: clamp(1.02rem, 1.35vw, 1.17rem); line-height: 1.65; letter-spacing: -.012em; text-wrap: pretty }
+:lang(ko) .summary { max-width: 31rem; letter-spacing: -.03em }
 .actions { gap: .85rem }
 .button {
   padding: .76rem 1.25rem; background: #ffffff08; border: 1px solid #4b5273; border-radius: .57rem;
@@ -72,60 +68,6 @@ h1 em { color: var(--mint); font-style: normal }
 .button:hover { background: #1f284c; border-color: var(--muted) }
 .button.primary { background: var(--mint); color: #052538; border-color: var(--mint) }
 .button.primary:hover { background: #acffeb }
-.demo { min-width: 0; position: relative; padding-top: 1.6rem }
-.window {
-  background: #0b1023; border: 1px solid #434c70; border-radius: 1.05rem; overflow: hidden;
-  box-shadow: 0 2rem 4rem #0101175c, 0 0 4.5rem #5165dd10;
-}
-.titlebar { padding: .85rem 1.35rem; gap: 1.15rem; background: #1a203b; border-bottom: 1px solid var(--line) }
-.lights { gap: .45rem }
-.lights i { width: .69rem; height: .69rem; background: #ff9588; border-radius: 50% }
-.lights i:nth-child(2) { background: #ffcf85 }
-.lights i:nth-child(3) { background: #71e4be }
-.titlebar h2 { font: 600 .89rem var(--mono); letter-spacing: -.02em; white-space: nowrap }
-.titlebar h2 span { font-weight: 400; color: var(--muted); margin-left: .45rem }
-.live { font-size: .8rem; font-weight: 550; color: var(--mint); margin-left: auto }
-.live::before { content: ''; display: inline-block; margin: 0 .42rem .09rem 0; width: .41rem; height: .41rem; border-radius: 50%; background: currentColor }
-.screen { padding: 1.15rem 1.55rem 1.3rem }
-.screen-label { font: 550 .81rem var(--ui); color: #aeb9d7; justify-content: space-between; min-height: 1.6rem }
-.screen-label label { cursor: text }
-.icon-button { display: grid; place-items: center; width: 2rem; height: 2rem; margin: -.2rem -.35rem; color: var(--muted) }
-.icon-button:hover, .code-bar button:hover { color: white }
-.command {
-  display: flex; align-items: start; gap: .75rem; background: #161e36; border: 1px solid #3c4d69;
-  border-radius: .52rem; padding: .78rem .95rem; margin: .52rem 0 1.35rem; font-size: clamp(.87rem, 1.2vw, 1rem);
-}
-.command:focus-within { border-color: var(--mint); box-shadow: 0 0 0 2px #78f2d21a }
-.command span { color: var(--mint); font: 700 1em/1.7 var(--mono) }
-textarea {
-  display: block; border: 0; padding: 0; margin: 0; color: #fafbff; background: transparent;
-  resize: none; width: 100%; min-height: 1.7em; max-height: 8.5em; caret-color: var(--mint);
-  overflow-y: auto; scrollbar-width: thin;
-}
-textarea:focus-visible { outline: none }
-kbd { font-size: .94em; background: #171f36; border: 1px solid #364361; padding: .02rem .38rem; border-radius: .3rem; line-height: 1.55 }
-#result {
-  padding-top: .65rem; font-size: clamp(.805rem, 1.08vw, .93rem); line-height: 1.85; height: 6.2em;
-  color: #e6edff; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; scrollbar-width: thin;
-}
-#result .stage { color: var(--mint) }
-#result .argument { color: #baceff }
-#result .write { color: var(--peach); font-weight: 650 }
-#result .note { color: var(--muted) }
-#result .problem { color: #ffa7a0 }
-.examples { gap: .45rem; flex-wrap: wrap; padding: .95rem 1.45rem; background: #0f162c; border-top: 1px solid var(--line) }
-.examples button {
-  color: var(--muted); font-size: .82rem; font-weight: 530; letter-spacing: -.01em;
-  border-radius: .43rem; border: 1px solid #35415e; padding: .29rem .73rem;
-}
-.examples button:hover { color: var(--ink); border-color: var(--ink) }
-.examples [aria-pressed=true] { background: #15333d; border-color: #447474; color: var(--mint) }
-.under { padding: .8rem .7rem 0; gap: .5rem; justify-content: space-between; color: #bdc7e5; font-size: .8rem }
-.under button { text-decoration: underline; text-underline-offset: .2em; flex: none }
-#workspace {
-  position: absolute; z-index: 1; right: 0; width: min(100%, 25rem); padding: 1rem 1.25rem; margin-top: .6rem;
-  border: 1px solid #465581; border-radius: .6rem; background: #111930; font-size: .86rem; line-height: 1.8;
-}
 .features { display: grid; grid-template-columns: repeat(3, 1fr); padding-block: 4.75rem }
 .features a { display: flex; align-items: start; flex-direction: column; padding-inline: clamp(1.5rem, 4vw, 4rem); border-left: 1px solid var(--line) }
 .features a:first-child { padding-left: 0; border-left: 0 }
@@ -158,10 +100,6 @@ footer .brand { margin-right: auto; font-size: 1.65rem; color: var(--ink) }
   .wrap { width: 91% }
   header.wrap { padding-inline: 4.5% }
   .bar { gap: 2rem }
-  .hero { gap: 2rem; grid-template-columns: .85fr 1.15fr }
-  .screen { padding-inline: 1.15rem }
-  .titlebar, .examples { padding-inline: 1.1rem }
-  .examples button { padding-inline: .6rem }
   .actions { gap: .65rem }
   .button { padding-inline: 1rem }
 }
@@ -170,15 +108,12 @@ footer .brand { margin-right: auto; font-size: 1.65rem; color: var(--ink) }
   nav, .tools { gap: 1.25rem }
   .github { padding-left: 1.2rem }
   nav a:nth-child(3) { display: none }
-  .hero, .install { grid-template-columns: minmax(0, 1fr); gap: 2rem; max-width: 38rem }
-  .hero { padding-top: 2.65rem; padding-bottom: 11rem }
-  .intro { padding: 0; text-align: center }
-  .eyebrow, .actions { justify-content: center }
+  .install { grid-template-columns: minmax(0, 1fr); gap: 2rem; max-width: 38rem }
+  .hero { padding-block: 3.5rem 14rem }
+  h1 em { display: block }
   h1 { font-size: clamp(3.5rem, 8.6vw, 4.35rem) }
   :lang(ko) h1 { font-size: clamp(2.65rem, 7vw, 3.5rem) }
   .summary { margin: 1rem auto 1.5rem }
-  .demo { padding: 0 }
-  #result { font-size: .9rem }
   .features { padding-block: 3rem }
   .features a { padding-inline: 1.2rem }
   .features p { font-size: .93rem }
@@ -201,28 +136,17 @@ footer .brand { margin-right: auto; font-size: 1.65rem; color: var(--ink) }
   footer .brand { width: 100% }
 }
 @media (max-width: 540px) {
-  .night { background-size: 100% 100%, 57rem auto; background-position: center bottom, 37% bottom }
-  nav a:last-child, .titlebar h2 span { display: none }
+  .night { background-size: 100% 100%, 57rem auto; background-position: center bottom, center bottom }
+  nav a:last-child { display: none }
   .tools { gap: 1rem; font-size: .88rem }
   .github { padding-left: 1rem }
-  .hero { padding-block: 2rem 8.3rem; gap: 1.8rem }
+  .hero { padding-block: 3rem 11rem }
   .eyebrow { font-size: .82rem; margin-bottom: .75rem }
   h1 { font-size: clamp(2.72rem, 12vw, 3.6rem) }
   :lang(ko) h1 { font-size: clamp(2.2rem, 10vw, 3rem) }
   .summary { font-size: .975rem; line-height: 1.6; max-width: 22rem }
   :lang(ko) .summary { max-width: 21rem }
   .button { padding: .68rem .88rem; font-size: .93rem; gap: .45rem }
-  .window { border-radius: .8rem }
-  .titlebar { gap: .75rem; padding: .65rem 1rem }
-  .lights { gap: .35rem }
-  .lights i { width: .56rem; height: .56rem }
-  .live, .screen-label { font-size: .75rem }
-  .screen { padding: .75rem 1rem 1.05rem }
-  .command { font-size: 1rem; padding: .55rem .6rem; margin: .35rem 0 .8rem; gap: .4rem }
-  #result { font-size: .8rem; height: 8.15em; line-height: 1.75 }
-  .examples { justify-content: space-between; gap: .25rem; padding: .7rem .8rem }
-  .examples button { border: 0; font-size: .76rem; padding: .41rem .33rem }
-  .under { font-size: .75rem; padding: .65rem .15rem 0 }
   .features, .install, footer { width: 88% }
   .code pre { font-size: .81rem; padding: 1rem; white-space: pre-wrap; overflow-wrap: anywhere }
   .links { gap: .75rem; font-size: .81rem }
@@ -231,10 +155,7 @@ footer .brand { margin-right: auto; font-size: 1.65rem; color: var(--ink) }
   .tools { gap: .7rem }
   .github { padding-left: .7rem }
   .bar { gap: 1rem }
-  .examples { display: grid; grid-template-columns: 1fr 1fr }
   .button { font-size: .84rem; padding-inline: .77rem }
-  .under { align-items: end }
-  #result { height: 9.6em }
   .features a { padding-left: 2.55rem !important }
 }
 @media (prefers-reduced-motion: no-preference) {

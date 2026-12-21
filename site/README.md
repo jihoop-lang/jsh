@@ -18,7 +18,6 @@ use siblings named `jihoop` and `folio`. From the root of the jsh repository, ru
 ./dev test
 ./dev site
 ./tests/site
-node tests/preview.mjs
 # Install the current Folio CLI with jpm install folio to preview the site.
 FOLIO_PORT=8000 folio serve out/site/dist
 ```
@@ -28,19 +27,8 @@ Use Jihoop Script and Node.js 20+ for the checks. The optional browser suite
 uses `playwright-core` and `axe-core`. Put those modules on `NODE_PATH` and
 set `BROWSER` to a Chromium executable. Run `node tests/browser.cjs` to
 serve a temporary local `/jsh/` site and test viewport sizes, keyboard actions,
-preview edits, search, localization, themes and accessibility. Setting
+installation commands, search, localization, themes and accessibility. Setting
 `BASE_URL=https://jihoop-lang.github.io/jsh/` runs it against Pages.
-
-## Preview implementation
-
-[preview.jhp](preview.jhp) imports the native parser and includes the same
-expansion and plan rendering code used by `jsh --plan`. The wasm32 target
-selects [a read-only example workspace](../src/system.wasm32.jhp).
-There is no command launcher in the browser entry point. The
-[worker](public/preview-worker.mjs) loads the module once and creates a new
-instance for each edit. Its [small WASI host](public/plan.mjs) supplies only
-argument handling, output, descriptor close and exit. The preview test checks
-the import list and compares plans with native jsh in a disposable directory.
 
 ## Assets
 

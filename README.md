@@ -2,7 +2,7 @@
 
 [The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
 
-[Try the planner](https://jihoop-lang.github.io/jsh/#preview) ·
+[Website](https://jihoop-lang.github.io/jsh/) ·
 [Manual](https://jihoop-lang.github.io/jsh/docs/) ·
 [한국어](README.ko.md) ·
 [Linux downloads](https://jihoop-lang.github.io/jsh/#install)
@@ -16,10 +16,14 @@ To run or check `.jhps` files, put `jihoop-script` on `PATH` or set `JIHOOP_SCRI
 
 ## Install with jpm
 
-With [jpm](https://github.com/jihoop-lang/jpm) and jihoop installed, run
-`jpm sync` followed by `jpm install jsh`. Add the jpm bin directory to
-your PATH. With [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
-installed, try a word counter compiled from a Script program.
+[Install jpm](https://jihoop-lang.github.io/jpm/) and make sure Git and jpm are on your `PATH`. Start a new shell without changing your login shell.
+
+```sh
+jpm install jsh
+jsh
+```
+
+With Jihoop Script installed, try a word counter.
 
 ```sh
 jpm install jtop
@@ -101,7 +105,7 @@ reproducible workloads, including time to the first interactive command output.
 
 The [English](docs/README.md) and [Korean](docs/ko/README.md) manuals,
 [website](site/README.md) and [Pages workflow](.github/workflows/pages.yml)
-live in this repository. The browser uses the same command planner compiled to WebAssembly.
+live in this repository.
 
 [Apache-2.0](LICENSE). Two [vendored TUI modules](vendor/tui/README.md)
 support the offline build. Font licenses are included with the site assets.

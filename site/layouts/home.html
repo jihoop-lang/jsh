@@ -7,7 +7,7 @@
   <meta name="description" content="A native Linux shell written in jihoop. Preview file writes and expanded arguments, inspect each pipeline stage and search history by directory.">
   <meta name="theme-color" content="#07092e">
   <meta property="og:title" content="jsh · Jihoop Shell">
-  <meta property="og:description" content="Preview a command before it runs. Find the stage that failed. Try the jsh planner in your browser.">
+  <meta property="og:description" content="Preview a command before it runs. Find the stage that failed.">
   <meta property="og:image" content="https://jihoop-lang.github.io/jsh/assets/night.webp">
   <link rel="icon" href="assets/rabbit.svg">
   <link rel="preload" href="assets/night.webp" as="image">
@@ -24,7 +24,6 @@
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h2"/></symbol>
     <symbol id="tick" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
-    <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7"/></symbol>
     <symbol id="earth" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></symbol>
     <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 6 7-6 7m9 0h7"/></symbol>
     <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="10" r="2.5"/><path d="M6 7.5v9M6 8c0 7 10 8 12 4.5"/></symbol>
@@ -50,48 +49,14 @@
       <div class="wrap hero">
         <section class="intro">
           <p class="eyebrow"><svg aria-hidden="true"><use href="#terminal"/></svg>Jihoop Shell <span>v{{version}}</span></p>
-          <h1><span data-ko="실행하기 전에">See it before</span><br><em data-ko="미리 보세요.">you run it.</em></h1>
+          <h1><span data-ko="실행하기 전에">See it before</span> <em data-ko="미리 보세요.">you run it.</em></h1>
           <p class="summary" data-ko="jihoop으로 만든 Linux 셸입니다. 어떤 파일을 덮어쓸지 미리 보고 파이프라인에서 실패한 명령을 바로 찾으세요.">A native Linux shell written in jihoop. Preview file writes before pressing Enter and find the command that failed in a pipeline.</p>
           <div class="actions">
             <a class="button primary" href="#install"><svg aria-hidden="true"><use href="#down"/></svg><span data-ko="jsh 설치하기">Get jsh</span></a>
             <a class="button" href="{{book}}"><svg aria-hidden="true"><use href="#book"/></svg><span data-ko="문서 읽기">Read the docs</span></a>
           </div>
         </section>
-        <section id="preview" class="demo" aria-labelledby="demo-title">
-          <div class="window">
-            <div class="titlebar">
-              <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
-              <h2 id="demo-title">jsh <span>~/project</span></h2>
-              <span class="live" data-ko="실시간 미리보기">Live preview</span>
-            </div>
-            <div class="screen">
-              <div class="screen-label">
-                <label for="line" data-ko="명령을 편집해 보세요">Edit this command</label>
-                <button id="reset-line" class="icon-button" aria-label="Reset command" data-ko-label="명령 초기화" hidden><svg aria-hidden="true"><use href="#reset"/></svg></button>
-              </div>
-              <div class="command">
-                <span aria-hidden="true">❯</span>
-                <textarea aria-describedby="local" spellcheck="false" rows="1" maxlength="2048" autocomplete="off" autocorrect="off" autocapitalize="none" id="line" wrap="soft" readonly>cat logs/*.log | sort > report.txt</textarea>
-              </div>
-              <div class="screen-label"><span data-ko="실행 계획">Execution plan</span><kbd>Ctrl G</kbd></div>
-              <pre id="result" role="status" aria-live="polite" aria-atomic="true">1  /usr/bin/cat 'logs/api.log' 'logs/web.log' |
-2  /usr/bin/sort
-   stdout  overwrite 'report.txt'</pre>
-              <noscript>Enable JavaScript for the editable preview.</noscript>
-            </div>
-            <div class="examples" role="group" aria-label="Examples" data-ko-label="예제">
-              <button data-line="cat logs/*.log | sort > report.txt" aria-pressed="true" data-ko="파이프">Pipeline</button>
-              <button data-line="sort < notes.md > ./notes.md" aria-pressed="false" data-ko="같은 파일">Same file</button>
-              <button data-line='echo "$USER" "$PWD"' aria-pressed="false" data-ko="변수">Variables</button>
-              <button data-line='echo "$(date)" >> report.txt' aria-pressed="false" data-ko="명령 치환">Substitution</button>
-            </div>
-          </div>
-          <div class="under">
-            <span id="local" data-ko="예제 파일만 사용하며 명령은 실행하지 않습니다.">Sample files only. No commands run.</span>
-            <button id="files" aria-controls="workspace" aria-expanded="false" data-ko="파일 목록">View files</button>
-          </div>
-          <div id="workspace" hidden><code>logs/api.log &nbsp; logs/web.log &nbsp; src/main.jhp &nbsp; src/colors.jhp &nbsp; notes.md &nbsp; report.txt</code></div>
-        </section>
+
       </div>
     </div>
     <section class="wrap features" aria-label="Shell features" data-ko-label="주요 기능">
@@ -117,22 +82,14 @@
     <section class="wrap install" id="install">
       <div>
         <h2 data-ko="Linux에서 시작하기">Try jsh on Linux</h2>
-        <p data-ko="빈 폴더에서 실행 파일을 내려받아 체크섬을 확인한 후 셸을 열어 보세요. 기본 셸 설정은 그대로 유지됩니다.">In an empty directory, download the binary, check its digest and start a private session. Your login shell stays the same.</p>
-        <a class="guide" href="{{book}}install/"><span data-ko="설치와 소스 빌드">Installation and source builds</span> <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <p data-ko="jpm으로 jsh를 설치하고 새 셸을 여세요. 기존 로그인 셸은 그대로 유지됩니다.">Install jsh with jpm and open a new session. Your login shell stays the same.</p>
+        <a class="guide" href="https://jihoop-lang.github.io/jpm/"><span data-ko="jpm 설치하기">Install jpm</span> <svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <div class="download">
         <div class="code">
           <div class="code-bar"><span>sh · Linux</span><button id="copy-code" hidden><svg aria-hidden="true"><use href="#copy"/></svg><span data-ko="복사">Copy</span></button></div>
-          <pre tabindex="0"><code id="install-code">(
-  set -eu
-  base=https://jihoop-lang.github.io/jsh/downloads
-  file="jsh-$(uname -m)-linux"
-  curl -fLO "$base/$file"
-  curl -fsSL "$base/SHA256SUMS" |
-    sha256sum --check --ignore-missing
-  chmod u+x "$file"
-  "./$file" --private --no-config
-)</code></pre>
+          <pre tabindex="0"><code id="install-code">jpm install jsh
+jsh</code></pre>
         </div>
         <div class="links">
           <a href="downloads/jsh-x86_64-linux" download><svg aria-hidden="true"><use href="#down"/></svg>x86-64</a>
@@ -147,7 +104,7 @@
     <a href="{{book}}reference/" data-ko="명령어 참고서">Reference</a>
     <a href="https://github.com/jihoop-lang/jsh">GitHub</a>
     <a href="LICENSE.txt">Apache 2.0</a>
-    <a href="https://jihoop-lang.github.io/jihoop/">jihoop</a>
+    <a href="https://jihoop-lang.github.io/" data-ko="Jihoop 프로젝트">The Jihoop Project</a>
     <a href="https://github.com/jihoop-lang/folio" data-ko="Folio로 제작">Built with Folio</a>
   </footer>
 </body>

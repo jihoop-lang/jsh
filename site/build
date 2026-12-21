@@ -10,6 +10,7 @@ work=$(mktemp -d "$base/build.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 folio=${FOLIO_DIR:-../folio}
+if [ -z "${FOLIO_DIR:-}" ] && [ ! -d "$folio" ]; then folio=../../folio; fi
 if [ ! -f "$folio/src/main.jhp" ]; then
     echo 'Set FOLIO_DIR to a Folio checkout. See site/README.md.' >&2
     exit 1
@@ -19,12 +20,11 @@ mkdir -p "$dest/downloads"
 version=$(awk -F'"' '/^ *version / {print $2}' jihoop.jihoop)
 "$JIHOOP" build --offline -O3 "$folio/src/main.jhp" -o "$work/folio"
 "$work/folio" build site/folio.toml --runtime "$folio/runtime" --out "$dest" --release "$version"
-"$JIHOOP" build --offline -O3 --target wasm32 site/preview.jhp -o "$dest/preview.wasm"
 for arch in x86_64 aarch64; do
     "$JIHOOP" build --offline -O3 --target "$arch" src/main.jhp -o "$dest/downloads/jsh-$arch-linux"
 done
 cp LICENSE "$dest/LICENSE.txt"
-chmod 644 "$dest/preview.wasm" "$dest/downloads/"jsh-*
+chmod 644 "$dest/downloads/"jsh-*
 (cd "$dest/downloads" && sha256sum jsh-*-linux > SHA256SUMS)
 if [ -d "$base/dist" ]; then mv "$base/dist" "$work/old"; fi
 mv "$dest" "$base/dist"

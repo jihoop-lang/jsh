@@ -5,6 +5,15 @@ External programs such as `ls`, `tr` and `git` come from your `PATH`.
 
 To run or check `.jhps` files, put `jihoop-script` on `PATH` or set `JIHOOP_SCRIPT` to its absolute path. The interactive shell works without it.
 
+## Install with jpm
+
+[Install jpm](https://jihoop-lang.github.io/jpm/) and make sure Git and jpm are on your `PATH`. Start a new shell without changing your login shell.
+
+```sh
+jpm install jsh
+jsh
+```
+
 ## Try a private session
 
 Use a new, empty directory and a POSIX-style host shell such as bash or zsh. The commands below need `curl` and GNU `sha256sum`. If you use fish, first open `sh`. The files come from the latest successful main build.
@@ -78,12 +87,9 @@ Use `source ~/.config/jsh/config.jhps` to reload the default file. Start `jsh --
 
 Run existing bash, zsh and fish scripts with their original interpreter. jsh has its own expansion rules and function syntax. It does not read other shells’ startup files or implement the full POSIX shell language. Keep it as an additional shell while you try it.
 
-## Install with jpm
+## Jihoop Script tools
 
-With [jpm](https://github.com/jihoop-lang/jpm) and jihoop installed, run
-`jpm sync` followed by `jpm install jsh`. Add the jpm bin directory to
-your PATH. With [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
-installed, try a word counter compiled from a Script program.
+With Jihoop Script installed, try a word counter.
 
 ```sh
 jpm install jtop

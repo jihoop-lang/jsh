@@ -2,7 +2,7 @@
 
 [Jihoop 프로젝트](https://jihoop-lang.github.io/ko/) · [기여 안내](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.ko.md)
 
-[브라우저에서 미리보기](https://jihoop-lang.github.io/jsh/?lang=ko#preview) ·
+[홈페이지](https://jihoop-lang.github.io/jsh/?lang=ko) ·
 [한국어 문서](https://jihoop-lang.github.io/jsh/docs/ko/) ·
 [English](README.md) ·
 [Linux 다운로드](https://jihoop-lang.github.io/jsh/?lang=ko#install)
@@ -15,10 +15,14 @@ Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패�
 
 ## jpm으로 설치하기
 
-[jpm](https://github.com/jihoop-lang/jpm)과 jihoop을 설치한 뒤
-`jpm sync`와 `jpm install jsh`를 차례로 실행하고 jpm의 bin 디렉터리를
-PATH에 추가하세요. [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)가
-있으면 스크립트를 컴파일한 단어 집계 도구도 함께 써 볼 수 있습니다.
+[jpm](https://jihoop-lang.github.io/jpm/?lang=ko)을 설치하고 Git과 jpm이 `PATH`에 있는지 확인하세요. 아래 명령으로 새 셸을 엽니다. 로그인 셸은 변경되지 않습니다.
+
+```sh
+jpm install jsh
+jsh
+```
+
+Jihoop Script가 있으면 단어 집계 도구도 써 보세요.
 
 ```sh
 jpm install jtop
@@ -98,7 +102,6 @@ cd jsh
 
 [한국어 문서](docs/ko/README.md), [영어 문서](docs/README.md), [웹사이트](site/README.md)와
 [Pages 배포 설정](.github/workflows/pages.yml)을 이 저장소에서 함께 관리합니다.
-브라우저도 같은 실행 계획 코드를 WebAssembly로 컴파일해 사용합니다.
 
 [Apache-2.0](LICENSE)으로 배포합니다. 오프라인 빌드에 필요한 [TUI 모듈 두 개](vendor/tui/README.md)를 포함합니다.
 글꼴 라이선스는 사이트의 글꼴 파일과 함께 있습니다.

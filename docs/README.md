@@ -2,7 +2,6 @@
 
 jsh is a native Linux shell written in [jihoop](https://jihoop-lang.github.io/jihoop/).
 Its editor can show the arguments and files a pipeline will use while you type.
-Try the [browser preview](https://jihoop-lang.github.io/jsh/?lang=en#preview) with sample files.
 
 ## First session
 

@@ -8,7 +8,7 @@ In the editor, **Ctrl-G** opens a live plan. The standalone form below is useful
 jsh --plan 'cat logs/*.log | sort > report.txt'
 ```
 
-The [online preview](https://jihoop-lang.github.io/jsh/?lang=en#preview) has two log files and an existing report. It displays this plan.
+In a directory with two log files and an existing report, the plan looks like this.
 
 ```text
 1  /usr/bin/cat 'logs/api.log' 'logs/web.log' |
@@ -35,8 +35,6 @@ The output action shows `overwrite './notes.md' [also input]`. jsh checks all ex
 jsh reads the current variables, command paths and directory entries. It does not run programs, evaluate `$(...)`, perform assignments, change directories or open redirection targets for writing. Command substitutions stay visible as deferred work. Control flow is marked without walking its branches.
 
 Each line of a multi-command preview uses the original state. For example, `cd src; echo *` lists matches from the current directory. Files can change between preview and execution. A plan shows shell redirections, not what an external program such as `rm` might do. Expanded values can include secrets.
-
-The browser uses the jsh parser and planner compiled to WebAssembly. Its example directory is `/home/demo/project`. It accepts up to 2,048 UTF-8 bytes per edit and has no access to your local files or programs.
 
 ## Find a hidden failure
 
