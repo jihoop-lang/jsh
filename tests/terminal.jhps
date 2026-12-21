@@ -1,8 +1,7 @@
 // Run in a private HOME. The test-only package pins tui independently of jsh.
-import "@std/testing.jhps" { run_checked }
-import "@tui/testing/terminal.jhps" { send, pipe_ends, frame_reader }
-import "@tui/testing/pty.jhp" { master_fd, slave_fd, resize, modes, controlling,
-    foreground_group, spawn_piped, send_signal, finished, close_fd }
+import "@std/testing.jhps" { run_checked, with_cleanup }
+import "@tui/testing/terminal.jhps" { send, frame_reader, terminal_pair, piped_child, track_child, wait_child }
+import "@tui/testing/pty.jhp" { resize, modes, controlling, foreground_group, send_signal }
 import "@std/re.jhps" as re
 
 let open_prompt = b"\x1b[?2004h"
@@ -55,60 +54,39 @@ fn foreground(cmd, interrupt) {
     result
 }
 fn wait_exit(code) {
-    let deadline = monotonic_ns() + 3000000000
-    var status = finished(pid)
-    while status == -1 {
-        assert(monotonic_ns() < deadline, "shell did not exit")
-        sleep_ms(5)
-        status = finished(pid)
-    }
+    let status = wait_child(pid, 3000)
     pid = -1
     assert(status == code << 8, "unexpected wait status {status}")
 }
-fn cleanup() {
-    if pid > 0 {
-        send_signal(pid, 9)
-        while finished(pid) == -1 { sleep_ms(1) }
-    }
-    close_fd(fd)
-}
 fn streaming() {
     fixture()
-    let child_input, writer = pipe_ends()
-    let reader, child_output = pipe_ends()
-    fd = reader
-    take_until = frame_reader(fd, 3000)
-    pid = spawn_piped(child_input, child_output)
-    assert(pid > 0)
-    close_fd(child_input)
-    close_fd(child_output)
-    try {
+    with_cleanup(fn(defer) {
+        let child, reader, writer, close_writer = piped_child(defer)
+        fd = reader
+        pid = child
+        take_until = frame_reader(fd, 3000)
         send(writer, b"echo streaming\n")
         assert(take_until(b"\n") == b"streaming\n")
-        close_fd(writer)
+        close_writer()
         wait_exit(0)
-    } catch e { cleanup(); throw str(e) }
-    close_fd(fd)
+    })
 }
 fn session(test, flags = "", status = 0, extra = "") {
     fixture(flags, extra)
-    fd = master_fd()
-    let slave = slave_fd(fd)
-    assert(fd >= 0 && slave >= 0 && resize(slave, 96, 24) == 0)
-    saved = attrs()
-    take_until = frame_reader(fd, 3000)
-    pid = controlling(slave)
-    assert(pid > 0)
-    close_fd(slave)
-    try {
+    with_cleanup(fn(defer) {
+        let master, slave, close_slave = terminal_pair(defer, 96, 24)
+        fd = master
+        saved = attrs()
+        take_until = frame_reader(fd, 3000)
+        pid = track_child(defer, controlling(slave))
+        close_slave()
         take_until(open_prompt)
         let initial = plain(take_until(drawn))
         assert((modes(fd, 1) & (11 << 32)) == 0)
         test(initial)
         wait_exit(status)
         assert(attrs() == saved, "terminal settings leaked")
-    } catch e { cleanup(); throw str(e) }
-    close_fd(fd)
+    })
 }
 fn editor(initial) {
     assert("Ctrl-G" in initial)
