@@ -18,6 +18,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: jihoop-lang/jbuild@c24be3a69754d51372aedb0124c30f4f56f32a17
+      - uses: jihoop-lang/jbuild@4ce73d6a35ca7915700a880d76555fc5e2674787
         with:
           release: 'true'
