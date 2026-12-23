@@ -1,10 +1,10 @@
 build {
-    exec "${jihoop}" "build" "--offline" "-O3"
+    exec "${jihoop}" "build" "--offline" "-O0"
 }
 
 target binaries "Compile both optimization levels for command and PTY tests" {
     needs build
-    exec "${jihoop}" "build" "--offline" "-O0" "-o" "out/jsh-debug"
+    exec "${jihoop}" "build" "--offline" "-O3" "-o" "out/jsh-optimized"
 }
 
 target terminal "Fetch the locked terminal test library" {
@@ -13,13 +13,13 @@ target terminal "Fetch the locked terminal test library" {
 }
 
 target bench "Compare startup and PTY timings with installed shells" {
-    needs build
+    needs binaries
     exec "${script}" "build" "testing/bench.jhps" "-o" "${work}/bench"
     cwd "${work}"
-    exec "./bench" "${bin}" args
+    exec "./bench" "${root}/out/jsh-optimized" args
 }
 
-target site "Build the manual and both Linux downloads" {
+target site "Preview the manual and build Linux downloads on GitHub Actions" {
     needs build
     env "JIHOOP" "${jihoop}"
     exec "./site/build"

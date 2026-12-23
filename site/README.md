@@ -22,6 +22,8 @@ FOLIO_PORT=8000 folio serve out/site/dist
 ```
 
 The generated site is in `out/site/dist`. Visit `http://127.0.0.1:8000/`.
+The local preview links to the published downloads. The Pages workflow
+uses `jbuild stage` to prepare both Linux binaries and checksums in CI.
 Use Jihoop Script and Node.js 20+ for the checks. The optional browser suite
 uses `playwright-core` and `axe-core`. Put those modules on `NODE_PATH` and
 set `BROWSER` to a Chromium executable. Run `jbuild test browser` to

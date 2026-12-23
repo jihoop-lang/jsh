@@ -1,5 +1,5 @@
 group cli "Shell flags and standard input" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before { use shell }
     test version "Print the release version" {
         exec "${root}/out/${variant}" "--version"
@@ -56,7 +56,7 @@ group cli "Shell flags and standard input" {
 }
 
 group expressions "Exit status, arithmetic, parameters and quoting" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before { use shell }
     each {
         exec "${root}/out/${variant}" "-c" "${source}" expect
@@ -92,7 +92,7 @@ y'` stdout "ab\nx\ny\n" timeout 5
 }
 
 group pipelines "Concurrent pipelines and background jobs" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before { use shell }
     each {
         exec "${root}/out/${variant}" "-c" "${source}" expect
@@ -112,7 +112,7 @@ group pipelines "Concurrent pipelines and background jobs" {
 }
 
 group redirect "Descriptor ordering, restoration and here strings" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before { use shell }
     each {
         exec "${root}/out/${variant}" "-c" "${source}" expect
@@ -133,7 +133,7 @@ group redirect "Descriptor ordering, restoration and here strings" {
 }
 
 group environment "Environment updates, aliases and command lookup" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before { use shell }
     each {
         exec "${root}/out/${variant}" "-c" "${source}" expect
@@ -154,7 +154,7 @@ group environment "Environment updates, aliases and command lookup" {
 }
 
 group globs "Globbing over visible, hidden, escaped and Unicode names" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before { use files }
     each {
         exec "${root}/out/${variant}" "-c" "${source}" expect
@@ -171,7 +171,7 @@ group globs "Globbing over visible, hidden, escaped and Unicode names" {
 }
 
 group recursive "Recursive globs and symlink cycles" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before { use files }
     each {
         exec "mkdir" "a/sub"
@@ -186,7 +186,7 @@ group recursive "Recursive globs and symlink cycles" {
 }
 
 group control "Conditions, loops, compound commands and functions" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before { use shell }
     each {
         exec "${root}/out/${variant}" "-c" "${source}" expect
@@ -213,7 +213,7 @@ group control "Conditions, loops, compound commands and functions" {
 }
 
 group syntax "Reject malformed input before executing a preceding command" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before { use shell }
     each {
         exec "${root}/out/${variant}" "-c" "touch should-not-exist; ${source}" expect

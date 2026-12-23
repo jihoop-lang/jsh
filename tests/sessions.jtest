@@ -1,5 +1,5 @@
 group process "Process groups, working directories and command search" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before {
         use invoke
     }
@@ -57,7 +57,7 @@ group process "Process groups, working directories and command search" {
 }
 
 group plan "Preview expansion, writes and deferred commands without evaluation" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before {
         use invoke
         write "keep" "unchanged"
@@ -110,7 +110,7 @@ group plan "Preview expansion, writes and deferred commands without evaluation" 
 }
 
 group scripts "Jihoop Script execution and atomic settings" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before {
         use invoke
         prelude `environment.JIHOOP_SCRIPT = runtime`
@@ -190,7 +190,7 @@ group scripts "Jihoop Script execution and atomic settings" {
 }
 
 group login "Profiles, PATH order and runtime fallback" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before {
         use invoke
         exec "mkdir" "-p" ".local/bin" "config/jsh"

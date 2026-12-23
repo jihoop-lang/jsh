@@ -97,7 +97,9 @@ jsh.bind_alt("g", "git status -sb")
 `PATH`에 없는 경로만 앞에 추가합니다. 다른 도구 경로가 필요하면 목록을
 직접 편집하세요. 기존 항목의 순서는 유지합니다.
 
-jpm으로 설치했다면 일반 사용자로 아래 명령을 실행하세요. [설치 도구](https://github.com/jihoop-lang/jsh/blob/main/install-login)는 시스템에 실행 파일을 복사하고 `/etc/shells`에 등록할 때만 sudo를 사용합니다. 계정 설정은 그대로 유지합니다.
+로그인 셸 설치 도구는 소스 저장소에 있습니다. 바이너리만 설치해 `jpm path jsh`로
+소스 경로를 찾을 수 없으면 먼저 `jpm update jsh --source`를 실행하세요.
+일반 사용자로 아래 명령을 실행하세요. [설치 도구](https://github.com/jihoop-lang/jsh/blob/main/install-login)는 시스템에 실행 파일을 복사하고 `/etc/shells`에 등록할 때만 sudo를 사용합니다. 계정 설정은 그대로 유지합니다.
 
 ```sh
 "$(jpm path jsh)/install-login"

@@ -95,7 +95,9 @@ The example profile prepends existing `~/.elan/bin`, `~/.cargo/bin` and
 `~/bin` directories only when missing from `PATH`. Edit that list to opt in
 to any other tool directories. Existing entries keep their order.
 
-For a jpm installation, run these commands as your regular user. The [installer](https://github.com/jihoop-lang/jsh/blob/main/install-login) uses sudo to copy the binary and register it in `/etc/shells`. It leaves your account unchanged.
+The login installer lives in the source checkout. If `jpm path jsh` reports
+that only a binary is installed, run `jpm update jsh --source` first.
+Run these commands as your regular user. The [installer](https://github.com/jihoop-lang/jsh/blob/main/install-login) uses sudo to copy the binary and register it in `/etc/shells`. It leaves your account unchanged.
 
 ```sh
 "$(jpm path jsh)/install-login"

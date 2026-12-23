@@ -60,6 +60,10 @@ pub fn target(file, url) {
     assert(url != "", file)
     if url.starts_with(repo) { assert(is_file(url[len(repo):]), url) }
     if url.starts_with("https://") && !url.starts_with(base) { return null }
+    if env("GITHUB_ACTIONS") != "true" && url.starts_with(base + "downloads/") {
+        assert(url[len(base):] in ["downloads/SHA256SUMS", "downloads/jsh-aarch64-linux", "downloads/jsh-x86_64-linux"])
+        return null
+    }
     assert(url.starts_with(base) || !url.starts_with("/") && !(":" in url.split_once("/")[0]), url)
     let local = if url.starts_with(base) { url[len(base):] } else { url }
     let location, fragment = local.split_once("#")

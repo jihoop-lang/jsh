@@ -68,25 +68,31 @@ group site "Manual, examples and Linux downloads" optional {
             assert(checked([binary, "-c", 'source "$1"; alias gs', "demo", path.absolute("examples/config.jhps")]).trim() == "git status -sb")
         `
     }
-    test downloads "Check hashes and ELF images for both releases and run the host download" {
+    test downloads "Link to published downloads locally and check both Linux builds in CI" {
         script `
             import "@std/testing.jhps" { image_code_size }
             let downloads = site + "/downloads"
-            let hashes = {name: digest for digest, name in read_text(downloads + "/SHA256SUMS").trim().split("\n").map(split)}
-            assert(sorted(hashes.keys()) == ["jsh-aarch64-linux", "jsh-x86_64-linux"])
-            for arch in ["x86_64", "aarch64"] {
-                let name = "jsh-{arch}-linux"
-                let source = path.absolute("{downloads}/{name}")
-                let data = read_bytes(source)
-                assert(image_code_size(data, arch) > 0)
-                assert(checked(["sha256sum", source]).split()[0] == hashes[name])
-                assert("downloads/" + name in home.links)
-                if arch == checked(["uname", "-m"]).trim() {
-                    let exe = env("JBUILD_TMP") + "/" + name
-                    write_bytes(exe, data)
-                    checked(["chmod", "700", exe])
-                    assert(checked([exe, "--version"]) == "jsh {version}\n")
-                    assert(checked([exe, "-c", "echo hello | tr a-z A-Z"]) == "HELLO\n")
+            for name in ["jsh-x86_64-linux", "jsh-aarch64-linux", "SHA256SUMS"] {
+                assert("https://jihoop-lang.github.io/jsh/downloads/" + name in home.links)
+            }
+            if env("GITHUB_ACTIONS") != "true" {
+                assert(!exists(downloads))
+            } else {
+                let hashes = {name: digest for digest, name in read_text(downloads + "/SHA256SUMS").trim().split("\n").map(split)}
+                assert(sorted(hashes.keys()) == ["jsh-aarch64-linux", "jsh-x86_64-linux"])
+                for arch in ["x86_64", "aarch64"] {
+                    let name = "jsh-{arch}-linux"
+                    let source = path.absolute("{downloads}/{name}")
+                    let data = read_bytes(source)
+                    assert(image_code_size(data, arch) > 0)
+                    assert(checked(["sha256sum", source]).split()[0] == hashes[name])
+                    if arch == checked(["uname", "-m"]).trim() {
+                        let exe = env("JBUILD_TMP") + "/" + name
+                        write_bytes(exe, data)
+                        checked(["chmod", "700", exe])
+                        assert(checked([exe, "--version"]) == "jsh {version}\n")
+                        assert(checked([exe, "-c", "echo hello | tr a-z A-Z"]) == "HELLO\n")
+                    }
                 }
             }
         `

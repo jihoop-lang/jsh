@@ -1,0 +1,23 @@
+name: Publish Linux packages
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: jihoop-lang/jbuild@c24be3a69754d51372aedb0124c30f4f56f32a17
+        with:
+          release: 'true'

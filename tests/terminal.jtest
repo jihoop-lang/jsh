@@ -1,5 +1,5 @@
 group terminal "Interactive editing, history, job control and login" {
-    matrix "jsh-debug" "jsh"
+    matrix "jsh" "jsh-optimized"
     before {
         needs binaries
         needs terminal

@@ -28,7 +28,7 @@ jobs:
           ref: 998720f0dc8afb5ce5004acb583bd08d47dc7b8e
           path: out/folio
           persist-credentials: false
-      - uses: jihoop-lang/jbuild@3feaf11598292cc42145a9fca69797452fa9f566 # 0.1.0
+      - uses: jihoop-lang/jbuild@c24be3a69754d51372aedb0124c30f4f56f32a17
       - name: Test both optimization levels in a controlling terminal
         run: jbuild test
       - name: Verify the manuals, links, examples and downloads

@@ -69,6 +69,9 @@ failure. [How previews and pipeline reports work](docs/pipelines.md).
 
 ## Start a session
 
+`jpm install jsh` selects a matching GitHub release or builds from source
+with jbuild. Use `--binary` or `--source` to require a method.
+
 Download a [standalone binary and checksums](https://jihoop-lang.github.io/jsh/#install)
 for Linux x86-64 or AArch64, or use a current jihoop source build. The build driver
 uses `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop` or `jihoop` on `PATH`.
@@ -109,13 +112,14 @@ jbuild run bench -- --runs 61
 
 Install [Jihoop Script](https://github.com/jihoop-lang/jihoop-script) for the test harness.
 Browse [the plan](build.jbuild) with `jbuild test --list`.
-The tests run both debug and optimized builds with isolated home directories
-and controlling terminals. The [benchmarks](docs/benchmarks.md) compare small,
+Tests run the development build `out/jsh` and the optimized `out/jsh-optimized`
+with isolated home directories and controlling terminals. The [benchmarks](docs/benchmarks.md) compare small,
 reproducible workloads, including time to the first interactive command output.
 
 The [English](docs/README.md) and [Korean](docs/ko/README.md) manuals,
 [website](site/README.md) and [Pages workflow](.github/workflows/pages.yml)
-live in this repository.
+live in this repository. Local site previews link to published downloads.
+Only CI prepares both Linux downloads.
 
 [Apache-2.0](LICENSE). Two [vendored TUI modules](vendor/tui/README.md)
 support the offline build. Font licenses are included with the site assets.
