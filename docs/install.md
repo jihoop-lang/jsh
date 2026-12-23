@@ -91,6 +91,10 @@ Try `jsh -l --private` first. Login mode prepends `$JPM_PREFIX/bin` (default `~/
 
 At login jsh reads [profile.jhps](https://github.com/jihoop-lang/jsh/blob/main/examples/profile.jhps) from the same directory as `config.jhps`. Interactive sessions then read `config.jhps`. Startup files receive empty standard input. A failing file is skipped. Bash startup files do not run. Check environment variables and commands needed for desktop or remote sessions before switching.
 
+The example profile prepends existing `~/.elan/bin`, `~/.cargo/bin` and
+`~/bin` directories only when missing from `PATH`. Edit that list to opt in
+to any other tool directories. Existing entries keep their order.
+
 For a jpm installation, run these commands as your regular user. The [installer](https://github.com/jihoop-lang/jsh/blob/main/install-login) uses sudo to copy the binary and register it in `/etc/shells`. It leaves your account unchanged.
 
 ```sh

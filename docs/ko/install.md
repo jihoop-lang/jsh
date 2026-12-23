@@ -93,6 +93,10 @@ jsh.bind_alt("g", "git status -sb")
 
 로그인할 때는 `config.jhps`와 같은 디렉터리의 [profile.jhps](https://github.com/jihoop-lang/jsh/blob/main/examples/profile.jhps)를 먼저 읽습니다. 대화형 세션에서만 `config.jhps`도 읽습니다. 시작 파일의 표준 입력은 비어 있습니다. 설정에 오류가 있으면 해당 파일을 건너뜁니다. Bash의 시작 파일은 실행되지 않습니다. 데스크톱이나 원격 로그인에 필요한 환경 변수와 명령이 동작하는지 확인하세요.
 
+예제 프로필은 `~/.elan/bin`, `~/.cargo/bin`, `~/bin` 중 실제로 존재하고
+`PATH`에 없는 경로만 앞에 추가합니다. 다른 도구 경로가 필요하면 목록을
+직접 편집하세요. 기존 항목의 순서는 유지합니다.
+
 jpm으로 설치했다면 일반 사용자로 아래 명령을 실행하세요. [설치 도구](https://github.com/jihoop-lang/jsh/blob/main/install-login)는 시스템에 실행 파일을 복사하고 `/etc/shells`에 등록할 때만 sudo를 사용합니다. 계정 설정은 그대로 유지합니다.
 
 ```sh

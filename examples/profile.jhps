@@ -4,7 +4,7 @@ import "@std/jsh.jhps" as jsh
 let home = env("HOME", "")
 let paths = env("PATH", "").split(":")
 let extra = []
-for suffix in [".elan/bin", ".cargo/bin", ".graft/profile/bin", "bin"] {
+for suffix in [".elan/bin", ".cargo/bin", "bin"] {
     let dir = home + "/" + suffix
     if home.starts_with("/") && is_dir(dir) && !(dir in paths) {
         extra.push(dir)

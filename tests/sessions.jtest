@@ -215,6 +215,14 @@ group login "Profiles, PATH order and runtime fallback" {
             invoke(["-l", "--no-config", "-c", "echo $DEMO"], "inherited\n")
             """ timeout 15
     }
+    test example "Add only missing directories selected in the example login profile" {
+        exec "cp" "${root}/examples/profile.jhps" "config/jsh/profile.jhps"
+        exec "mkdir" "-p" ".elan/bin" ".cargo/bin" "bin" ".graft/profile/bin"
+        script `
+            environment.PATH = "/usr/bin:{home}/.cargo/bin:/bin"
+            invoke(["-lc", "echo $PATH"], "{home}/.elan/bin:{home}/bin:{local}:{environment.PATH}\n")
+        `
+    }
     test path "Preserve an existing prefix and restore a missing PATH" {
         script """
             write_text(profile, `import "@std/jsh.jhps" as jsh
