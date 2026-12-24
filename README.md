@@ -127,7 +127,9 @@ reproducible workloads, including time to the first interactive command output.
 The [English](docs/README.md) and [Korean](docs/ko/README.md) manuals,
 [website](site/README.md) and [Pages workflow](.github/workflows/pages.yml)
 live in this repository. Local site previews link to published downloads.
-The Pages workflow prepares both Linux downloads and runs the macOS executable on Apple Silicon before publication.
+The Pages workflow builds all three downloads on Linux and checks each
+executable and checksum. It inspects the Apple Silicon Mach-O file and
+runs shell commands with the host Linux download.
 
 [Apache-2.0](LICENSE). Two [vendored TUI modules](vendor/tui/README.md)
 support the offline build. Font licenses are included with the site assets.

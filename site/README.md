@@ -23,7 +23,11 @@ FOLIO_PORT=8000 folio serve out/site/dist
 
 The generated site is in `out/site/dist`. Visit `http://127.0.0.1:8000/`.
 The local preview links to the published downloads. The Pages workflow
-uses `jbuild stage` to prepare Linux x86-64, Linux AArch64 and macOS arm64 binaries and checksums. The macOS job verifies the download's checksum and version, then runs previews, pipelines, a here-string and a background job before deployment.
+uses `jbuild stage` on Linux to prepare Linux x86-64, Linux AArch64 and
+macOS arm64 binaries and checksums. The [download test](../tests/site.jtest)
+checks all three images and their checksums, including the Apple Silicon
+Mach-O layout and entry point. It runs the version check, preview,
+pipeline, here-string and background job with the host Linux binary.
 The optional browser suite uses Node.js 20+, `playwright-core` and `axe-core`. Put those modules on `NODE_PATH` and
 set `BROWSER` to a Chromium executable. Run `jbuild test browser` to
 serve a temporary local `/jsh/` site and test viewport sizes, keyboard actions,

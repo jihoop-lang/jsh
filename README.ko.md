@@ -123,7 +123,9 @@ jbuild run bench -- --runs 61
 
 [한국어 문서](docs/ko/README.md), [영어 문서](docs/README.md), [웹사이트](site/README.md)와
 [Pages 배포 설정](.github/workflows/pages.yml)을 이 저장소에서 함께 관리합니다.
-로컬 미리보기는 이미 게시된 다운로드 파일에 연결합니다. Pages 워크플로는 Linux용 실행 파일 두 개를 만들고 배포 전에 macOS용 실행 파일을 Apple Silicon에서 실행합니다.
+로컬 미리보기는 이미 게시된 다운로드 파일에 연결합니다. Pages 워크플로는 Linux에서
+세 가지 다운로드 파일을 만들고 각각의 형식과 체크섬을 확인합니다. Apple Silicon용
+파일은 Mach-O 구조를 검사하고, 호스트용 Linux 파일로 셸 명령을 실행합니다.
 
 [Apache-2.0](LICENSE)으로 배포합니다. 오프라인 빌드에 필요한 [TUI 모듈 두 개](vendor/tui/README.md)를 포함합니다.
 글꼴 라이선스는 사이트의 글꼴 파일과 함께 있습니다.

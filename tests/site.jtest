@@ -94,7 +94,12 @@ group site "Manual, examples and native downloads" optional {
                         write_bytes(exe, data)
                         checked(["chmod", "700", exe])
                         assert(checked([exe, "--version"]) == "jsh {version}\n")
-                        assert(checked([exe, "-c", "echo hello | tr a-z A-Z"]) == "HELLO\n")
+                        let pipeline = "echo hello | tr a-z A-Z > greeting"
+                        assert("stdout  create" in checked([exe, "--plan", pipeline]))
+                        assert(!exists(env("JBUILD_TMP") + "/greeting"))
+                        assert(checked([exe, "-c", pipeline + "; cat <greeting"]) == "HELLO\n")
+                        let jobs = 'read v <<<hello; echo $(echo "$v"); false | true & wait %1; echo $PIPESTATUS'
+                        assert(checked([exe, "-c", jobs]) == "hello\n1 0\n")
                     }
                 }
             }
