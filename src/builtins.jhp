@@ -1,5 +1,6 @@
 fn help() {
-    println(`jsh  ·  Jihoop Shell
+    print(shell_version())
+    println(`  ·  Jihoop Shell
 
   Tab / Shift-Tab    complete a command, option, value, path or variable
   Right / Ctrl-F     accept the dim suggestion at the end
@@ -123,16 +124,20 @@ fn read_line(sh: *Shell, a: *Arena, key: *u8) -> i64 {
     let b = buffer(a)
     var code = 0
     var w = zeroed(sys.Watch)
-    if sh.interactive {
-        w = sys.watch()
-        if w.fd < 0 { return failure("read", w.fd) }
+    // Regular files never block waiting for a writer. At EOF, a Darwin
+    // vnode has no readable bytes to trigger the next EVFILT_READ.
+    let watched = sh.interactive && os_fd_info(0).kind != OS_REGULAR
+    if watched {
+        let status = sys.watch(&w)
+        if status < 0 { return failure("read", status) }
     }
     while true {
-        if sh.interactive {
+        if watched {
             let sig = sys.await_signal(&w, true)
-            if sig == 17 { jobs.poll(sh); continue }
+            if sig == sys.SIGCHLD { jobs.poll(sh); continue }
             if sig != 0 {
                 sys.unwatch(&w)
+                if sig < 0 { return failure("read", sig) }
                 if sig == 1 || sig == 15 { sh.exiting = true }
                 return 128 + sig
             }
@@ -145,7 +150,7 @@ fn read_line(sh: *Shell, a: *Arena, key: *u8) -> i64 {
         if b.len == 1048576 { code = complain("read", "line exceeds 1 MiB"); break }
         if c != 0 { push(b, c) }
     }
-    if sh.interactive { sys.unwatch(&w) }
+    if watched { sys.unwatch(&w) }
     env.set(&sh.vars, key, str(b), false)
     code
 }

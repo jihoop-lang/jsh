@@ -61,7 +61,7 @@ pub fn target(file, url) {
     if url.starts_with(repo) { assert(is_file(url[len(repo):]), url) }
     if url.starts_with("https://") && !url.starts_with(base) { return null }
     if env("GITHUB_ACTIONS") != "true" && url.starts_with(base + "downloads/") {
-        assert(url[len(base):] in ["downloads/SHA256SUMS", "downloads/jsh-aarch64-linux", "downloads/jsh-x86_64-linux"])
+        assert(url[len(base):] in ["downloads/SHA256SUMS", "downloads/jsh-aarch64-linux", "downloads/jsh-aarch64-macos", "downloads/jsh-x86_64-linux"])
         return null
     }
     assert(url.starts_with(base) || !url.starts_with("/") && !(":" in url.split_once("/")[0]), url)

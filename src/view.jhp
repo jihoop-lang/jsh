@@ -9,7 +9,6 @@ import "syntax.jhp" as syn
 import "runtime.jhp" as rt
 import "complete.jhp" as complete
 import "../vendor/tui/unicode.jhp" as uni
-import libjihoop.numbers { LINUX_O_NOFOLLOW }
 
 pub struct Editor {
     sh: *Shell, tty: term.Terminal, frame: *Arena, choices: *Arena
@@ -65,7 +64,7 @@ pub fn branch(a: *Arena, dir: *u8) -> *u8 {
         if sys.kind(repo) == sys.REGULAR { return "git" }
         let path = files.child(a, repo, "HEAD")
         if sys.kind(path) == sys.REGULAR {
-            let fd = sys.open_file(path, LINUX_O_NOFOLLOW | 0x800, 0)
+            let fd = sys.open_record(path, false)
             if fd < 0 { return "" }
             let data = sys.read_all(a, fd, 1024)
             os_close(fd)

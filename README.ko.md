@@ -5,9 +5,9 @@
 [홈페이지](https://jihoop-lang.github.io/jsh/?lang=ko) ·
 [한국어 문서](https://jihoop-lang.github.io/jsh/docs/ko/) ·
 [English](README.md) ·
-[Linux 다운로드](https://jihoop-lang.github.io/jsh/?lang=ko#install)
+[Linux와 macOS 다운로드](https://jihoop-lang.github.io/jsh/?lang=ko#install)
 
-jsh는 [jihoop](https://github.com/jihoop-lang/jihoop)으로 만든 실험적인 Linux용 네이티브 셸입니다.
+jsh 0.2.0은 [jihoop](https://github.com/jihoop-lang/jihoop)으로 만든 Linux와 macOS용 실험적 네이티브 셸입니다.
 Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패한 단계를 찾고, 지금 있는 디렉터리에서 썼던 명령을 검색할 수 있습니다.
 입력 편집, 명령 해석과 프로세스 실행을 jsh가 직접 처리합니다.
 
@@ -69,10 +69,13 @@ jsh -c 'false | true; why'
 ## 세션 시작하기
 
 `jpm install jsh`는 일치하는 GitHub 릴리스를 받거나 jbuild로 소스에서 빌드합니다.
-한 가지 방식만 쓰려면 `--binary`나 `--source`를 지정하세요.
+0.2.0 바이너리를 설치하려면 `jpm install jsh --tag v0.2.0 --binary`를 실행하세요.
 
-Linux x86-64 또는 AArch64용 [실행 파일과 체크섬](https://jihoop-lang.github.io/jsh/?lang=ko#install)을 내려받거나 현재 jihoop 소스 트리의 컴파일러로 빌드하세요.
+Linux(x86-64, AArch64) 또는 macOS(Apple Silicon)용 [실행 파일과 체크섬](https://jihoop-lang.github.io/jsh/?lang=ko#install)을 내려받을 수 있습니다.
+소스에서 빌드하려면 Jihoop 0.16.1과 jbuild 0.2.0을 사용하세요.
 빌드 도구는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다.
+아래 예제는 Linux용 시드를 사용합니다. macOS에서는 두 도구를 `PATH`에 추가하고
+jsh 저장소를 복제하는 단계부터 시작하세요.
 
 ```sh
 git clone https://github.com/jihoop-lang/jihoop.git
@@ -82,6 +85,7 @@ export PATH="$PWD/jbuild/out:$PATH"
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
 jbuild build
+./out/jsh --version
 ./out/jsh --private --no-config
 ```
 
@@ -98,8 +102,13 @@ jbuild build
 
 ## 개발과 검증
 
+아래 예제는 Linux와 [Jihoop Script 0.2.0](https://github.com/jihoop-lang/jihoop-script)을 사용합니다.
+`platforms` 그룹은 Apple Silicon에서도 실행할 수 있습니다.
+`terminal` 그룹은 고정된 버전의 tui에 포함된 Linux용 가상 터미널 도구를 사용합니다.
+
 ```sh
 jbuild test --groups
+jbuild test platforms terminal/jobs terminal/read-wait
 jbuild test --show terminal/editing
 jbuild test terminal/editing
 jbuild test terminal
@@ -108,14 +117,13 @@ jbuild run -- examples/greet.jhps Ada "Grace Hopper"
 jbuild run bench -- --runs 61
 ```
 
-테스트를 실행하려면 [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)를 설치하세요.
 `jbuild test --list`로 [테스트 계획](build.jbuild)에 등록한 항목을 모두 볼 수 있습니다.
 테스트는 개발용 `out/jsh`와 최적화한 `out/jsh-optimized`를 각각 별도 홈 디렉터리와 제어 터미널에서 실행합니다.
 [벤치마크](docs/ko/benchmarks.md)는 대화형 명령의 첫 출력까지 걸리는 시간 등 작은 작업을 비교합니다.
 
 [한국어 문서](docs/ko/README.md), [영어 문서](docs/README.md), [웹사이트](site/README.md)와
 [Pages 배포 설정](.github/workflows/pages.yml)을 이 저장소에서 함께 관리합니다.
-로컬 미리보기는 이미 게시된 다운로드 파일에 연결합니다. 두 Linux용 실행 파일은 CI에서 만듭니다.
+로컬 미리보기는 이미 게시된 다운로드 파일에 연결합니다. Pages 워크플로는 Linux용 실행 파일 두 개를 만들고 배포 전에 macOS용 실행 파일을 Apple Silicon에서 실행합니다.
 
 [Apache-2.0](LICENSE)으로 배포합니다. 오프라인 빌드에 필요한 [TUI 모듈 두 개](vendor/tui/README.md)를 포함합니다.
 글꼴 라이선스는 사이트의 글꼴 파일과 함께 있습니다.

@@ -11,17 +11,20 @@ import "editor.jhp" as editor
 import std.terminal as tty
 
 fn usage(fd: i64) -> i64 {
-    put(fd, `jsh  ·  Jihoop Shell
+    put(fd, shell_version())
+    put(fd, `  ·  Jihoop Shell
 Usage
   jsh [-l] [--private] [--no-config]
   jsh [-l] [-n] [-c COMMAND [NAME [ARG ...]] | FILE.jhps [ARG ...] | -]
   jsh --plan COMMAND
 
+  -c COMMAND     execute shell commands (-lc starts a login shell)
   -l, --login    initialize login PATH and read profile.jhps
   -n, --check    parse without running
   --plan         preview arguments, pipelines and file writes
   --private      keep interactive history in memory only
   --no-config    skip profile.jhps and config.jhps
+  -h, --help     print this help
   --version      print version
 
 In a terminal, type help for keys and commands. Redirected input uses shell syntax.
@@ -152,7 +155,7 @@ fn main(argc: i64, argv: **u8) -> i64 {
     var i = 1
     while i < argc {
         let flag = argv[i]
-        if equal(flag, "--version") { println("jsh 0.1.0"); return 0 }
+        if equal(flag, "--version") { println(shell_version()); return 0 }
         if equal(flag, "--help") || equal(flag, "-h") { return usage(1) }
         if equal(flag, "--private") { sh.private = true }
         else if equal(flag, "-l") || equal(flag, "--login") { login = true }

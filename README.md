@@ -5,9 +5,9 @@
 [Website](https://jihoop-lang.github.io/jsh/) ·
 [Manual](https://jihoop-lang.github.io/jsh/docs/) ·
 [한국어](README.ko.md) ·
-[Linux downloads](https://jihoop-lang.github.io/jsh/#install)
+[Linux and macOS downloads](https://jihoop-lang.github.io/jsh/#install)
 
-jsh is an experimental native Linux shell written in [jihoop](https://github.com/jihoop-lang/jihoop).
+jsh 0.2.0 is an experimental native shell for Linux and macOS written in [jihoop](https://github.com/jihoop-lang/jihoop).
 Inspect a command before pressing Enter, see which pipeline stage failed,
 and find a command you ran in this directory. The editor, parser and process
 launcher are part of jsh. Shell input goes directly to the jsh evaluator.
@@ -70,11 +70,14 @@ failure. [How previews and pipeline reports work](docs/pipelines.md).
 ## Start a session
 
 `jpm install jsh` selects a matching GitHub release or builds from source
-with jbuild. Use `--binary` or `--source` to require a method.
+with jbuild. To install the 0.2.0 binary, run `jpm install jsh --tag v0.2.0 --binary`.
 
 Download a [standalone binary and checksums](https://jihoop-lang.github.io/jsh/#install)
-for Linux x86-64 or AArch64, or use a current jihoop source build. The build driver
+for Linux (x86-64 or AArch64) or macOS (Apple Silicon).
+To build from source, use Jihoop 0.16.1 and jbuild 0.2.0. The build driver
 uses `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop` or `jihoop` on `PATH`.
+The following setup uses the Linux seed. On macOS, put both tools on `PATH`
+and start with the jsh checkout.
 
 ```sh
 git clone https://github.com/jihoop-lang/jihoop.git
@@ -84,6 +87,7 @@ export PATH="$PWD/jbuild/out:$PATH"
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
 jbuild build
+./out/jsh --version
 ./out/jsh --private --no-config
 ```
 
@@ -100,8 +104,13 @@ with their own interpreters. Write new [scripts](docs/scripts.md) in Jihoop Scri
 
 ## Development
 
+These examples use a Linux host and [Jihoop Script 0.2.0](https://github.com/jihoop-lang/jihoop-script).
+The `platforms` group also runs on Apple Silicon. The `terminal` group
+uses the Linux pseudo-terminal helper in the pinned tui checkout.
+
 ```sh
 jbuild test --groups
+jbuild test platforms terminal/jobs terminal/read-wait
 jbuild test --show terminal/editing
 jbuild test terminal/editing
 jbuild test terminal
@@ -110,7 +119,6 @@ jbuild run -- examples/greet.jhps Ada "Grace Hopper"
 jbuild run bench -- --runs 61
 ```
 
-Install [Jihoop Script](https://github.com/jihoop-lang/jihoop-script) for the test harness.
 Browse [the plan](build.jbuild) with `jbuild test --list`.
 Tests run the development build `out/jsh` and the optimized `out/jsh-optimized`
 with isolated home directories and controlling terminals. The [benchmarks](docs/benchmarks.md) compare small,
@@ -119,7 +127,7 @@ reproducible workloads, including time to the first interactive command output.
 The [English](docs/README.md) and [Korean](docs/ko/README.md) manuals,
 [website](site/README.md) and [Pages workflow](.github/workflows/pages.yml)
 live in this repository. Local site previews link to published downloads.
-Only CI prepares both Linux downloads.
+The Pages workflow prepares both Linux downloads and runs the macOS executable on Apple Silicon before publication.
 
 [Apache-2.0](LICENSE). Two [vendored TUI modules](vendor/tui/README.md)
 support the offline build. Font licenses are included with the site assets.

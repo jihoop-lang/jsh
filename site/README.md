@@ -1,6 +1,6 @@
 # jsh documentation site
 
-The homepage, translated manuals and Linux executables are published together
+The homepage, translated manuals and Linux and macOS executables are published together
 at [jihoop-lang.github.io/jsh](https://jihoop-lang.github.io/jsh/). Edit
 [the English index](../docs/README.md) and [the Korean index](../docs/ko/README.md)
 together when adding a chapter. Keep the same source filename, heading
@@ -8,14 +8,14 @@ hierarchy and runnable examples so the language switch can follow the reader.
 
 ## Local build
 
-Use a Linux host with a current build of [jihoop](https://github.com/jihoop-lang/jihoop)
+Use a Linux or Apple Silicon macOS host with [Jihoop 0.16.1](https://github.com/jihoop-lang/jihoop),
+jbuild 0.2.0, Jihoop Script 0.2.0
 and a [Folio](https://github.com/jihoop-lang/folio) source checkout. The
 [workflow](../.github/workflows/pages.yml) records the exact revisions.
 Set `JIHOOP` to the compiler path and `FOLIO_DIR` to the Folio checkout or
 use siblings named `jihoop` and `folio`. From the root of the jsh repository, run
 
 ```sh
-jbuild test
 jbuild test site
 # Install the current Folio CLI with jpm install folio to preview the site.
 FOLIO_PORT=8000 folio serve out/site/dist
@@ -23,9 +23,8 @@ FOLIO_PORT=8000 folio serve out/site/dist
 
 The generated site is in `out/site/dist`. Visit `http://127.0.0.1:8000/`.
 The local preview links to the published downloads. The Pages workflow
-uses `jbuild stage` to prepare both Linux binaries and checksums in CI.
-Use Jihoop Script and Node.js 20+ for the checks. The optional browser suite
-uses `playwright-core` and `axe-core`. Put those modules on `NODE_PATH` and
+uses `jbuild stage` to prepare Linux x86-64, Linux AArch64 and macOS arm64 binaries and checksums. The macOS job verifies the download's checksum and version, then runs previews, pipelines, a here-string and a background job before deployment.
+The optional browser suite uses Node.js 20+, `playwright-core` and `axe-core`. Put those modules on `NODE_PATH` and
 set `BROWSER` to a Chromium executable. Run `jbuild test browser` to
 serve a temporary local `/jsh/` site and test viewport sizes, keyboard actions,
 installation commands, search, localization, themes and accessibility. Setting

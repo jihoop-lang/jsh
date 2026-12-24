@@ -19,7 +19,7 @@ target bench "Compare startup and PTY timings with installed shells" {
     exec "./bench" "${root}/out/jsh-optimized" args
 }
 
-target site "Preview the manual and build Linux downloads on GitHub Actions" {
+target site "Preview the manual and build Linux and macOS downloads on GitHub Actions" {
     needs build
     env "JIHOOP" "${jihoop}"
     exec "./site/build"
@@ -84,6 +84,7 @@ for module in ["input.jhp", "unicode.jhp"] {
     }
 }
 
+include "tests/platforms.jtest"
 include "tests/commands.jtest"
 include "tests/sessions.jtest"
 include "tests/terminal.jtest"

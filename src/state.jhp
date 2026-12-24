@@ -1,10 +1,7 @@
 import "common.jhp" *
 import "env.jhp" as env
-
-// Kernel termios is 36 bytes on both Linux targets.
-pub struct Modes { a: i64, b: i64, c: i64, d: i64, e: i64, valid: bool }
-
-pub struct Watch { fd: i64, mask: i64, mem: *Arena, event: *u8 }
+import "platform.jhp" { Watch }
+import std.terminal { RawMode }
 
 pub struct Entry {
     line: *u8, dir: *u8, dest: *u8, status: i64, ms: i64, stages: *u8
@@ -23,7 +20,7 @@ pub struct Stage {
 pub struct Job {
     a: *Arena, id: i64, pgid: i64, start: i64, label: *u8
     stages: *Stage, count: i64, notified: bool, next: *Job
-    before: Modes, suspended: Modes
+    before: RawMode, suspended: RawMode
 }
 
 // Each active evaluator borrows one scratch arena. Recursion (functions,

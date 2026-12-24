@@ -1,0 +1,34 @@
+group platforms "Linux and Apple Silicon shell binaries" {
+    test images "Inspect code and entry points of both Linux executables and the Apple Silicon Mach-O" {
+        script `
+            import "@std/testing.jhps" { run_checked, check_image }
+            for target in ["x86_64-linux", "aarch64-linux", "aarch64-macos"] {
+                let output = env("JBUILD_TMP") + "/jsh-" + target
+                run_checked([args[0], "build", "--offline", "-O3", "--target", target, "-o", output])
+                check_image(read_bytes(output), target)
+            }
+        ` "${jihoop}" timeout 30
+    }
+    test session "Run substitutions, functions, redirects and a background pipeline on the host" {
+        needs binaries
+        script `
+            import "@std/testing.jhps" { run_checked }
+            for exe in args {
+                let options = {"cwd": env("JBUILD_TMP"), "timeout_ms": 5000}
+                let code = 'fn show { echo "$1"; }; name=$(echo "한 글"); show "$name" | cat > data; read text < data; echo "$text"; set -o pipefail; sh -c "exit 17" | true & wait %1; echo $? $PIPESTATUS'
+                run_checked([exe, "-c", code], options, 0, "한 글\n17 17 0\n", "")
+            }
+        ` "${root}/out/jsh" "${root}/out/jsh-optimized"
+    }
+    test streams "Reserve closed standard streams before opening pipes and restoring builtin redirects" {
+        needs build
+        exec "sh" "-c" `exec 0<&- 2>&-; exec "$1" -c 'echo pipe | cat; read v <<<here; echo "$v"; echo hidden >&2; echo end'` "test" "${bin}" stdout "pipe\nhere\nend\n" timeout 5
+    }
+}
+
+group arm64 "Linux ARM64 shell under qemu-user" optional {
+    test pipeline "Run a function, a here string and a background job in the ARM64 executable" {
+        exec "${jihoop}" "build" "--offline" "-O3" "--target" "aarch64-linux" "-o" "${tmp}/jsh"
+        exec "qemu-aarch64" "${tmp}/jsh" "-c" `fn say { echo "$1"; }; name=$(echo "한 글"); say "$name" | cat; read v <<<word; echo $v; false | true & wait %1; echo $? $PIPESTATUS` stdout "한 글\nword\n0 1 0\n" timeout 10
+    }
+}

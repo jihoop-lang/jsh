@@ -8,7 +8,7 @@ group terminal "Interactive editing, history, job control and login" {
         env "JIHOOP_SCRIPT" "${script}"
         prelude `
             import "@std/testing.jhps" { run_checked }
-            import "terminal.jhps" { home, history, close_prompt, drawn, plain, keys, frame, prompt, execute, foreground, streaming, session, until, dimensions, terminate, setup }
+            import "terminal.jhps" { alive, home, history, close_prompt, drawn, plain, keys, frame, prompt, execute, foreground, streaming, session, until, dimensions, terminate, setup }
             setup()
         `
     }
@@ -176,7 +176,7 @@ group terminal "Interactive editing, history, job control and login" {
                 assert("130" in foreground("fg %1", "\x03")[1])
                 assert("stopped" in execute("sh ../pause")[0])
                 execute("fg", "restored\n")
-                for code in ["read value", "while true; do true; done"] {
+                for code in ["read value", "while true; do read value; done", "while true; do true; done"] {
                     keys("echo waiting; " + code + "\r")
                     until(close_prompt)
                     until(b"waiting\r\n")
@@ -187,6 +187,25 @@ group terminal "Interactive editing, history, job control and login" {
                 execute("true")
                 keys("\x04")
             })
+        `
+    }
+    test read-wait "Complete reads at EOF and interrupt wait without terminating its background job" {
+        script `
+            session(fn(initial) {
+                execute("read v <<< '한 글'; echo $v", "한 글\n")
+                execute("read line < keep; echo $? $line", "1 original\n")
+                assert("running" in execute("sleep 30 &")[0])
+                keys("echo waiting; wait %1\r")
+                until(close_prompt)
+                until(b"waiting\r\n")
+                sleep_ms(30)
+                keys("\x03")
+                assert("[130]" in prompt()[1])
+                assert("running" in execute("jobs")[0])
+                assert("130" in foreground("fg %1", "\x03")[1])
+                execute("true")
+                keys("\x04")
+            }, ["--no-config", "--private"])
         `
     }
     test draft "Retain a partially edited command when a background job exits" {
@@ -215,6 +234,8 @@ group terminal "Interactive editing, history, job control and login" {
                     ["gc --ame", "--amend", ""],
                     ["echo ok | git log --onel", "--oneline", ""],
                     ["jihoop build --target ", "aarch64", "aa"],
+                    ["jihoop build --target ma", "macos", ""],
+                    ["jihoop build --target wi", "windows", ""],
                     ["jbuild test --gr", "--groups", ""],
                     ["jbuild build --target aa", "aarch64", ""],
                     ["./out/jsh --pri", "--private", ""],
@@ -322,7 +343,9 @@ group terminal "Interactive editing, history, job control and login" {
                 assert("[1|0]" in execute("false | true", "")[1])
                 keys("\x04")
             })
-            run_checked(["stat", "-c", "%a", history], stdout="600\n")
+            let mac = run_checked(["uname", "-s"]).stdout == "Darwin\n"
+            let flags = if mac { ["-f", "%Lp"] } else { ["-c", "%a"] }
+            run_checked(["stat"] + flags + [history], stdout="600\n")
             let data = read_text(history)
             assert(!("echo private" in data) && !("touch nested" in data) && "echo apple" in data)
             session(fn(initial) {
@@ -392,7 +415,7 @@ group terminal "Interactive editing, history, job control and login" {
                 execute("", "typing\n")
                 let worker = wait_probe()
                 execute("cd ..")
-                assert(!exists("/proc/" + worker), "Git worker outlived its prompt")
+                assert(!alive(worker), "Git worker outlived its prompt")
                 unlink(home + "/probe")
                 execute("export JSH_GIT_STATUS=0")
                 assert("feature/input" in execute("cd project")[1])

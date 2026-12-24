@@ -1,5 +1,6 @@
 import "common.jhp" *
 import "system.jhp" as sys
+pub import std.path { base as basename, dir as parent }
 import std.directory { open_dir, next_file, close_dir }
 import "../vendor/tui/unicode.jhp" as uni
 
@@ -7,13 +8,6 @@ pub fn child(a: *Arena, dir: *u8, name: *u8) -> *u8 {
     let n = length(dir)
     if n == 0 || dir[n - 1] == '/' { return join(a, dir, name) }
     join(a, join(a, dir, "/"), name)
-}
-
-pub fn parent(a: *Arena, path: *u8) -> *u8 {
-    var n = length(path)
-    while n > 1 && path[n - 1] != '/' { n -= 1 }
-    if n <= 1 { return "/" }
-    substring(a, path, n - 1)
 }
 
 pub fn jpm_bin(a: *Arena, prefix: *u8, home: *u8) -> *u8 {
@@ -29,12 +23,6 @@ pub fn jpm_bin(a: *Arena, prefix: *u8, home: *u8) -> *u8 {
 pub fn is_script(path: *u8) -> bool {
     let n = length(path)
     n >= 5 && equal(path + (n - 5), ".jhps")
-}
-
-pub fn basename(path: *u8) -> *u8 {
-    var n = length(path)
-    while n > 0 && path[n - 1] != '/' { n -= 1 }
-    path + n
 }
 
 // Empty PATH components search the current directory.

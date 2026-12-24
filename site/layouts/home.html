@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>jsh · Jihoop Shell</title>
-  <meta name="description" content="A native Linux shell written in jihoop. Preview file writes and expanded arguments, inspect each pipeline stage and search history by directory.">
+  <meta name="description" content="A native shell for Linux and macOS written in jihoop. Preview file writes and expanded arguments, inspect each pipeline stage and search history by directory.">
   <meta name="theme-color" content="#07092e">
   <meta property="og:title" content="jsh · Jihoop Shell">
   <meta property="og:description" content="Preview a command before it runs. Find the stage that failed.">
@@ -50,7 +50,7 @@
         <section class="intro">
           <p class="eyebrow"><svg aria-hidden="true"><use href="#terminal"/></svg>Jihoop Shell <span>v{{version}}</span></p>
           <h1><span data-ko="실행하기 전에">See it before</span> <em data-ko="미리 보세요.">you run it.</em></h1>
-          <p class="summary" data-ko="jihoop으로 만든 Linux 셸입니다. 어떤 파일을 덮어쓸지 미리 보고 파이프라인에서 실패한 명령을 바로 찾으세요.">A native Linux shell written in jihoop. Preview file writes before pressing Enter and find the command that failed in a pipeline.</p>
+          <p class="summary" data-ko="jihoop으로 만든 Linux와 macOS용 셸입니다. 어떤 파일을 덮어쓸지 미리 보고 파이프라인에서 실패한 명령을 바로 찾으세요.">A native shell for Linux and macOS written in jihoop. Preview file writes before pressing Enter and find the command that failed in a pipeline.</p>
           <div class="actions">
             <a class="button primary" href="#install"><svg aria-hidden="true"><use href="#down"/></svg><span data-ko="jsh 설치하기">Get jsh</span></a>
             <a class="button" href="{{book}}"><svg aria-hidden="true"><use href="#book"/></svg><span data-ko="문서 읽기">Read the docs</span></a>
@@ -81,19 +81,20 @@
     </section>
     <section class="wrap install" id="install">
       <div>
-        <h2 data-ko="Linux에서 시작하기">Try jsh on Linux</h2>
+        <h2 data-ko="Linux와 macOS에서 시작하기">Try jsh on Linux and macOS</h2>
         <p data-ko="jpm으로 jsh를 설치하고 새 셸을 여세요. 기존 로그인 셸은 그대로 유지됩니다.">Install jsh with jpm and open a new session. Your login shell stays the same.</p>
         <a class="guide" href="https://jihoop-lang.github.io/jpm/"><span data-ko="jpm 설치하기">Install jpm</span> <svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <div class="download">
         <div class="code">
-          <div class="code-bar"><span>sh · Linux</span><button id="copy-code" hidden><svg aria-hidden="true"><use href="#copy"/></svg><span data-ko="복사">Copy</span></button></div>
+          <div class="code-bar"><span>sh · Linux / macOS</span><button id="copy-code" hidden><svg aria-hidden="true"><use href="#copy"/></svg><span data-ko="복사">Copy</span></button></div>
           <pre tabindex="0"><code id="install-code">jpm install jsh
 jsh</code></pre>
         </div>
         <div class="links">
-          <a href="https://jihoop-lang.github.io/jsh/downloads/jsh-x86_64-linux" download><svg aria-hidden="true"><use href="#down"/></svg>x86-64</a>
-          <a href="https://jihoop-lang.github.io/jsh/downloads/jsh-aarch64-linux" download><svg aria-hidden="true"><use href="#down"/></svg>ARM64</a>
+          <a href="https://jihoop-lang.github.io/jsh/downloads/jsh-x86_64-linux" download><svg aria-hidden="true"><use href="#down"/></svg>Linux x86-64</a>
+          <a href="https://jihoop-lang.github.io/jsh/downloads/jsh-aarch64-linux" download><svg aria-hidden="true"><use href="#down"/></svg>Linux ARM64</a>
+          <a href="https://jihoop-lang.github.io/jsh/downloads/jsh-aarch64-macos" download><svg aria-hidden="true"><use href="#down"/></svg>macOS Apple Silicon</a>
           <a href="https://jihoop-lang.github.io/jsh/downloads/SHA256SUMS">SHA256SUMS</a>
         </div>
       </div>

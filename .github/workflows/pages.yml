@@ -14,6 +14,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.manual.outputs.version }}
     permissions:
       contents: read
     env:
@@ -32,15 +34,49 @@ jobs:
       - name: Test both optimization levels in a controlling terminal
         run: jbuild test
       - name: Verify the manuals, links, examples and downloads
-        run: jbuild test site
+        id: manual
+        run: |
+          jbuild test site
+          echo "version=$(./out/jsh --version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jsh-apple-silicon
+          path: |
+            out/site/dist/downloads/jsh-aarch64-macos
+            out/site/dist/downloads/SHA256SUMS
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         if: github.ref == 'refs/heads/main'
         with:
           path: out/site/dist
 
+  macos:
+    needs: build
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jsh-apple-silicon
+      - name: Run the exact Apple Silicon download before publishing
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          grep '  jsh-aarch64-macos$' SHA256SUMS | shasum -a 256 -c
+          chmod u+x jsh-aarch64-macos
+          test "$(./jsh-aarch64-macos --version)" = "$EXPECTED_VERSION"
+          ./jsh-aarch64-macos --plan 'echo hello | tr a-z A-Z > greeting' | grep -F 'stdout  create'
+          test ! -e greeting
+          test "$(./jsh-aarch64-macos -c 'echo hello | tr a-z A-Z > greeting; cat <greeting')" = HELLO
+          test "$(./jsh-aarch64-macos -c 'read v <<<hello; echo $(echo "$v"); false | true & wait %1; echo $PIPESTATUS')" = $'hello\n1 0'
+
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, macos]
     runs-on: ubuntu-latest
     permissions:
       pages: write

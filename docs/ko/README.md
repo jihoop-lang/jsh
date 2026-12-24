@@ -1,6 +1,6 @@
 # jsh 사용 설명서
 
-jsh는 [jihoop](https://jihoop-lang.github.io/jihoop/)으로 만든 Linux용 네이티브 셸입니다.
+jsh는 [jihoop](https://jihoop-lang.github.io/jihoop/)으로 만든 Linux와 macOS용 네이티브 셸입니다.
 명령을 입력하면서 실제로 전달될 인자와 파일 경로를 미리 볼 수 있습니다.
 
 ## 첫 세션

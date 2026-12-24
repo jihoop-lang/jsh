@@ -1,6 +1,6 @@
 # jsh manual
 
-jsh is a native Linux shell written in [jihoop](https://jihoop-lang.github.io/jihoop/).
+jsh is a native shell for Linux and macOS written in [jihoop](https://jihoop-lang.github.io/jihoop/).
 Its editor can show the arguments and files a pipeline will use while you type.
 
 ## First session

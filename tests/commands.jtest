@@ -3,7 +3,7 @@ group cli "Shell flags and standard input" {
     before { use shell }
     test version "Print the release version" {
         exec "${root}/out/${variant}" "--version"
-            stdout "jsh 0.1.0\n" stderr "" timeout 5
+            stdout "jsh 0.2.0\n" stderr "" timeout 5
     }
     test help "Describe the execution plan option" {
         exec "${root}/out/${variant}" "--help" contains "--plan" stderr ""
@@ -84,7 +84,7 @@ y'` stdout "ab\nx\ny\n" timeout 5
     case empty "Keep empty arguments and escaped operators" `printf '<%s>\n' '' "" "a b" '|' \; \? \* ` stdout "<>\n<>\n<a b>\n<|>\n<;>\n<?>\n<*>\n" timeout 5
     case variables "Keep expanded values together and preserve quoted empty variables" `v="a b|c"; printf "<%s>\n" $v "${v}!" "$missing"` stdout "<a b|c>\n<a b|c!>\n<>\n" timeout 5
     case substitution "Nest commands and remove trailing newlines from substitution output" `echo "$(echo $(echo nested))"; echo x"$(printf 'hi\n\n')"y` stdout "nested\nxhiy\n" timeout 5
-    case large "Read a large substitution and preserve its exit status" "v=$(false); echo $?; echo $(seq 1 100000 | wc -l)" stdout "1\n100000\n" timeout 5
+    case large "Read a large substitution and preserve its exit status" "v=$(false); echo $?; echo $(awk 'BEGIN {for(i=1;i<=100000;i++) print i}' | wc -l | tr -d ' ')" stdout "1\n100000\n" timeout 5
     case lazy "Skip substitutions in short-circuited commands" "true || echo $(touch skipped); false && echo $(touch skipped); echo ok" stdout "ok\n" timeout 5
     case chains "Evaluate AND and OR chains left to right" "false && echo no || echo yes; true || false && echo done" stdout "yes\ndone\n" timeout 5
     case status "Keep the previous status available for expansion" "false; echo $?; true && false" status 1 stdout "1\n" timeout 5
@@ -99,7 +99,7 @@ group pipelines "Concurrent pipelines and background jobs" {
         exec "test" "!" "-e" "skipped"
         exec "test" "!" "-e" "state"
     }
-    case volume "Transfer 200000 lines without blocking" "seq 1 200000 | cat | wc -l" stdout "200000\n" timeout 5
+    case volume "Transfer 200000 lines without blocking" "awk 'BEGIN {for(i=1;i<=200000;i++) print i}' | cat | wc -l | tr -d ' '" stdout "200000\n" timeout 5
     case sigpipe "Expose SIGPIPE and the final stage status" "yes | head -n 1; echo $PIPESTATUS" stdout "y\n141 0\n" timeout 5
     case pipefail "Report pipeline statuses with and without pipefail" "false | true; echo $? $PIPESTATUS; set -o pipefail; false | true; echo $? $PIPESTATUS" stdout "0 1 0\n1 1 0\n" timeout 5
     case rightmost "Choose the last failing stage with pipefail" "set -o pipefail; sh -c 'exit 9' | sh -c 'exit 5' | true" status 5 timeout 5
@@ -126,7 +126,7 @@ group redirect "Descriptor ordering, restoration and here strings" {
     case order "Duplicate stdout before changing its destination" "sh -c 'echo err >&2' 2>&1 > empty; cat empty" stdout "err\n" timeout 5
     case pipe "Pipe both stdout and stderr to the next command" "sh -c 'echo mix >&2' |& tr a-z A-Z" stdout "MIX\n" timeout 5
     case both "Append both streams to a shared log" "echo all &>log; echo more &>>log; cat log" stdout "all\nmore\n" timeout 5
-    case override "Let an explicit redirection override a pipe" "echo after >file | wc -c; cat file" stdout "0\nafter\n" timeout 5
+    case override "Let an explicit redirection override a pipe" "echo after >file | wc -c | tr -d ' '; cat file" stdout "0\nafter\n" timeout 5
     case restore "Restore the original descriptors after partial failure" "echo ok >file 2>no/such/dir || echo restored; echo visible" stdout "restored\nvisible\n" diagnostic "no such file" timeout 5
     case here "Read a here string in a builtin and a child process" "read -r value <<< 'one two'; echo $value; cat <<<hi" stdout "one two\nhi\n" timeout 5
     case input "Preserve spaces when reading from stdin" `read x; echo "$x"` stdin "input value\n" stdout "input value\n" timeout 5
@@ -150,7 +150,7 @@ group environment "Environment updates, aliases and command lookup" {
     case missing-command "Return 127 for an unavailable command" "jsh-missing-command" status 127 diagnostic "command not found" timeout 5
     case suggest "Suggest a nearby builtin name" "ehco should-not-run" status 127 diagnostic "Did you mean 'echo'?" timeout 5
     case directory "Return 126 for a directory" "./" status 126 diagnostic "directory" timeout 5
-    case lookup "Resolve an external command from PATH" "type cat | grep '/cat$' | wc -l" stdout "1\n" timeout 5
+    case lookup "Resolve an external command from PATH" "type cat | grep '/cat$' | wc -l | tr -d ' '" stdout "1\n" timeout 5
 }
 
 group globs "Globbing over visible, hidden, escaped and Unicode names" {
@@ -206,7 +206,7 @@ group control "Conditions, loops, compound commands and functions" {
     case break "Continue after breaking out of a loop" "while true; do break; done; echo done" stdout "done\n" timeout 5
     case outside "Require a surrounding loop for break" "break" status 1 diagnostic "loop" timeout 5
     case function "Pass a spaced argument and return before the final command" `fn greet { echo "$1"; return 7; echo no; }; greet "a b"; echo $?` stdout "a b\n7\n" timeout 5
-    case arguments "Iterate over positional parameters in a pipeline" "fn items { for v; do echo $v; done; }; items one two | wc -l" stdout "2\n" timeout 5
+    case arguments "Iterate over positional parameters in a pipeline" "fn items { for v; do echo $v; done; }; items one two | wc -l | tr -d ' '" stdout "2\n" timeout 5
     case recursion "Bound recursive function calls" "fn forever { forever; }; forever" status 1 diagnostic "nesting" timeout 5
     case builtin "Prevent a function from replacing a builtin" "fn echo { true; }" status 1 diagnostic "redefine" timeout 5
     case return "Reject return outside a function" "return" status 1 diagnostic "function" timeout 5

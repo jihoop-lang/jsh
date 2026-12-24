@@ -95,7 +95,7 @@ pub fn values(cmd: *u8, prev: *u8) -> *u8 {
     }
     if equal(cmd, "tar") && (equal(prev, "--format") || equal(prev, "-H")) { return "gnu oldgnu pax posix ustar v7" }
     if (equal(cmd, "jihoop") || equal(cmd, "jihoop-script") || equal(cmd, "jbuild")) && equal(prev, "--target") {
-        return "x86_64 aarch64 wasm32"
+        return "x86_64 aarch64 macos windows wasm32"
     }
     if equal(cmd, "set") && (equal(prev, "-o") || equal(prev, "+o")) { return "pipefail" }
     if equal(cmd, "find") && equal(prev, "-type") { return "b c d f l p s" }

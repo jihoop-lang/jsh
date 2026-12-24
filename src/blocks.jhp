@@ -19,10 +19,10 @@ fn call_function(sh: *Shell, a: *Arena, c: *Call) -> i64 {
 // Check for Ctrl-C between iterations without an asynchronous handler.
 fn interrupted(sh: *Shell) -> bool {
     if sh.guard == null { return false }
-    let w = sh.guard
-    while os_read(w.fd, w.event, 128) == 128 {
-        let sig = w.event[0] as i64
-        if sig == 17 || sig == 28 { continue }
+    while true {
+        let sig = sys.pending_signal(sh.guard)
+        if sig <= 0 { break }
+        if sig == sys.SIGCHLD || sig == 28 { continue }
         sh.status = 128 + sig
         sh.cancelled = true
         if sig == 1 || sig == 15 { sh.exiting = true }
@@ -75,8 +75,8 @@ fn run_loop(sh: *Shell, src: *u8, b: *syn.Block, a: *Arena) -> i64 {
     var watch = zeroed(sys.Watch)
     let outer = sh.interactive && sh.guard == null
     if outer {
-        watch = sys.watch()
-        if watch.fd < 0 { return failure("loop", watch.fd) }
+        let status = sys.watch(&watch)
+        if status < 0 { return failure("loop", status) }
         sh.guard = &watch
     }
     sh.loops += 1

@@ -93,6 +93,7 @@ pub fn dimensions(cols, rows) {
     resize(fd, cols, rows)
     take_until(drawn)
 }
+pub fn alive(worker) { send_signal(int(worker), 0) == 0 }
 pub fn terminate() { send_signal(pid, 15) }
 
 pub fn setup() {

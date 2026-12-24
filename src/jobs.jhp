@@ -1,14 +1,15 @@
 import "common.jhp" *
 import "state.jhp" *
 import "system.jhp" as sys
+import std.terminal as tty
 
 pub fn setup(sh: *Shell) {
-    sys.ignore(17, false)
+    sys.ignore(sys.SIGCHLD, false)
     sys.ignore(13, true)
     if !sh.interactive { return }
     sys.ignore(2, true)
     sys.ignore(3, true)
-    sys.ignore(20, true)
+    sys.ignore(sys.SIGTSTP, true)
     sys.ignore(21, true)
     sys.ignore(22, true)
     if sys.foreground(0) != sys.group() { return }
@@ -23,14 +24,13 @@ pub fn setup(sh: *Shell) {
 pub fn child_mode(sh: *Shell) {
     if sh.tty >= 0 { os_close(sh.tty); sh.tty = -1 }
     if sh.guard != null {
-        sys.restore_mask(sh.guard.mask)
-        os_close(sh.guard.fd)
+        sys.unwatch(sh.guard)
         sh.guard = null
     }
     if sh.interactive {
         sys.ignore(2, false)
         sys.ignore(3, false)
-        sys.ignore(20, false)
+        sys.ignore(sys.SIGTSTP, false)
         sys.ignore(21, false)
         sys.ignore(22, false)
     }
@@ -107,9 +107,9 @@ fn update(j: *Job, pid: i64, status: i64) -> bool {
         let s = j.stages + i
         if s.pid == pid && (s.code < 0 || s.stopped) {
             s.elapsed = sys.millis() - j.start
-            s.stopped = (status & 255) == 127
+            s.stopped = sys.stopped(status)
             s.signal = status & 127
-            if (status & 65535) == 65535 {
+            if sys.continued(status) {
                 s.code = -1
                 s.signal = 0
             } else if s.stopped {
@@ -128,11 +128,11 @@ fn update(j: *Job, pid: i64, status: i64) -> bool {
 // Reap background children even while a different pipeline owns the tty.
 fn collect(sh: *Shell, fg: *Job, block: bool) -> bool {
     var status = 0
-    let pid = sys.wait(-1, &status, if block { 2 | 8 } else { 1 | 2 | 8 })
+    let pid = sys.wait(-1, &status, if block { sys.CHANGES } else { 1 | sys.CHANGES })
     if pid <= 0 { return false }
     // The editor's helper shares SIGCHLD with user jobs but is never a job.
     if pid == sh.git_pid {
-        if (status & 255) != 127 {
+        if !sys.stopped(status) && !sys.continued(status) {
             sh.git_result = status
             sh.git_pid = 0
         }
@@ -153,14 +153,16 @@ pub fn poll(sh: *Shell) {
 
 pub fn wait_for(sh: *Shell, j: *Job) -> i64 {
     if sh.interactive && sh.tty >= 0 && sys.foreground(sh.tty) == sh.group {
-        var w = sys.watch()
-        if w.fd < 0 { return failure("wait", w.fd) }
+        var w = zeroed(sys.Watch)
+        let status = sys.watch(&w)
+        if status < 0 { return failure("wait", status) }
         while running(j) {
             poll(sh)
             if !running(j) { break }
             let sig = sys.await_signal(&w, false)
-            if sig != 17 {
+            if sig != sys.SIGCHLD {
                 sys.unwatch(&w)
+                if sig < 0 { return failure("wait", sig) }
                 if sig == 1 || sig == 15 { sh.exiting = true }
                 return 128 + sig
             }
@@ -170,26 +172,30 @@ pub fn wait_for(sh: *Shell, j: *Job) -> i64 {
     while running(j) {
         if !collect(sh, j, true) { return 1 }
     }
-    if !finished(j) { return 148 }
+    if !finished(j) { return 128 + sys.SIGTSTP }
     result(j, sh.pipefail)
 }
 
 pub fn handoff(sh: *Shell, j: *Job) -> bool {
     if sh.tty < 0 { return true }
-    sys.get_modes(sh.tty, &j.before)
+    j.before = zeroed(tty.RawMode)
+    if tty.save(sh.tty, &j.before) < 0 { return false }
     if sys.give_terminal(sh.tty, j.pgid) < 0 { return false }
-    sys.set_modes(sh.tty, &j.suspended)
+    if tty.restore(&j.suspended) < 0 { sys.give_terminal(sh.tty, sh.group); return false }
     true
 }
 
 pub fn reclaim(sh: *Shell, j: *Job) {
     if sh.tty < 0 { return }
     sys.give_terminal(sh.tty, sh.group)
-    if !finished(j) { sys.get_modes(sh.tty, &j.suspended) }
+    if !finished(j) {
+        j.suspended = zeroed(tty.RawMode)
+        tty.save(sh.tty, &j.suspended)
+    }
     var i = 0
     while i < j.count {
         if j.stages[i].signal != 0 {
-            sys.set_modes(sh.tty, &j.before)
+            tty.restore(&j.before)
             return
         }
         i += 1
@@ -288,7 +294,7 @@ pub fn control(sh: *Shell, a: *Arena, mode: *u8, arg: *u8) -> i64 {
             if s.stopped { s.stopped = false; s.code = -1 }
             i += 1
         }
-        sys.signal(-j.pgid, 18)
+        sys.signal(-j.pgid, sys.SIGCONT)
     }
     if bg { println(line(sh, a, j)); return 0 }
     let code = wait_for(sh, j)
@@ -322,7 +328,7 @@ pub fn close(sh: *Shell) {
     while j != null {
         if !finished(j) && j.pgid > 0 {
             sys.signal(-j.pgid, 1)
-            sys.signal(-j.pgid, 18)
+            sys.signal(-j.pgid, sys.SIGCONT)
         }
         j = j.next
     }

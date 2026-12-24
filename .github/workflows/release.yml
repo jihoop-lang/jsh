@@ -1,4 +1,4 @@
-name: Publish Linux packages
+name: Publish Linux and Apple Silicon packages
 
 on:
   push:

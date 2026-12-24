@@ -1,0 +1,113 @@
+import "common.jhp" *
+import libjihoop.numbers *
+const CLOEXEC = 0x80000
+pub const SIGCHLD = 17
+pub const SIGCONT = 18
+pub const SIGTSTP = 20
+pub const CHANGES = 2 | 8 // WUNTRACED | WCONTINUED
+
+pub fn continued(status: i64) -> bool { (status & 65535) == 65535 }
+pub fn stopped(status: i64) -> bool { (status & 255) == 127 }
+
+pub fn uid() -> i64 { syscall(LINUX_NR_GETUID) }
+pub fn stream_open(fd: i64) -> bool { syscall(LINUX_NR_FCNTL, fd, 1) != -9 }
+
+pub fn open_record(path: *u8, append: bool) -> i64 {
+    let write_flags = if append { 1 | 64 | 1024 } else { 0 }
+    os_open_flags(path, write_flags | LINUX_O_NOFOLLOW | 0x800 | CLOEXEC, 0o600)
+}
+
+pub fn null_stream() -> i64 { os_open_flags("/dev/null", 2 | CLOEXEC, 0) }
+
+pub fn wait(pid: i64, status: *i64, flags: i64) -> i64 {
+    var r = syscall(LINUX_NR_WAIT4, pid, status, flags)
+    while r == -4 { r = syscall(LINUX_NR_WAIT4, pid, status, flags) }
+    r
+}
+
+pub fn signal(pid: i64, sig: i64) -> i64 { syscall(LINUX_NR_KILL, pid, sig) }
+
+pub fn group() -> i64 { syscall(LINUX_NR_GETPGID, 0) }
+
+pub fn set_group(pid: i64, pgid: i64) -> i64 { syscall(LINUX_NR_SETPGID, pid, pgid) }
+
+pub fn foreground(fd: i64) -> i64 {
+    var p = 0
+    if os_ioctl(fd, 0x540f, (&p) as *u8) < 0 { return -1 }
+    p
+}
+
+pub fn give_terminal(fd: i64, pgid: i64) -> i64 {
+    var p = pgid
+    return os_ioctl(fd, 0x5410, (&p) as *u8)
+}
+
+// Keep the shell out of terminal-generated stop signals during handoff.
+// Only SIG_IGN and SIG_DFL are installed, never an async signal handler.
+struct Action { handler: i64, flags: i64, restorer: i64, mask: i64 }
+
+fn disposition(sig: i64, ignored: bool) -> i64 {
+    var action = zeroed(Action)
+    var old = zeroed(Action)
+    if ignored { action.handler = 1 }
+    syscall(LINUX_NR_RT_SIGACTION, sig, &action, &old, 8)
+    old.handler
+}
+
+pub fn ignore(sig: i64, ignored: bool) { disposition(sig, ignored) }
+
+pub struct Watch {
+    private fd: i64, private mask: i64
+    private interrupt: i64, private quit: i64
+}
+
+// SIGCHLD and SIGWINCH wake up the editor. Read termination requests
+// synchronously so raw mode can be restored before the shell exits.
+pub fn watch(w: *Watch) -> i64 {
+    var mask = 1 | 2 | 4 | (1 << 14) | (1 << 16) | (1 << 27)
+    w.fd = syscall(LINUX_NR_RT_SIGPROCMASK, 0, &mask, &w.mask, 8)
+    if w.fd < 0 { return w.fd }
+    w.fd = syscall(LINUX_NR_SIGNALFD4, -1, &mask, 8, CLOEXEC | 0x800)
+    if w.fd < 0 { syscall(LINUX_NR_RT_SIGPROCMASK, 2, &w.mask, 0, 8); return w.fd }
+    w.interrupt = disposition(2, false)
+    w.quit = disposition(3, false)
+    0
+}
+
+pub fn unwatch(w: *Watch) {
+    if w.fd < 0 { return }
+    ignore(2, w.interrupt == 1)
+    ignore(3, w.quit == 1)
+    os_close(w.fd)
+    w.fd = -1
+    syscall(LINUX_NR_RT_SIGPROCMASK, 2, &w.mask, 0, 8)
+}
+
+pub fn pending_signal(w: *Watch) -> i64 {
+    var event = zeroed([128]u8)
+    let n = os_read(w.fd, &event[0], 128)
+    if os_retryable_io(n) { return 0 }
+    if n < 0 { return n }
+    if n != 128 { return -1 }
+    event[0] as i64
+}
+
+struct Poll { input: PollFd, signals: PollFd, extra: PollFd }
+
+pub fn next_event(w: *Watch, input: bool, extra: i64, millis: i64) -> i64 {
+    var fds = Poll {
+        input: poll_fd(if input { 0 } else { -1 }, POLLIN)
+        signals: poll_fd(w.fd, POLLIN)
+        extra: poll_fd(extra, POLLIN)
+    }
+    let rc = os_poll_fds(&fds.input, 3, millis)
+    if rc < 0 { return rc }
+    if rc == 0 { return EVENT_TIMEOUT }
+    if poll_events(fds.signals) != 0 {
+        let sig = pending_signal(w)
+        if sig == 0 { return -4 }
+        return sig
+    }
+    if poll_events(fds.input) != 0 { return 0 }
+    EVENT_UPDATE
+}

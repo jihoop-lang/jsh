@@ -1,4 +1,4 @@
-group site "Manual, examples and Linux downloads" optional {
+group site "Manual, examples and native downloads" optional {
     before {
         needs site
         env "JIHOOP_SCRIPT" "${script}"
@@ -49,6 +49,9 @@ group site "Manual, examples and Linux downloads" optional {
     test syntax "Parse shell commands in all documented snippets and check the Script examples" {
         script `
             assert(checked([binary, "--version"]) == "jsh {version}\n")
+            for flags in [["--help"], ["-c", "help"]] {
+                assert(checked([binary] + flags).starts_with("jsh {version}  ·  Jihoop Shell\n"))
+            }
             var count = 0
             for file, page in pages.items() {
                 for lang, code in page.samples {
@@ -68,25 +71,25 @@ group site "Manual, examples and Linux downloads" optional {
             assert(checked([binary, "-c", 'source "$1"; alias gs', "demo", path.absolute("examples/config.jhps")]).trim() == "git status -sb")
         `
     }
-    test downloads "Link to published downloads locally and check both Linux builds in CI" {
+    test downloads "Link to published downloads locally and check Linux and macOS builds in CI" {
         script `
-            import "@std/testing.jhps" { image_code_size }
+            import "@std/testing.jhps" { check_image }
             let downloads = site + "/downloads"
-            for name in ["jsh-x86_64-linux", "jsh-aarch64-linux", "SHA256SUMS"] {
+            for name in ["jsh-x86_64-linux", "jsh-aarch64-linux", "jsh-aarch64-macos", "SHA256SUMS"] {
                 assert("https://jihoop-lang.github.io/jsh/downloads/" + name in home.links)
             }
             if env("GITHUB_ACTIONS") != "true" {
                 assert(!exists(downloads))
             } else {
                 let hashes = {name: digest for digest, name in read_text(downloads + "/SHA256SUMS").trim().split("\n").map(split)}
-                assert(sorted(hashes.keys()) == ["jsh-aarch64-linux", "jsh-x86_64-linux"])
-                for arch in ["x86_64", "aarch64"] {
-                    let name = "jsh-{arch}-linux"
+                assert(sorted(hashes.keys()) == ["jsh-aarch64-linux", "jsh-aarch64-macos", "jsh-x86_64-linux"])
+                for target in ["x86_64-linux", "aarch64-linux", "aarch64-macos"] {
+                    let name = "jsh-{target}"
                     let source = path.absolute("{downloads}/{name}")
                     let data = read_bytes(source)
-                    assert(image_code_size(data, arch) > 0)
+                    check_image(data, target)
                     assert(checked(["sha256sum", source]).split()[0] == hashes[name])
-                    if arch == checked(["uname", "-m"]).trim() {
+                    if target == args[0] {
                         let exe = env("JBUILD_TMP") + "/" + name
                         write_bytes(exe, data)
                         checked(["chmod", "700", exe])
@@ -95,6 +98,6 @@ group site "Manual, examples and Linux downloads" optional {
                     }
                 }
             }
-        `
+        ` "${target}"
     }
 }

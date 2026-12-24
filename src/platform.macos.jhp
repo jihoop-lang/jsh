@@ -1,0 +1,156 @@
+// Darwin's libSystem supplies the POSIX job-control calls. The parser,
+// pipelines and terminal ownership rules are shared with the Linux build.
+import "common.jhp" *
+
+pub const SIGCHLD = 20
+pub const SIGCONT = 19
+pub const SIGTSTP = 18
+pub const CHANGES = 2 | 16 // WUNTRACED | WCONTINUED
+
+fn failure_code() -> i64 {
+    let location = __jihoop_import(__error) as cfn() -> *i32
+    -(*location() as i64)
+}
+
+fn result(value: i32) -> i64 {
+    if value == -1 { return failure_code() }
+    value as i64
+}
+
+pub fn uid() -> i64 {
+    let get = __jihoop_import(getuid) as cfn() -> u32
+    get() as i64
+}
+
+pub fn stream_open(fd: i64) -> bool {
+    let check = __jihoop_import(fcntl) as cfn(i32, i32) -> i32
+    result(check(fd as i32, 1)) != -9
+}
+
+pub fn null_stream() -> i64 { os_open_flags("/dev/null", 2, 0) }
+
+// O_NOFOLLOW and O_NONBLOCK ensure a link or FIFO cannot redirect or
+// stall the editor. The descriptor is checked before any bytes are used.
+pub fn open_record(path: *u8, append: bool) -> i64 {
+    let flags = if append { 1 | 0x200 | 8 } else { 0 }
+    os_open_flags(path, flags | 0x100 | 4, 0o600)
+}
+
+// Darwin's continued status uses the same low bits as a stop.
+pub fn continued(status: i64) -> bool { (status & 127) == 127 && (status >> 8) == SIGCONT }
+pub fn stopped(status: i64) -> bool { (status & 127) == 127 && !continued(status) }
+
+pub fn wait(pid: i64, status: *i64, flags: i64) -> i64 {
+    let waitpid = __jihoop_import(waitpid) as cfn(i32, *i32, i32) -> i32
+    var value: i32 = 0
+    var child = result(waitpid(pid as i32, &value, flags as i32))
+    while child == -4 { child = result(waitpid(pid as i32, &value, flags as i32)) }
+    *status = value as i64
+    child
+}
+
+pub fn signal(pid: i64, sig: i64) -> i64 {
+    let send = __jihoop_import(kill) as cfn(i32, i32) -> i32
+    result(send(pid as i32, sig as i32))
+}
+
+pub fn group() -> i64 {
+    let get = __jihoop_import(getpgrp) as cfn() -> i32
+    get() as i64
+}
+
+pub fn set_group(pid: i64, pgid: i64) -> i64 {
+    let set = __jihoop_import(setpgid) as cfn(i32, i32) -> i32
+    result(set(pid as i32, pgid as i32))
+}
+
+pub fn foreground(fd: i64) -> i64 {
+    let get = __jihoop_import(tcgetpgrp) as cfn(i32) -> i32
+    result(get(fd as i32))
+}
+
+pub fn give_terminal(fd: i64, pgid: i64) -> i64 {
+    let set = __jihoop_import(tcsetpgrp) as cfn(i32, i32) -> i32
+    var rc = result(set(fd as i32, pgid as i32))
+    while rc == -4 { rc = result(set(fd as i32, pgid as i32)) }
+    rc
+}
+
+fn disposition(sig: i64, handler: i64) -> i64 {
+    let install = __jihoop_import(signal) as cfn(i32, i64) -> i64
+    install(sig as i32, handler)
+}
+
+pub fn ignore(sig: i64, ignored: bool) { disposition(sig, if ignored { 1 } else { 0 }) }
+
+// EVFILT_SIGNAL also reports ignored signals. Keep SIGCHLD at its default
+// disposition so children remain waitable. Nested read/wait and a surrounding
+// loop must each restore the dispositions that were active at entry.
+pub struct Watch { private fd: i64, private hangup: i64, private terminate: i64 }
+struct Event { id: i64, filter: i16, flags: u16, options: u32, data: i64, user: i64 }
+struct Timeout { seconds: i64, nanos: i64 }
+const READ = -1
+const SIGNAL = -6
+
+fn event(id: i64, filter: i64, flags: i64) -> Event {
+    var e = zeroed(Event)
+    e.id = id
+    e.filter = filter as i16
+    e.flags = flags as u16
+    e
+}
+
+fn events(w: *Watch, changes: *Event, count: i64, out: *Event, limit: *Timeout) -> i64 {
+    let kevent = __jihoop_import(kevent) as cfn(i32, *Event, i32, *Event, i32, *Timeout) -> i32
+    result(kevent(w.fd as i32, changes, count as i32, out, if out == null { 0 } else { 1 }, limit))
+}
+
+pub fn watch(w: *Watch) -> i64 {
+    let queue = __jihoop_import(kqueue) as cfn() -> i32
+    w.fd = result(queue())
+    if w.fd < 0 { return w.fd }
+    var changes = [event(1, SIGNAL, 1), event(2, SIGNAL, 1), event(3, SIGNAL, 1),
+        event(15, SIGNAL, 1), event(SIGCHLD, SIGNAL, 1), event(28, SIGNAL, 1)]
+    let rc = events(w, &changes[0], 6, null, null)
+    if rc < 0 { os_close(w.fd); w.fd = rc; return rc }
+    w.hangup = disposition(1, 1)
+    w.terminate = disposition(15, 1)
+    0
+}
+
+pub fn unwatch(w: *Watch) {
+    if w.fd < 0 { return }
+    os_close(w.fd)
+    w.fd = -1
+    disposition(1, w.hangup)
+    disposition(15, w.terminate)
+}
+
+// Read a single ready event. EV_ONESHOT avoids persistent readiness from
+// the Git pipe when the editor switches to bracketed paste.
+pub fn next_event(w: *Watch, input: bool, extra: i64, millis: i64) -> i64 {
+    var changes = zeroed([2]Event)
+    var count = 0
+    if input { changes[count] = event(0, READ, 0x11); count += 1 }
+    if extra >= 0 { changes[count] = event(extra, READ, 0x11); count += 1 }
+    var out = zeroed(Event)
+    var limit = zeroed(Timeout)
+    if millis >= 0 {
+        limit.seconds = millis / 1000
+        limit.nanos = (millis % 1000) * 1000000
+    }
+    let rc = events(w, &changes[0], count, &out, if millis < 0 { null } else { &limit })
+    if rc < 0 { return rc }
+    if rc == 0 { return EVENT_TIMEOUT }
+    if (out.flags as i64 & 0x4000) != 0 { return -out.data } // EV_ERROR
+    if out.filter as i64 == SIGNAL { return out.id }
+    if out.id == 0 && input { return 0 }
+    if out.id == extra { return EVENT_UPDATE }
+    -4
+}
+
+pub fn pending_signal(w: *Watch) -> i64 {
+    let sig = next_event(w, false, -1, 0)
+    if sig == EVENT_TIMEOUT { return 0 }
+    sig
+}

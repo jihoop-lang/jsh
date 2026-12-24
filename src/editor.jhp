@@ -383,10 +383,13 @@ pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
     e.color = env.lookup(&sh.vars, "NO_COLOR") == null
     var k = zeroed(key.Key)
     var action = EDIT
+    // A child may have exited after the last listing but before the
+    // editor registered for SIGCHLD. Reap it before the first blocking read.
+    jobs.notify(sh, e.frame)
     view.draw(&e, false)
     var request: *git.Status = null
     if e.branch[0] != 0 {
-        request = git.start(sh, a, e.tty.old_mask)
+        request = git.start(sh, a, &e.tty.watch)
         if request != null {
             e.tty.extra = request.fd
             e.tty.deadline = sys.millis() + 3000

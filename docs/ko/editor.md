@@ -30,6 +30,8 @@
 | `codex resume --las` | `--last` |
 | `git commit --ame` | `--amend` |
 | `jihoop build --target aa` | `aarch64` |
+| `jihoop build --target ma` | `macos` |
+| `jihoop build --target wi` | `windows` |
 | `ls --color=al` | `--color=always` |
 | `curl -X PO` | `POST` |
 

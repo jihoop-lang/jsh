@@ -9,7 +9,10 @@ printf '/bin/bash' > "$DESTDIR/etc/shells"
 ./install-login out/jsh
 shell=$DESTDIR/usr/local/bin/jsh
 cmp out/jsh "$shell"
-test "$(stat -c %a "$shell")" = 755
+case "$(uname -s)" in
+    Darwin) test "$(stat -f %Lp "$shell")" = 755 ;;
+    *) test "$(stat -c %a "$shell")" = 755 ;;
+esac
 printf '/bin/bash\n/usr/local/bin/jsh\n' | cmp - "$DESTDIR/etc/shells"
 ln -s "$1" "$work/home/.local/bin/jihoop-script"
 printf '%s\n' 'println("export\tPROFILE\tloaded")' > "$work/home/.config/jsh/profile.jhps"

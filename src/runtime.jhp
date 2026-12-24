@@ -1,4 +1,5 @@
 import "common.jhp" *
+import std.process as proc
 import "state.jhp" *
 pub import "catalog.jhp" *
 import "syntax.jhp" as syn

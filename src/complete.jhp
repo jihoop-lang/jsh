@@ -267,7 +267,7 @@ fn git_refs(m: *Menu, q: *u8) {
             branches(m, files.child(a, git, "refs/heads"), "", q, 0, &budget)
             let path = files.child(a, git, "packed-refs")
             if sys.inspect(path, false) != sys.REGULAR { return }
-            let fd = sys.open_file(path, 0x800, 0)
+            let fd = sys.open_record(path, false)
             if fd < 0 { return }
             var line = sys.read_all(a, fd, 1048576)
             os_close(fd)

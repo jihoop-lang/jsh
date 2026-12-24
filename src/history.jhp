@@ -2,7 +2,6 @@ import "common.jhp" *
 import "system.jhp" as sys
 import "files.jhp" as files
 import "env.jhp" as env
-import libjihoop.numbers { LINUX_O_NOFOLLOW }
 
 pub import "state.jhp" { Entry, History }
 
@@ -10,7 +9,6 @@ pub fn failed(e: *Entry) -> bool { e.status != 0 || e.stages[0] != 0 }
 
 const LIMIT = 2048
 const BYTES = 2097152
-const NOFOLLOW_NONBLOCK = LINUX_O_NOFOLLOW | 0x800
 
 fn init(h: *History) {
     h.a = arena()
@@ -123,7 +121,7 @@ pub fn load(a: *Arena, h: *History, vars: *env.Map, private: bool) {
         if base[0] != '/' { return }
         h.path = files.child(a, base, "jsh/history")
     }
-    let fd = sys.open_file(h.path, NOFOLLOW_NONBLOCK, 0)
+    let fd = sys.open_record(h.path, false)
     if fd < 0 { return }
     if sys.private_file(fd) {
         let temp = arena()
@@ -158,11 +156,10 @@ pub fn record(a: *Arena, h: *History, e: *Entry) {
     if e.line[0] == 0 || space(e.line[0]) || length(e.line) > 65536 { return }
     store(h, e)
     if h.path == null || h.warned { return }
-    let flags = sys.APPEND | NOFOLLOW_NONBLOCK
-    var fd = sys.open_file(h.path, flags, 0o600)
+    var fd = sys.open_record(h.path, true)
     if fd == -2 {
         mkdirs(a, h.path)
-        fd = sys.open_file(h.path, flags, 0o600)
+        fd = sys.open_record(h.path, true)
     }
     var ok = false
     if fd >= 0 {

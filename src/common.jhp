@@ -2,12 +2,20 @@ pub import std.arena *
 pub import std.bytes *
 pub import std.io *
 pub import libjihoop.platform *
+import libjihoop.target { MACOS }
 import "../vendor/tui/unicode.jhp" as uni
 
 pub import std.arena {
     append_string as add, as_c_string as str, int_string as decimal, append_int as number
 }
 pub import std.bytes { has_prefix as starts, ascii_digit as digit, ascii_lower as lower }
+
+// next_event returns 0 for stdin or the signal number. The remaining
+// two values sit outside the range of POSIX signals.
+pub const EVENT_TIMEOUT = 256
+pub const EVENT_UPDATE = 257
+
+pub fn shell_version() -> *u8 { "jsh 0.2.0" }
 
 pub fn dup(a: *Arena, s: *u8) -> *u8 { substring(a, s, length(s)) }
 
@@ -109,8 +117,8 @@ pub fn failure(what: *u8, err: i64) -> i64 {
     if err == -8 { return complain(what, "cannot run this file (check its format or shebang)") }
     if err == -7 { return complain(what, "argument list too long") }
     if err == -24 { return complain(what, "too many open files") }
-    if err == -36 { return complain(what, "path too long") }
-    if err == -40 { return complain(what, "too many symbolic links") }
+    if err == (if HOST_TARGET == MACOS { -63 } else { -36 }) { return complain(what, "path too long") }
+    if err == (if HOST_TARGET == MACOS { -62 } else { -40 }) { return complain(what, "too many symbolic links") }
     let a = arena()
     complain(what, join(a, "system error ", decimal(a, -err)))
     release(a)

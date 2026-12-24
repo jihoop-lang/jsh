@@ -37,8 +37,10 @@ why
 
 `wait %1` or `wait PID` waits for one job and returns its pipeline status. Use `why` immediately afterwards to see the stages. With no argument, `wait` waits for running jobs, returning zero on normal completion. Wait for a specific job promptly if you need its result. Only a limited number of finished jobs are retained.
 
+In an interactive session, **Ctrl-C** interrupts a pending `wait` with status 130. The background job keeps running. Check `jobs` and use `fg` to bring it back to the foreground.
+
 ## Terminal ownership
 
-An interactive pipeline has a process group. jsh hands off the terminal to the foreground group and restores its own terminal settings afterwards. A background program that reads the terminal can stop until resumed with `fg`. In scripts, background input defaults to `/dev/null` unless redirected.
+On both Linux and macOS, an interactive pipeline has a process group. jsh hands off the terminal to the foreground group and restores its own terminal settings afterwards. A background program that reads the terminal can stop until resumed with `fg`. In scripts, background input defaults to `/dev/null` unless redirected.
 
 When an interactive session with job control closes, jsh sends SIGHUP and SIGCONT to unfinished groups. Use a dedicated process supervisor for programs that must survive terminal closure.

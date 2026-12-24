@@ -1,6 +1,6 @@
 # 설치와 실행
 
-jsh 0.1은 Linux x86-64와 AArch64에서 실행 파일 하나로 동작합니다.
+jsh 0.2.0은 Linux(x86-64, AArch64)와 macOS(Apple Silicon)에서 실행 파일 하나로 동작합니다.
 `ls`, `tr`, `git` 같은 외부 프로그램은 `PATH`에서 찾습니다.
 
 스크립트를 실행하거나 검사하려면 `jihoop-script`를 `PATH`에 추가하거나 `JIHOOP_SCRIPT`에 실행 파일의 절대 경로를 지정하세요. 대화형 셸은 별도로 설치한 실행기 없이도 동작합니다.
@@ -14,20 +14,28 @@ jpm install jsh
 jsh
 ```
 
+릴리스를 지정하려면 `jpm install jsh --tag v0.2.0 --binary`를 실행하고
+`jsh --version`이 `jsh 0.2.0`을 출력하는지 확인하세요. 해당 태그의 소스로 빌드하려면 `--source`를 사용하세요.
+
 ## 비공개 세션 열기
 
-빈 디렉터리를 새로 만들고 bash나 zsh 같은 셸에서 아래 명령을 실행하세요. `curl`과 GNU `sha256sum`이 필요합니다. fish를 사용한다면 먼저 `sh`를 여세요. 내려받는 파일은 main 브랜치에서 마지막으로 빌드와 배포를 마친 결과물입니다.
+빈 디렉터리를 새로 만들고 bash나 zsh 같은 셸에서 아래 명령을 실행하세요. `curl`과 함께 Linux에서는 `sha256sum`을, macOS에서는 `shasum`을 사용합니다. fish를 사용한다면 먼저 `sh`를 여세요. 내려받는 파일은 main 브랜치에서 마지막으로 빌드와 배포를 마친 결과물입니다.
 
 ```sh
 (
   set -eu
   base=https://jihoop-lang.github.io/jsh/downloads
-  file="jsh-$(uname -m)-linux"
-  curl -fLO "$base/$file"
-  curl -fsSL "$base/SHA256SUMS" |
-    sha256sum --check --ignore-missing
-  chmod u+x "$file"
-  "./$file" --private --no-config
+  case "$(uname -s)/$(uname -m)" in
+    Linux/x86_64|Linux/aarch64) file="jsh-$(uname -m)-linux"; set -- sha256sum ;;
+    Darwin/arm64) file=jsh-aarch64-macos; set -- shasum -a 256 ;;
+    *) exit 1 ;;
+  esac
+  curl -fL -o jsh "$base/$file"
+  expected=$(curl -fsSL "$base/SHA256SUMS" | awk -v name="$file" '$2 == name {print $1}')
+  test -n "$expected"
+  test "$expected" = "$("$@" jsh | awk '{print $1}')"
+  chmod u+x jsh
+  ./jsh --private --no-config
 )
 ```
 
@@ -50,7 +58,7 @@ why
 
 ```sh
 mkdir -p "$HOME/.local/bin"
-install -m 755 "jsh-$(uname -m)-linux" "$HOME/.local/bin/jsh"
+install -m 755 ./jsh "$HOME/.local/bin/jsh"
 "$HOME/.local/bin/jsh"
 ```
 
@@ -58,11 +66,8 @@ install -m 755 "jsh-$(uname -m)-linux" "$HOME/.local/bin/jsh"
 
 ## 소스에서 빌드하기
 
-[jbuild](https://github.com/jihoop-lang/jbuild)를 먼저 설치하세요.
-
-현재 [jihoop 소스 트리](https://github.com/jihoop-lang/jihoop)로 빌드하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다. 테스트에는 Jihoop Script와 기본 Linux 도구, 가상 터미널이 필요합니다. 첫 실행 시 Git으로 고정된 버전의 tui 테스트 라이브러리를 받습니다.
-테스트에서는 `jihoop path tui`로 해당 버전을 찾아 jsh에 포함된 입력 처리와
-유니코드 모듈 두 개가 원본과 같은지도 확인합니다.
+[jbuild 0.2.0](https://github.com/jihoop-lang/jbuild)과 [Jihoop 0.16.1](https://github.com/jihoop-lang/jihoop)을 설치하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다.
+인사 예제와 테스트를 실행하려면 Jihoop Script 0.2.0을 설치하세요. 테스트는 여기에 포함된 `check_image`로 실행 파일 형식을 검사합니다.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
@@ -70,8 +75,12 @@ cd jsh
 jbuild build
 ./out/jsh --version
 jbuild run -- examples/greet.jhps Ada "Grace Hopper"
-jbuild test
+jbuild test platforms
 ```
+
+`platforms` 그룹은 세 대상의 실행 파일을 검사하고 현재 환경에서 셸 명령을 실행합니다.
+Linux에서는 `jbuild test terminal/jobs terminal/read-wait`로 터미널 제어권 이전과 작업 중단·재개도 확인할 수 있습니다. 이 테스트는 Git으로 고정된 버전의 tui 가상 터미널 라이브러리를 받습니다.
+Apple Silicon용으로 교차 컴파일하려면 `jihoop build --offline -O3 --target aarch64-macos -o out/jsh-aarch64-macos`를 실행하세요.
 
 예제는 두 사람에게 각각 인사합니다. `Grace Hopper`는 인자 하나로 전달됩니다. 현재 디렉터리를 유지한 채 빌드하고 실행하려면 `jbuild run -- --private`를 쓰세요.
 

@@ -22,12 +22,12 @@ version=$(awk -F'"' '/^ *version / {print $2}' jihoop.jihoop)
 "$work/folio" build site/folio.toml --runtime "$folio/runtime" --out "$dest" --release "$version"
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
     mkdir "$dest/downloads"
-    for arch in x86_64 aarch64; do
-        "$JBUILD" stage --offline --target "$arch" --dest "$work/$arch"
-        cp "$work/$arch/bin/jsh" "$dest/downloads/jsh-$arch-linux"
+    for target in x86_64-linux aarch64-linux aarch64-macos; do
+        "$JBUILD" stage --offline --target "$target" --dest "$work/$target"
+        cp "$work/$target/bin/jsh" "$dest/downloads/jsh-$target"
     done
     chmod 644 "$dest/downloads/"jsh-*
-    (cd "$dest/downloads" && sha256sum jsh-*-linux > SHA256SUMS)
+    (cd "$dest/downloads" && sha256sum jsh-* > SHA256SUMS)
 fi
 cp LICENSE "$dest/LICENSE.txt"
 if [ -d "$base/dist" ]; then mv "$base/dist" "$work/old"; fi

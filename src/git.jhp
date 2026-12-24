@@ -14,11 +14,11 @@ pub struct Status {
     ahead: i64, behind: i64
 }
 
-fn worker(sh: *Shell, mask: i64, output: i64) {
+fn worker(sh: *Shell, watch: *sys.Watch, output: i64) {
     if sys.set_group(0, 0) < 0 { exit(1) }
+    sys.unwatch(watch)
     jobs.child_mode(sh)
-    sys.restore_mask(mask)
-    let dev = sys.open_file("/dev/null", 2, 0)
+    let dev = sys.null_stream()
     if dev < 0 || os_dup(dev, 0) < 0 || os_dup(dev, 2) < 0 || os_dup(output, 1) < 0 { exit(1) }
     let a = arena()
     let dirs = files.split_path(a, variable(sh, "PATH"))
@@ -43,20 +43,20 @@ fn worker(sh: *Shell, mask: i64, output: i64) {
         insert(a, &args, "--untracked-files=normal")
         insert(a, &args, null)
         env.set(&sh.vars, "GIT_TERMINAL_PROMPT", "0", true)
-        sys.exec(exe, args.v, env.exported(a, &sh.vars))
+        os_execve(exe, args.v, env.exported(a, &sh.vars))
         exit(1)
     }
     exit(1)
 }
 
-pub fn start(sh: *Shell, a: *Arena, mask: i64) -> *Status {
+pub fn start(sh: *Shell, a: *Arena, watch: *sys.Watch) -> *Status {
     if equal(variable(sh, "JSH_GIT_STATUS"), "0") { return null }
     var pair = zeroed(Pipe)
     if os_pipe(&pair) < 0 { return null }
     let fd = pair.read_fd
     let output = pair.write_fd
     let pid = os_fork()
-    if pid == 0 { worker(sh, mask, output); exit(1) }
+    if pid == 0 { worker(sh, watch, output); exit(1) }
     os_close(output)
     if pid < 0 { os_close(fd); return null }
     sys.set_group(pid, pid)

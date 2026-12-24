@@ -8,7 +8,7 @@ fn capture_output(p: *Plan, t: *syn.Part) -> *u8 {
         let interactive = p.sh.interactive
         jobs.child_mode(p.sh)
         // Captures have no separate foreground job to resume with fg.
-        if interactive { sys.ignore(20, true) }
+        if interactive { sys.ignore(sys.SIGTSTP, true) }
         os_close(input)
         if os_dup(output, 1) < 0 { exit(1) }
         os_close(output)
@@ -41,24 +41,22 @@ fn capture_output(p: *Plan, t: *syn.Part) -> *u8 {
     data
 }
 
-fn redirect_fd(r: *Redirect) -> i64 {
+fn redirect_fd(sh: *Shell, a: *Arena, r: *Redirect) -> i64 {
     if r.kind == syn.COPY {
         if r.from != r.fd && os_dup(r.from, r.fd) < 0 { return complain("redirect", "bad descriptor") }
         return 0
     }
     var fd = -1
     if r.kind == syn.HERE {
-        fd = os_memfd("jsh-input")
+        fd = proc.scratch(a, env.exported(a, &sh.vars))
         if fd < 0 { return failure("here-string", fd) }
         if !write_all(fd, r.target, length(r.target)) || !write_all(fd, "\n", 1) || sys.seek(fd, 0, 0) < 0 {
             os_close(fd)
             return complain("here-string", "cannot prepare input")
         }
     } else {
-        var flags = sys.TRUNCATE
-        if r.kind == syn.READ { flags = 0 }
-        if r.kind == syn.APPEND || r.kind == syn.BOTH_APPEND { flags = sys.APPEND }
-        fd = sys.open_file(r.target, flags, 0o666)
+        if r.kind == syn.READ { fd = os_open_private(r.target) }
+        else { fd = os_open_output(r.target, r.kind == syn.APPEND || r.kind == syn.BOTH_APPEND) }
         if fd < 0 { return failure(r.target, fd) }
     }
     let rc = os_dup(fd, r.fd)
@@ -70,10 +68,10 @@ fn redirect_fd(r: *Redirect) -> i64 {
     0
 }
 
-fn redirect_all(c: *Call) -> bool {
+fn redirect_all(sh: *Shell, a: *Arena, c: *Call) -> bool {
     var r = c.red
     while r != null {
-        if redirect_fd(r) != 0 { return false }
+        if redirect_fd(sh, a, r) != 0 { return false }
         r = r.next
     }
     if c.pipe_error && os_dup(1, 2) < 0 { return false }
@@ -81,7 +79,7 @@ fn redirect_all(c: *Call) -> bool {
 }
 
 fn invoke(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
-    if !redirect_all(c) { return 1 }
+    if !redirect_all(sh, a, c) { return 1 }
     if p.block != null { return run_block(sh, p.source, p.block) }
     let saved = env.overlay(a, &sh.vars, &c.prefix, c.args.n == 0)
     if c.args.n == 0 { return p.capture_status }
@@ -104,7 +102,7 @@ fn invoke(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
         failure(name, c.err)
         return 126
     }
-    let rc = sys.exec(c.path, c.args.v, env.exported(a, &sh.vars))
+    let rc = os_execve(c.path, c.args.v, env.exported(a, &sh.vars))
     failure(c.path, rc)
     if rc == -2 { return 127 }
     126
@@ -146,7 +144,7 @@ fn child(sh: *Shell, a: *Arena, p: *Plan, c: *Call, input: i64, pair: *Pipe,
         if os_dup(input, 0) < 0 { exit(1) }
         os_close(input);
     } else if background {
-        let dev = sys.open_file("/dev/null", 0, 0)
+        let dev = os_open_private("/dev/null")
         if dev < 0 || os_dup(dev, 0) < 0 { exit(1) }
         os_close(dev);
     }

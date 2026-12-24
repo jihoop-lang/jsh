@@ -1,6 +1,6 @@
 # Install and run
 
-jsh 0.1 runs on Linux x86-64 and AArch64. It is a standalone executable.
+jsh 0.2.0 runs as a standalone executable on Linux (x86-64 and AArch64) and macOS (Apple Silicon).
 External programs such as `ls`, `tr` and `git` come from your `PATH`.
 
 To run or check `.jhps` files, put `jihoop-script` on `PATH` or set `JIHOOP_SCRIPT` to its absolute path. The interactive shell works without it.
@@ -14,20 +14,28 @@ jpm install jsh
 jsh
 ```
 
+To pin the release, run `jpm install jsh --tag v0.2.0 --binary` and verify that
+`jsh --version` prints `jsh 0.2.0`. Use `--source` to build from the tagged source.
+
 ## Try a private session
 
-Use a new, empty directory and a POSIX-style host shell such as bash or zsh. The commands below need `curl` and GNU `sha256sum`. If you use fish, first open `sh`. The files come from the latest successful main build.
+Use a new, empty directory and a POSIX-style host shell such as bash or zsh. Use `curl` and either `sha256sum` on Linux or `shasum` on macOS. If you use fish, first open `sh`. The files come from the latest successful main build.
 
 ```sh
 (
   set -eu
   base=https://jihoop-lang.github.io/jsh/downloads
-  file="jsh-$(uname -m)-linux"
-  curl -fLO "$base/$file"
-  curl -fsSL "$base/SHA256SUMS" |
-    sha256sum --check --ignore-missing
-  chmod u+x "$file"
-  "./$file" --private --no-config
+  case "$(uname -s)/$(uname -m)" in
+    Linux/x86_64|Linux/aarch64) file="jsh-$(uname -m)-linux"; set -- sha256sum ;;
+    Darwin/arm64) file=jsh-aarch64-macos; set -- shasum -a 256 ;;
+    *) exit 1 ;;
+  esac
+  curl -fL -o jsh "$base/$file"
+  expected=$(curl -fsSL "$base/SHA256SUMS" | awk -v name="$file" '$2 == name {print $1}')
+  test -n "$expected"
+  test "$expected" = "$("$@" jsh | awk '{print $1}')"
+  chmod u+x jsh
+  ./jsh --private --no-config
 )
 ```
 
@@ -50,7 +58,7 @@ After checking the download, you can install the file under your home directory.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
-install -m 755 "jsh-$(uname -m)-linux" "$HOME/.local/bin/jsh"
+install -m 755 ./jsh "$HOME/.local/bin/jsh"
 "$HOME/.local/bin/jsh"
 ```
 
@@ -58,9 +66,8 @@ Use `jsh` by name if that directory is in `PATH`. To remove it, delete the execu
 
 ## Build from source
 
-Install [jbuild](https://github.com/jihoop-lang/jbuild) and use the current [jihoop source tree](https://github.com/jihoop-lang/jihoop). The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline. Tests use Jihoop Script, standard Linux utilities and a working pseudo-terminal. The first test run fetches the pinned tui testing library with Git.
-The tests also compare the two bundled input and Unicode modules with
-that revision using `jihoop path tui`.
+Install [jbuild 0.2.0](https://github.com/jihoop-lang/jbuild) and [Jihoop 0.16.1](https://github.com/jihoop-lang/jihoop). The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline.
+For the greeting and tests, install Jihoop Script 0.2.0. The tests use its `check_image` helper to verify the executable formats.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
@@ -68,8 +75,12 @@ cd jsh
 jbuild build
 ./out/jsh --version
 jbuild run -- examples/greet.jhps Ada "Grace Hopper"
-jbuild test
+jbuild test platforms
 ```
+
+The `platforms` group inspects all three executables and runs shell commands on the host.
+On Linux, `jbuild test terminal/jobs terminal/read-wait` also checks terminal handoff, interruption and resumption. These tests fetch the pinned tui pseudo-terminal library with Git.
+To cross-compile for Apple Silicon, run `jihoop build --offline -O3 --target aarch64-macos -o out/jsh-aarch64-macos`.
 
 The example prints two greetings. `Grace Hopper` stays one argument. Use `jbuild run -- --private` to build and start jsh from the caller’s directory.
 
