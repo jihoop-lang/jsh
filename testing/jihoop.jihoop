@@ -1,1 +1,1 @@
-dep tui git "https://github.com/jihoop-lang/tui.git" branch "main"
+dep tui git "https://github.com/jihoop-lang/tui.git" tag "v0.2.0"
