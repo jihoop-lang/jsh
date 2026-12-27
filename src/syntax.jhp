@@ -464,7 +464,7 @@ pub fn diagnostic(p: *Parse) -> *u8 {
     add(b, "line "); number(b, line)
     add(b, ", byte "); number(b, p.pos - start + 1)
     add(b, ": "); add(b, p.error)
-    str(b)
+    as_c_string(b)
 }
 
 pub fn report(p: *Parse) {
@@ -483,5 +483,5 @@ pub fn report(p: *Parse) {
     var i = 0
     while i < count { push(b, ' '); i += 1 }
     add(b, "^\n")
-    write_all(2, b.data, b.len)
+    write_all(2, b.data, b.len);
 }

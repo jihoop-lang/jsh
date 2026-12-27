@@ -6,7 +6,7 @@ import libjihoop.target { MACOS }
 import "../vendor/tui/unicode.jhp" as uni
 
 pub import std.arena {
-    append_string as add, as_c_string as str, int_string as decimal, append_int as number
+    append_string as add, int_string as decimal, append_int as number
 }
 pub import std.bytes { has_prefix as starts, ascii_digit as digit, ascii_lower as lower }
 
@@ -143,5 +143,5 @@ pub fn words(a: *Arena, v: **u8, n: i64) -> *u8 {
         add(b, v[i])
         i += 1
     }
-    str(b)
+    as_c_string(b)
 }

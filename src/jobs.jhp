@@ -216,7 +216,7 @@ fn line(sh: *Shell, a: *Arena, j: *Job) -> *u8 {
     else { add(b, "stopped") }
     add(b, "  "); number(b, j.stages[j.count - 1].pid); add(b, "  ")
     safe(b, j.label)
-    str(b)
+    as_c_string(b)
 }
 
 // The raw editor uses CRLF. Move job notifications above its input
@@ -332,7 +332,7 @@ pub fn close(sh: *Shell) {
         }
         j = j.next
     }
-    os_close(sh.tty)
+    os_close(sh.tty);
 }
 
 pub fn explain(sh: *Shell, a: *Arena) -> i64 {
@@ -353,6 +353,6 @@ pub fn explain(sh: *Shell, a: *Arena) -> i64 {
     if !sh.pipefail && result(j, false) == 0 && result(j, true) != 0 {
         add(b, "\nAn earlier stage failed. Use set -o pipefail to propagate its status.")
     }
-    println(str(b))
+    println(as_c_string(b))
     0
 }

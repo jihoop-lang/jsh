@@ -70,7 +70,7 @@ pub fn search(a: *Arena, sh: *Shell, query: *u8, dir: *u8, here: bool, failed: b
         if e.stages[0] != 0 { push(b, '['); add(b, e.stages); add(b, "]  ") }
         else if e.status != 0 { add(b, "exit "); number(b, e.status); add(b, "  ") }
         number(b, e.ms); add(b, "ms  "); add(b, e.dir)
-        offer(m, e.line, e.line, str(b), rank, false)
+        offer(m, e.line, e.line, as_c_string(b), rank, false)
     }
     m
 }
@@ -117,7 +117,7 @@ fn escape(a: *Arena, path: *u8, tilde: bool) -> *u8 {
             i += g.bytes
         }
     }
-    str(b)
+    as_c_string(b)
 }
 
 fn options(m: *Menu, q: *u8, list: *u8, category: *u8) {
@@ -218,7 +218,7 @@ fn paths(m: *Menu, sh: *Shell, q: *u8, dirs: bool, executables: bool) {
         let value = escape(a, join(a, prefix, label), tilde)
         if value != null { offer(m, label, value, if dir { "directory" } else { "file" }, rank, dir) }
     }
-    close_dir(d)
+    close_dir(d);
 }
 
 fn variables(m: *Menu, sh: *Shell, q: *u8, prefix: *u8) {
@@ -254,7 +254,7 @@ fn branches(m: *Menu, base: *u8, prefix: *u8, q: *u8, depth: i64, budget: *i64) 
         if kind == sys.DIRECTORY { branches(m, path, join(m.a, label, "/"), q, depth + 1, budget) }
         else if kind == sys.REGULAR { candidate(m, label, "branch", q) }
     }
-    close_dir(d)
+    close_dir(d);
 }
 
 fn git_refs(m: *Menu, q: *u8) {
@@ -321,7 +321,7 @@ fn packages(m: *Menu, sh: *Shell, q: *u8) {
             candidate(m, name, "installed", q)
         }
     }
-    close_dir(d)
+    close_dir(d);
 }
 
 fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
@@ -356,7 +356,7 @@ fn word_text(sh: *Shell, a: *Arena, w: *syn.Word) -> *u8 {
         else { add(b, t.text) }
         t = t.next
     }
-    str(b)
+    as_c_string(b)
 }
 
 // Reuse option names from successful invocations of arbitrary programs.
@@ -401,7 +401,7 @@ pub fn hint(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64) -> *u8 {
         i += 1
     }
     if m.count > i { add(b, "  …") }
-    str(b)
+    as_c_string(b)
 }
 
 fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool) -> *Menu {

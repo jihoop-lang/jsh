@@ -54,7 +54,7 @@ fn disposition(sig: i64, ignored: bool) -> i64 {
     old.handler
 }
 
-pub fn ignore(sig: i64, ignored: bool) { disposition(sig, ignored) }
+pub fn ignore(sig: i64, ignored: bool) { disposition(sig, ignored); }
 
 pub struct Watch {
     private fd: i64, private mask: i64
@@ -80,7 +80,7 @@ pub fn unwatch(w: *Watch) {
     ignore(3, w.quit == 1)
     os_close(w.fd)
     w.fd = -1
-    syscall(LINUX_NR_RT_SIGPROCMASK, 2, &w.mask, 0, 8)
+    syscall(LINUX_NR_RT_SIGPROCMASK, 2, &w.mask, 0, 8);
 }
 
 pub fn pending_signal(w: *Watch) -> i64 {

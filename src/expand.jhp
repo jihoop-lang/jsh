@@ -91,7 +91,7 @@ fn expand(p: *Plan, w: *syn.Word, out: *Strings, glob: bool) {
         }
         t = t.next
     }
-    let text = str(b)
+    let text = as_c_string(b)
     if glob && p.deferred == before && files.magic(text, mask.data, b.len) {
         let matches = files.glob(a, text, mask.data)
         if matches == null { invalid(p, text, "too many glob matches"); return }
@@ -331,5 +331,5 @@ fn inspect_plan(sh: *Shell, parsed: *syn.Parse) -> *u8 {
         if p.deferred > 0 { add(b, "Deferred $(...) until execution\n") }
         pipe = pipe.next
     }
-    str(b)
+    as_c_string(b)
 }

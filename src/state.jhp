@@ -77,7 +77,7 @@ pub fn job_codes(j: *Job, a: *Arena, failures_only: bool) -> *u8 {
         i += 1
     }
     if failures_only && !failed { return "" }
-    str(b)
+    as_c_string(b)
 }
 
 pub fn parameter(sh: *Shell, a: *Arena, key: *u8) -> *u8 {

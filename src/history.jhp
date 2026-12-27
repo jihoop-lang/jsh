@@ -141,7 +141,7 @@ pub fn load(a: *Arena, h: *History, vars: *env.Map, private: bool) {
         }
         release(temp)
     }
-    os_close(fd)
+    os_close(fd);
 }
 
 fn mkdirs(a: *Arena, path: *u8) {

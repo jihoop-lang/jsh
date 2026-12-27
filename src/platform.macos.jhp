@@ -81,7 +81,7 @@ fn disposition(sig: i64, handler: i64) -> i64 {
     install(sig as i32, handler)
 }
 
-pub fn ignore(sig: i64, ignored: bool) { disposition(sig, if ignored { 1 } else { 0 }) }
+pub fn ignore(sig: i64, ignored: bool) { disposition(sig, if ignored { 1 } else { 0 }); }
 
 // EVFILT_SIGNAL also reports ignored signals. Keep SIGCHLD at its default
 // disposition so children remain waitable. Nested read/wait and a surrounding
@@ -123,7 +123,7 @@ pub fn unwatch(w: *Watch) {
     os_close(w.fd)
     w.fd = -1
     disposition(1, w.hangup)
-    disposition(15, w.terminate)
+    disposition(15, w.terminate);
 }
 
 // Read a single ready event. EV_ONESHOT avoids persistent readiness from

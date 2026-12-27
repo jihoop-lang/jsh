@@ -120,7 +120,7 @@ fn stream(sh: *Shell) -> i64 {
             }
         }
         reset_arena(scratch)
-        let p = syn.parse(scratch, str(b))
+        let p = syn.parse(scratch, as_c_string(b))
         p.previous_lines = start
         if count > 0 && p.incomplete { continue }
         runtime.run(sh, p)

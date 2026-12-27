@@ -30,7 +30,7 @@ fn basic(a: *Arena) -> *u8 {
         if rc <= 0 || c == '\n' { break }
         if c != 0 && b.len < LIMIT { push(b, c) }
     }
-    str(b)
+    as_c_string(b)
 }
 
 fn copy(to: *Buffer, from: *Buffer) {
@@ -98,7 +98,7 @@ fn next_word(b: *Buffer, pos: i64) -> i64 {
 fn forward(e: *Editor, word: bool) {
     let b = e.text
     if e.pos == b.len {
-        let rest = hist.suggest(&e.sh.history, str(b), e.dir)
+        let rest = hist.suggest(&e.sh.history, as_c_string(b), e.dir)
         var n = length(rest)
         if word {
             var i = 0
@@ -122,7 +122,7 @@ fn recall(e: *Editor, delta: i64) {
     var i = e.index + delta
     while i >= 0 && i < h.n {
         let s = h.entries[i].line
-        if starts(s, str(e.draft)) && !equal(s, str(e.text)) {
+        if starts(s, as_c_string(e.draft)) && !equal(s, as_c_string(e.text)) {
             replace(e, s, length(s))
             e.index = i
             e.scroll = 0
@@ -131,7 +131,7 @@ fn recall(e: *Editor, delta: i64) {
         i += delta
     }
     if i == h.n {
-        replace(e, str(e.draft), e.draft_pos)
+        replace(e, as_c_string(e.draft), e.draft_pos)
         e.index = -1
     }
 }
@@ -171,7 +171,7 @@ fn tab(e: *Editor, back: bool) {
     if e.menu != null { choose(e, if back { -1 } else { 1 }); return }
     reset_arena(e.choices)
     e.preview = false
-    e.menu = complete.complete(e.choices, e.sh, str(e.text), e.pos)
+    e.menu = complete.complete(e.choices, e.sh, as_c_string(e.text), e.pos)
     if e.menu.count == 0 {
         e.menu = null
         e.message = "  No match"
@@ -198,7 +198,7 @@ fn refresh_search(e: *Editor) {
     e.search = true
     e.preview = false
     reset_arena(e.choices)
-    e.menu = complete.search(e.choices, e.sh, str(e.query), e.dir, e.here, e.failed)
+    e.menu = complete.search(e.choices, e.sh, as_c_string(e.query), e.dir, e.here, e.failed)
 }
 
 fn ctrl(k: *key.Key, c: u8) -> bool { k.mods == key.CTRL && k.code == c as i64 }
@@ -300,7 +300,7 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
     if ctrl(k, 'd') && b.len == 0 { return EOF }
     if code == key.ENTER || ctrl(k, 'j') {
         reset_arena(e.frame)
-        let parsed = syn.parse(e.frame, str(b))
+        let parsed = syn.parse(e.frame, as_c_string(b))
         if parsed.error != null && parsed.incomplete && b.len < LIMIT {
             e.pos = b.len
             type_text(e, "\n", 1)
@@ -432,5 +432,5 @@ pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
         return null
     }
     if action == CANCEL { sh.status = 130; return "" }
-    str(e.text)
+    as_c_string(e.text)
 }

@@ -87,7 +87,7 @@ pub fn read_all(a: *Arena, fd: i64, limit: i64) -> *u8 {
         if n < 0 || b.len + n > limit { return null }
         b.len += n
     }
-    let s = str(b)
+    let s = as_c_string(b)
     if length(s) < b.len { return null }
     s
 }

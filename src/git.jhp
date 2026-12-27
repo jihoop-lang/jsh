@@ -127,7 +127,7 @@ pub fn summary(g: *Status, a: *Arena) -> *u8 {
     count(b, "↑", g.ahead)
     count(b, "↓", g.behind)
     if b.len == 0 { return "✓" }
-    str(b)
+    as_c_string(b)
 }
 
 pub fn cancel(sh: *Shell, g: *Status) {

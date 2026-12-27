@@ -78,7 +78,7 @@ fn list_vars(a: *Arena, m: *env.Map, only_exported: bool) {
         if !only_exported || it.exported {
             let b = buffer(a)
             safe(b, it.name); push(b, '='); quote(b, it.value)
-            println(str(b))
+            println(as_c_string(b))
         }
         it = it.next
     }
@@ -151,7 +151,7 @@ fn read_line(sh: *Shell, a: *Arena, key: *u8) -> i64 {
         if c != 0 { push(b, c) }
     }
     if watched { sys.unwatch(&w) }
-    env.set(&sh.vars, key, str(b), false)
+    env.set(&sh.vars, key, as_c_string(b), false)
     code
 }
 
@@ -180,7 +180,7 @@ fn history(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
         else { number(b, e.status) }
         add(b, "  ")
         number(b, e.ms); add(b, "ms  "); safe(b, e.dir); add(b, "  "); safe(b, e.line)
-        println(str(b))
+        println(as_c_string(b))
     }
     0
 }

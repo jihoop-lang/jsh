@@ -228,7 +228,7 @@ fn colors(e: *Editor, p: *syn.Parse, n: i64) -> *u8 {
 
 fn input(b: *Buffer, e: *Editor, p: *syn.Parse, width: i64, commit: bool) -> i64 {
     let data = if e.search { e.query } else { e.text }
-    let s = str(data)
+    let s = as_c_string(data)
     let n = data.len
     let pos = if e.search { n } else { e.pos }
     let style = if e.search { alloc(e.frame, n + 1) } else { colors(e, p, n) }
@@ -307,7 +307,7 @@ fn menu(b: *Buffer, e: *Editor, room: i64) -> i64 {
         if m.count > rows { add(hint, "  PgUp/PgDn") }
         if m.search { add(hint, "  Enter edit  Esc cancel  Ctrl-S failures  Alt-H here") }
         else { add(hint, "  Tab cycle  Esc restore") }
-        row(b, e, str(hint), DIM)
+        row(b, e, as_c_string(hint), DIM)
     }
     if m.count == 0 {
         row(b, e, "  No match", DIM)
@@ -349,7 +349,7 @@ fn preview(b: *Buffer, e: *Editor, p: *syn.Parse, rows: i64) -> i64 {
         add(title, "  Preview")
         if e.scroll > 0 { add(title, "  +"); number(title, e.scroll) }
         add(title, "   Enter run   Esc close   PgUp/PgDn scroll")
-        row(b, e, str(title), ACCENT)
+        row(b, e, as_c_string(title), ACCENT)
         count = 1
     }
     let header = count
@@ -391,7 +391,7 @@ pub fn draw(e: *Editor, commit: bool) {
     reset_arena(e.frame)
     let b = buffer(e.frame)
     add(b, "\x1b[?25l\r\x1b[J")
-    let p = syn.parse(e.frame, str(e.text))
+    let p = syn.parse(e.frame, as_c_string(e.text))
     let prefix = prompt(b, e)
     let cursor = prefix + input(b, e, p, e.tty.cols - prefix - 1, commit)
     let rows = panel_rows(e)
@@ -415,5 +415,5 @@ pub fn draw(e: *Editor, commit: bool) {
         if cursor > 0 { add(b, "\x1b["); number(b, cursor); push(b, 'C') }
     }
     add(b, "\x1b[?25h")
-    write_all(2, b.data, b.len)
+    write_all(2, b.data, b.len);
 }
