@@ -39,6 +39,7 @@ Type `git commit ` including the space to see up to six suggestions below the li
 | `jihoop tool update --al` | `--all` |
 | `jihoop tool outdated --of` | `--offline` |
 | `jihoop add demo pa` | `path` |
+| `jihoop add demo git example.git br` | `branch` |
 | `jihoop ch` | `check` |
 | `jihoop check --deny-trust nlin` | `nlinarith` |
 | `jihoop learn --ko ch` | `challenge` |
@@ -53,6 +54,10 @@ Type `git commit ` including the space to see up to six suggestions below the li
 | `jihoop build --target wi` | `windows` |
 | `ls --color=al` | `--color=always` |
 | `curl -X PO` | `POST` |
+
+With `jihoop -C project run src/ma`, Tab looks in `project/src` and inserts a path such as `src/main.jhp`. Redirections like `>log` still use the shell's working directory. This also works through `alias jc='jihoop -C project'`. After `jihoop add demo path `, `jihoop update demo --local ` or `jihoop fetch --local demo `, Tab offers directories only.
+
+For `jihoop tool --prefix ~/tools run `, Tab reads installed names under `~/tools`. Without `--prefix`, it uses `JIHOOP_PREFIX` or `$HOME/.local`. You can set `JIHOOP_PREFIX` on the command line. Tab expands relative prefix paths to absolute paths for Jihoop. It skips lookups that would require running a command substitution.
 
 Press **Tab** after `ls ` or `ls -la ` to choose a path. Start an option with `ls -` or `ls --`. Pressing **Tab** after `ls --col` completes `--color=` and suggests values.
 

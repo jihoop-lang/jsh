@@ -124,6 +124,100 @@ pub fn test_tool_options(ctx: *Context) {
     }
 }
 
+// Resolve relative Jihoop arguments under -C while keeping redirects in the shell.
+pub fn test_project_paths(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        run(ctx, ["mkdir", "-p", "project/src", "demo app"])
+        write(ctx, "project/src/main.jhp", "")
+        write(ctx, "project/keep-project", "")
+        write(ctx, "demo app/entry point.jhp", "")
+        let s = start(ctx, [exe])
+        execute(s, "alias jc='jihoop -C project'")
+        for pair in [
+            ["jihoop -C", "jihoop -C "],
+            ["jihoop -c", "jihoop -c "],
+            ["jihoop -C project run src/ma", "jihoop -C project run src/main.jhp "],
+            ["jihoop -C 'demo app' check ent", "jihoop -C 'demo app' check entry\\ point.jhp "],
+            ["jihoop -C ~/project fmt --write src/ma", "jihoop -C ~/project fmt --write src/main.jhp "],
+            ["jihoop -C \"$HOME/project\" build -o ke", "jihoop -C \"$HOME/project\" build -o keep-project "],
+            ["jc run -- ke", "jc run -- keep-project "],
+            ["jc run ../ke", "jc run ../keep "],
+            ["jc run ~/ke", "jc run ~/keep "],
+            ["jc run >ke", "jc run >keep "],
+            ["jc run; cat ke", "jc run; cat keep "],
+        ] {
+            let prefix = str(pair[0])
+            frame(s, format(ctx.mem, f"{prefix}\t"), str(pair[1]))
+            cancel(s)
+        }
+        for prefix in ["jihoop -C $(touch bad) run ke", "jc -C"] {
+            frame(s, format(ctx.mem, f"{prefix}\t"), "No match")
+            cancel(s)
+        }
+        sends(s, "cat ke\t", "original")
+        quit(s, 0)
+        expect(!exists(ctx, "bad"))
+    }
+}
+
+// Offer directories for local sources, including more than one fetch override.
+pub fn test_dependency_paths(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        write(ctx, "project.jhp", "")
+        let s = start(ctx, [exe])
+        for prefix in ["jihoop init ", "jihoop add demo path ", "jihoop update demo --local ",
+            "jihoop fetch --local demo ", "jihoop fetch --local a project --local b ", "jihoop cc -I "] {
+            frame(s, format(ctx.mem, f"{prefix}proj\t"), format(ctx.mem, f"{prefix}project/"))
+            cancel(s)
+        }
+        frame(s, "jihoop add demo git example.git br\t", "jihoop add demo git example.git branch ")
+        cancel(s)
+        quit(s, 130)
+    }
+}
+
+// Complete installed tools in the explicit store without probing the default store.
+pub fn test_tool_prefix(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = setup(ctx, exe)
+        run(ctx, ["mkdir", "-p", "custom/share/jihoop-tools/apps/linter",
+                "tool box/share/jihoop-tools/apps/helper", "tool box/share/jihoop-tools/apps/hidden",
+                "other/.local/share/jihoop-tools/apps/fallback"])
+        write(ctx, "custom/share/jihoop-tools/apps/linter/receipt", "fixture")
+        write(ctx, "tool box/share/jihoop-tools/apps/helper/receipt", "fixture")
+        write(ctx, "other/.local/share/jihoop-tools/apps/fallback/receipt", "fixture")
+        set_env(ctx, "JIHOOP_PREFIX", format(ctx.mem, f"{home}/custom"))
+        let s = start(ctx, [exe])
+        execute(s, "alias jt='jihoop tool --prefix ~/tool\\ box'")
+        frame(s, "jihoop tool --prefix proj\t", "/project/")
+        cancel(s)
+        for pair in [
+            ["jihoop tool run lin", "jihoop tool run linter "],
+            ["JIHOOP_PREFIX=~/tool\\ box jihoop tool run he", "jihoop tool run helper "],
+            ["JIHOOP_PREFIX=~/custom jt run he", "jt run helper "],
+            ["JIHOOP_PREFIX= HOME=~/other jihoop tool run fa", "jihoop tool run fallback "],
+            ["jihoop tool --prefix ~/tool\\ box do", "jihoop tool --prefix ~/tool\\ box doctor "],
+            ["jihoop tool --prefix \"$HOME/tool box\" run he", "jihoop tool --prefix \"$HOME/tool box\" run helper "],
+            ["jt doctor he", "jt doctor helper "],
+            ["jt update --al", "jt update --all "],
+            ["jt install . --of", "jt install . --offline "],
+        ] {
+            let prefix = str(pair[0])
+            frame(s, format(ctx.mem, f"{prefix}\t"), str(pair[1]))
+            cancel(s)
+        }
+        for prefix in ["jt sea", "jt --pre", "jt install . --pre", "jt run lin", "jt run hid",
+            "jihoop tool --prefix $(touch bad) run lin", "JIHOOP_PREFIX=$(touch bad) jihoop tool run lin"] {
+            frame(s, format(ctx.mem, f"{prefix}\t"), "No match")
+            cancel(s)
+        }
+        quit(s, 130)
+        expect(!exists(ctx, "bad"))
+    }
+}
+
 // Complete current lessons, manual topics and compiler flags without launching Jihoop.
 pub fn test_jihoop(ctx: *Context) {
     for exe in binaries(ctx) {

@@ -6,6 +6,7 @@ import "history.jhp" as hist
 import "files.jhp" as files
 import "system.jhp" as sys
 import std.directory { open_dir, next_file, close_dir }
+import std.path { join as join_path }
 import "syntax.jhp" as syn
 import "runtime.jhp" as rt
 import "@tui/src/unicode.jhp" as uni
@@ -197,13 +198,21 @@ fn commands(m: *Menu, sh: *Shell, q: *u8) {
     }
 }
 
-fn paths(m: *Menu, sh: *Shell, q: *u8, dirs: bool, executables: bool) {
+fn paths(m: *Menu, sh: *Shell, q: *u8, root: *u8, dirs: bool, executables: bool) {
     let a = m.a
     let leaf = files.basename(q)
     let prefix = substring(a, q, length(q) - length(leaf))
-    let tilde = starts(prefix, "~/")
+    let tilde = m.original[m.start] == '~' && starts(prefix, "~/")
     var base = if prefix[0] == 0 { "." } else { prefix }
-    if tilde { base = join(a, variable(sh, "HOME"), prefix + 1) }
+    if tilde {
+        let home = variable(sh, "HOME")
+        if home[0] != 0 { base = join(a, home, prefix + 1) }
+    }
+    // Only change where we look. Keep the user's relative prefix on insertion.
+    if root != null && base[0] != '/' {
+        if root[0] == 0 { return }
+        base = files.child(a, root, base)
+    }
     let d = open_dir(a, base)
     while true {
         let name = next_file(d)
@@ -308,9 +317,28 @@ fn recent_dirs(m: *Menu, sh: *Shell, q: *u8) {
     }
 }
 
-fn packages(m: *Menu, sh: *Shell, q: *u8) {
-    var prefix = variable(sh, "JIHOOP_PREFIX")
-    if prefix[0] == 0 { prefix = files.child(m.a, variable(sh, "HOME"), ".local") }
+fn tool_environment(sh: *Shell, a: *Arena, w: *syn.Word, key: *u8) -> *u8 {
+    if w == null {
+        let binding = env.lookup(&sh.vars, key)
+        if binding == null || !binding.exported { return "" }
+        return binding.value
+    }
+    let text = word_text(sh, a, w, true)
+    if text == null { return null }
+    text + length(key) + 1
+}
+
+fn packages(m: *Menu, sh: *Shell, q: *u8, v: *Invocation) {
+    var prefix = v.prefix
+    if prefix == null {
+        prefix = tool_environment(sh, m.a, v.env_prefix, "JIHOOP_PREFIX")
+        if prefix == null { return }
+        if prefix[0] == 0 {
+            let home = tool_environment(sh, m.a, v.env_home, "HOME")
+            if home == null || home[0] != '/' { return }
+            prefix = files.child(m.a, home, ".local")
+        }
+    }
     if prefix[0] != '/' { return }
     let dir = files.child(m.a, prefix, "share/jihoop-tools/apps")
     let d = open_dir(m.a, dir)
@@ -333,7 +361,7 @@ fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
     if equal(cmd, "git") {
         options(m, q, "add bisect blame branch checkout cherry-pick clone commit diff fetch grep init log merge mv pull push rebase reflog remote reset restore revert rm show stash status switch tag worktree", "git")
     } else if equal(cmd, "jihoop") {
-        jihoop_commands(m, q)
+        if q[0] != '-' { jihoop_commands(m, q) }
         options(m, q, "--version --help -h", "jihoop")
     } else if equal(cmd, "cargo") {
         options(m, q, "add bench build check clean clippy doc fetch fmt init install new remove run test update", "cargo")
@@ -346,17 +374,82 @@ fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
     } else if equal(cmd, "set") { options(m, q, "-o +o", "option") }
 }
 
-fn word_text(sh: *Shell, a: *Arena, w: *syn.Word) -> *u8 {
+fn word_text(sh: *Shell, a: *Arena, w: *syn.Word, expand_home: bool) -> *u8 {
     let b = buffer(a)
     var t = w.parts
     while t != null {
         if t.kind == syn.CAPTURE || t.kind == syn.INTEGER || t.kind == syn.LENGTH ||
             t.fallback != null { return null }
         if t.kind == syn.VARIABLE { add(b, parameter(sh, a, t.text)) }
+        else if expand_home && t.kind == syn.HOME {
+            let home = variable(sh, "HOME")
+            add(b, if home[0] == 0 { t.text } else { home })
+        }
         else { add(b, t.text) }
         t = t.next
     }
     as_c_string(b)
+}
+
+// null means no override. An empty string suppresses the default directory
+// when an explicit path would require evaluating a substitution.
+fn directory_text(sh: *Shell, a: *Arena, w: *syn.Word) -> *u8 {
+    let text = word_text(sh, a, w, true)
+    if text == null { "" } else { text }
+}
+
+struct Invocation {
+    name: *u8, cmd: *u8, sub: *u8, action: *u8
+    prev: *u8, before: *u8, count: i64, positional: bool
+    project: *u8, prefix: *u8
+    env_prefix: *syn.Word, env_home: *syn.Word
+}
+
+// Feed alias words and typed words through the same argument positions.
+// As in expansion, an alias body is read once without expanding aliases inside it.
+fn argument(sh: *Shell, a: *Arena, v: *Invocation, w: *syn.Word, aliases: bool) {
+    if w.red != 0 || w.raw == null { return }
+    if v.count == 0 && w.assignment {
+        if starts(w.raw, "JIHOOP_PREFIX=") { v.env_prefix = w }
+        if starts(w.raw, "HOME=") { v.env_home = w }
+        return
+    }
+    if v.count == 0 && aliases {
+        v.name = w.raw
+        let alias = env.get(&sh.aliases, w.raw)
+        if alias[0] != 0 {
+            let body = syn.parse(a, alias)
+            if body.first != null && body.first.first != null {
+                var part = body.first.first.words
+                while part != null {
+                    argument(sh, a, v, part, false)
+                    part = part.next
+                }
+                return
+            }
+        }
+    }
+    if v.count == 0 { v.cmd = files.basename(w.raw) }
+    else if v.count == 1 { v.sub = w.raw }
+    else if v.count == 2 && equal(v.cmd, "jihoop") && equal(v.sub, "-C") && v.project == null {
+        v.project = directory_text(sh, a, w)
+        v.count = 1
+        v.sub = ""
+        v.prev = ""
+        return
+    } else if v.count == 2 { v.action = w.raw }
+    else if v.count == 3 && equal(v.cmd, "jihoop") && equal(v.sub, "tool") &&
+        equal(v.action, "--prefix") && v.prefix == null {
+        v.prefix = directory_text(sh, a, w)
+        v.count = 2
+        v.action = ""
+        v.prev = ""
+        return
+    }
+    if v.count > 0 && equal(w.raw, "--") { v.positional = true }
+    v.before = v.prev
+    v.prev = w.raw
+    v.count += 1
 }
 
 // Reuse option names from successful invocations of arbitrary programs.
@@ -411,13 +504,9 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     m.end = cursor
     let s = parsed.s
     m.original = s
-    var prev = ""
-    var positional = false
+    var v = Invocation { name: "", cmd: "", sub: "", action: "", prev: "", before: "",
+        count: 0, positional: false, project: null, prefix: null, env_prefix: null, env_home: null }
     var pipe = parsed.first
-    var cmd = ""
-    var sub = ""
-    var action = ""
-    var count = 0
     var target = false
     var q = ""
     if pipe != null {
@@ -440,46 +529,36 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
                     if !passive { variables(m, sh, w.raw + 1, "$") }
                     return m
                 }
-                q = word_text(sh, a, w)
+                q = word_text(sh, a, w, false)
                 if q == null { return m }
                 break
             }
             if w.red != 0 && w.raw == null && w.red != syn.COPY { target = true }
-            if w.red == 0 && (count > 0 || !w.assignment) {
-                if w.raw == null { return m }
-                prev = w.raw
-                if count > 0 && equal(prev, "--") { positional = true }
-                if count == 0 { cmd = w.raw }
-                if count == 1 { sub = w.raw }
-                if count == 2 { action = w.raw }
-                // A global -C consumes its directory before the command.
-                if count == 2 && equal(sub, "-C") && equal(files.basename(cmd), "jihoop") {
-                    count = 1
-                    sub = ""
-                    action = ""
-                    prev = ""
-                } else { count += 1 }
-            }
+            argument(sh, a, &v, w, true)
             w = w.next
         }
         var pos = pipe.end
         while pos < cursor {
             if s[pos] == ';' || s[pos] == '\n' || s[pos] == '&' || s[pos] == '|' {
-                cmd = ""
-                count = 0
-                positional = false
+                v.count = 0
+                v.positional = false
                 target = false
             }
             pos += 1
         }
     }
-    if target || positional {
-        if !passive { paths(m, sh, q, false, false) }
+    let count = v.count
+    let cmd = v.cmd
+    let sub = v.sub
+    let action = v.action
+    let prev = v.prev
+    if target || v.positional {
+        if !passive { paths(m, sh, q, if target { null } else { v.project }, false, false) }
         return m
     }
     if count == 0 || equal(cmd, "type") || equal(cmd, "which") {
         if passive { return m }
-        if q[find(q, '/')] != 0 { paths(m, sh, q, false, true) }
+        if q[find(q, '/')] != 0 { paths(m, sh, q, null, false, true) }
         else { commands(m, sh, q) }
         return m
     }
@@ -487,32 +566,16 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         if !passive { variables(m, sh, q, "") }
         return m
     }
-    var configured = env.get(&sh.completions, cmd)
-    let alias = env.get(&sh.aliases, cmd)
-    if alias[0] != 0 {
-        let body = syn.parse(a, alias)
-        if body.first != null && body.first.first != null {
-            var part = body.first.first.words
-            if part != null && part.raw != null {
-                cmd = part.raw
-                part = part.next
-                if part != null && part.raw != null {
-                    action = sub
-                    sub = part.raw
-                    count += 1
-                }
-            }
-        }
-    }
-    cmd = files.basename(cmd)
+    var configured = env.get(&sh.completions, v.name)
     if configured[0] == 0 { configured = env.get(&sh.completions, cmd) }
     if count == 1 && equal(cmd, "z") {
         if !passive { recent_dirs(m, sh, q) }
         return m
     }
+    let jihoop = equal(cmd, "jihoop")
     // The optional language precedes the lesson track. Leave the
     // user's answer untouched after --try, including shell metacharacters.
-    if equal(cmd, "jihoop") && equal(sub, "learn") {
+    if jihoop && equal(sub, "learn") {
         if count == 2 { ordered(m, q, "--ko --en", "language", 9100) }
         if count == 2 || (count == 3 && (equal(prev, "--ko") || equal(prev, "--en"))) {
             ordered(m, q, "challenge", "track", 9400)
@@ -525,19 +588,36 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         return m
     }
     let help = equal(sub, "help") || equal(sub, "-h")
-    if equal(cmd, "jihoop") && (equal(sub, "doc") || help) && (count == 2 || (count == 3 && equal(prev, "--ko"))) {
+    if jihoop && (equal(sub, "doc") || help) && (count == 2 || (count == 3 && equal(prev, "--ko"))) {
         if help { jihoop_commands(m, q) }
         if count == 2 { ordered(m, q, "--ko", "language", 9300) }
         ordered(m, q, "start language kernel cubical tactics api std compiler modules project packages script testing tasks tools symbolic memory heap structural separation pcc hit families w-types nested inductive c targets optimization benchmarks bootstrap releases", "manual", 9200)
         return m
     }
-    if equal(cmd, "jihoop") && (equal(prev, "-e") || (count == 2 && equal(sub, "-c"))) { return m }
-    let tool = equal(cmd, "jihoop") && equal(sub, "tool")
+    if jihoop && (equal(prev, "-e") || (count == 2 && equal(sub, "-c"))) { return m }
+    let tool = jihoop && equal(sub, "tool")
     let codex = equal(cmd, "codex")
     let tar = equal(cmd, "tar")
     let ls = equal(cmd, "ls")
-    if args.directory(cmd, prev) || args.file(cmd, prev) {
-        if !passive { paths(m, sh, q, args.directory(cmd, prev), false) }
+    if jihoop && equal(sub, "add") && count == 5 &&
+        (equal(v.before, "git") || equal(v.before, "--git")) {
+        options(m, q, "tag branch rev", "revision")
+        return m
+    }
+    let dirs = args.directory(cmd, prev) || (jihoop && args.dependency_directory(sub, count, prev, v.before))
+    if dirs || args.file(cmd, prev) {
+        if passive { return m }
+        // Tool prefixes must be absolute. An unquoted ~/ already expands to HOME.
+        if jihoop && equal(prev, "--prefix") && q[0] != '/' && !starts(s + m.start, "~/") {
+            var base = sys.cwd(a)
+            if v.project != null {
+                if v.project[0] == 0 { return m }
+                base = join_path(a, base, v.project)
+            }
+            if base[0] != '/' { return m }
+            q = join_path(a, base, q)
+        }
+        paths(m, sh, q, v.project, dirs, false)
         return m
     }
     if codex && (equal(prev, "--model") || equal(prev, "-m") || equal(prev, "--profile") ||
@@ -547,12 +627,12 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         options(m, q, values, prev)
         return m
     }
-    if !equal(cmd, "jihoop") && starts(q, "--") && q[find(q, '=')] != 0 && starts(s + m.start, q) {
+    if !jihoop && starts(q, "--") && q[find(q, '=')] != 0 && starts(s + m.start, q) {
         let n = find(q, '=') + 1
         let key = substring(a, q, n - 1)
         if args.directory(cmd, key) || args.file(cmd, key) {
             m.start += n
-            if !passive { paths(m, sh, q + n, args.directory(cmd, key), false) }
+            if !passive { paths(m, sh, q + n, null, args.directory(cmd, key), false) }
             return m
         }
         let choices = args.values(cmd, if equal(key, "--color") && !codex { "--color=" } else { key })
@@ -574,36 +654,41 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         if list[n] == 0 { break }
         list = list + n + 1
     }
-    if count == 2 && equal(cmd, "jihoop") {
+    if count == 2 && jihoop {
         if equal(sub, "install") { candidate(m, ".", "current project", q) }
         if equal(sub, "deps") { options(m, q, "list", "dependency") }
         if equal(sub, "ar") { options(m, q, "rcs t", "archive") }
-        if tool { options(m, q, "search install list info path run doctor outdated update remove", "tool") }
+        if tool {
+            if v.prefix == null { options(m, q, "search", "tool") }
+            options(m, q, "install list info path run doctor outdated update remove", "tool")
+        }
     }
-    if count == 3 && equal(cmd, "jihoop") {
+    if count == 3 && jihoop {
         if equal(sub, "add") { options(m, q, "path git", "dependency") }
         if tool && equal(action, "install") { candidate(m, ".", "current project", q) }
     }
     var named = m.count > 0
     if q[0] == '-' || (q[0] == 0 && !ls && (!tar || count == 1)) {
-        let flags = if tool { args.tool_flags(action, prev, count) } else { args.flags(cmd, sub) }
+        let flags = if tool { args.tool_flags(action, prev, count, v.prefix != null) } else { args.flags(cmd, sub) }
+        if jihoop && count == 1 && v.project == null { ordered(m, q, "-C", "option", 9100) }
+        if tool && v.prefix == null && count <= 3 { options(m, q, "--help", "option") }
         if codex && (equal(sub, "resume") || equal(sub, "fork")) {
             ordered(m, q, "--last --all", "session", 9600)
         }
         if codex && count >= 3 && (equal(sub, "exec") || equal(sub, "e")) && equal(prev, "resume") {
             ordered(m, q, "--last --all", "session", 9600)
         }
-        if ls || tar || codex {
+        if ls || tar || codex || (jihoop && q[0] == '-') {
             ordered(m, q, flags, "option", 9200)
             if m.count > 0 { named = true }
         } else if flags[0] != 0 { options(m, q, flags, "option") }
         let external = rt.description(cmd) == null && env.lookup(&sh.functions, cmd) == null
         if external { learned(m, &sh.history, q) }
-        if m.count == 0 && q[0] == '-' && external && flags[0] == 0 && configured[0] == 0 && !equal(cmd, "jihoop") {
+        if m.count == 0 && q[0] == '-' && external && flags[0] == 0 && configured[0] == 0 && !jihoop {
             options(m, q, "--help --version", "common")
         }
     }
-    if passive { return m }
+    if passive || (jihoop && q[0] == '-') { return m }
     let before = m.count
     if count == 2 && equal(cmd, "git") &&
         (equal(sub, "switch") || equal(sub, "checkout") || equal(sub, "merge") || equal(sub, "rebase")) {
@@ -611,14 +696,14 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     }
     if count == 3 && tool &&
         (equal(action, "run") || equal(action, "remove") || equal(action, "update") ||
-        equal(action, "path") || equal(action, "info") || equal(action, "doctor")) { packages(m, sh, q) }
+        equal(action, "path") || equal(action, "info") || equal(action, "doctor")) { packages(m, sh, q, &v) }
     // These positions take operations or installed names, never local files.
     if tool && !equal(action, "install") { return m }
-    if equal(cmd, "jihoop") && ((count == 3 && equal(sub, "add")) ||
+    if jihoop && ((count == 3 && equal(sub, "add")) ||
         (count == 2 && (equal(sub, "deps") || equal(sub, "ar")))) { return m }
     if m.count > before { named = true }
     if m.count == 0 || (q[0] != '-' && (q[0] != 0 || !named)) {
-        paths(m, sh, q, equal(cmd, "cd"), false)
+        paths(m, sh, q, v.project, equal(cmd, "cd") || (jihoop && equal(sub, "init")), false)
     }
     m
 }
