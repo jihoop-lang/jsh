@@ -65,14 +65,17 @@ pub fn flags(cmd: *u8, sub: *u8) -> *u8 {
         return "-C --help --version"
     }
     if equal(cmd, "jihoop") || equal(cmd, "jihoop-script") {
-        if equal(sub, "build") { return "-o -O0 -O3 --offline --target" }
+        if equal(sub, "build") {
+            if equal(cmd, "jihoop") { return "-o -e -O0 -O3 --offline --target --ko --en --runtime-errors" }
+            return "-o -O0 -O3 --offline --target"
+        }
         if equal(sub, "lsp") { return "--stdio" }
         if equal(cmd, "jihoop-script") {
             if equal(sub, "run") { return "-c --offline" }
             if equal(sub, "check") { return "--offline --target" }
             return ""
         }
-        if equal(sub, "run") { return "-e --offline --ko --en -O0 -O3" }
+        if equal(sub, "run") { return "-e --offline --ko --en --runtime-errors -O0 -O3" }
         if equal(sub, "check") { return "-e --offline --ko --en --explain --lib --target --incremental --watch --goals --goal-at --theorem --trust --trust-summary --deny-trust --faces --cubical-stats --cubical-proof --cubical-goals" }
         if equal(sub, "eval") { return "--type --ko --en" }
         if equal(sub, "repl") { return "--ko --en" }

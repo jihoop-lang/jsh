@@ -38,6 +38,7 @@ Type `git commit ` including the space to see up to six suggestions below the li
 | `jihoop learn 1 --sou` | `--source` |
 | `jihoop doc --ko cub` | `cubical` |
 | `jihoop eval --ty` | `--type` |
+| `jihoop run --ru` | `--runtime-errors` |
 | `jihoop migrate --wr` | `--write` |
 | `jihoop build --target aa` | `aarch64` |
 | `jihoop build --target ma` | `macos` |

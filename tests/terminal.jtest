@@ -94,6 +94,8 @@ group terminal "Interactive editing, history, job control and login" {
                     ["jihoop eval --ty", "jihoop eval --type "],
                     ["jihoop rep", "jihoop repl "],
                     ["jihoop run -e", "jihoop run -e "],
+                    ["jihoop run --ru", "jihoop run --runtime-errors "],
+                    ["jihoop build --runt", "jihoop build --runtime-errors "],
                     ["jihoop check --goals", "jihoop check --goals "],
                     ["jihoop doc --ko cub", "jihoop doc --ko cubical "],
                     ["jihoop mig", "jihoop migrate "],
