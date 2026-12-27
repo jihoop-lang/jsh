@@ -25,10 +25,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/folio
-          ref: 95bc85d5b7b4deb5b82755b886fa41f9d9fc2953
+          ref: 1b8f03c809c44d43dfbc742c9e7787a3739d4977 # Folio 0.3.0
           path: out/folio
           persist-credentials: false
-      - uses: jihoop-lang/jbuild@981f6fdf2502754bd3dd02288aada7c504cf0e4f # jbuild 0.2.0
+      - uses: jihoop-lang/jbuild@a546d301a10a3b3c9c52356851afd03317774736 # jbuild 0.3.0
       - name: Test both optimization levels in a controlling terminal
         run: jbuild test
       - name: Check manuals, examples and all three downloads on Linux
