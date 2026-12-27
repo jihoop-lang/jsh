@@ -326,7 +326,7 @@ fn packages(m: *Menu, sh: *Shell, q: *u8) {
 
 fn jihoop_commands(m: *Menu, q: *u8) {
     ordered(m, q, "learn eval repl run check build test ci help", "jihoop", 9700)
-    options(m, q, "add ar cc deps doc emit-core fetch fmt init install lsp migrate path prove remove search stage tool translate-c update", "jihoop")
+    options(m, q, "add ar cc deps doc emit-core fetch fmt init install lsp path prove remove search stage tool translate-c update", "jihoop")
 }
 
 fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
@@ -416,6 +416,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     var pipe = parsed.first
     var cmd = ""
     var sub = ""
+    var action = ""
     var count = 0
     var target = false
     var q = ""
@@ -450,10 +451,12 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
                 if count > 0 && equal(prev, "--") { positional = true }
                 if count == 0 { cmd = w.raw }
                 if count == 1 { sub = w.raw }
+                if count == 2 { action = w.raw }
                 // A global -C consumes its directory before the command.
                 if count == 2 && equal(sub, "-C") && equal(files.basename(cmd), "jihoop") {
                     count = 1
                     sub = ""
+                    action = ""
                     prev = ""
                 } else { count += 1 }
             }
@@ -494,6 +497,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
                 cmd = part.raw
                 part = part.next
                 if part != null && part.raw != null {
+                    action = sub
                     sub = part.raw
                     count += 1
                 }
@@ -513,7 +517,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         if count == 2 || (count == 3 && (equal(prev, "--ko") || equal(prev, "--en"))) {
             ordered(m, q, "challenge", "track", 9400)
         } else if !equal(prev, "challenge") &&
-                  !(length(prev) == 1 && prev[0] >= '1' && prev[0] <= '6') { return m }
+            !(length(prev) == 1 && prev[0] >= '1' && prev[0] <= '6') { return m }
         if equal(prev, "challenge") || count == 2 || equal(prev, "--ko") || equal(prev, "--en") {
             ordered(m, q, "1 2 3 4 5 6", "lesson", 9000)
         }
@@ -524,10 +528,11 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     if equal(cmd, "jihoop") && (equal(sub, "doc") || help) && (count == 2 || (count == 3 && equal(prev, "--ko"))) {
         if help { jihoop_commands(m, q) }
         if count == 2 { ordered(m, q, "--ko", "language", 9300) }
-        ordered(m, q, "start language kernel cubical tactics api compiler modules project packages testing tasks tools symbolic memory heap structural separation pcc hit families w-types nested inductive c targets optimization benchmarks bootstrap releases", "manual", 9200)
+        ordered(m, q, "start language kernel cubical tactics api std compiler modules project packages script testing tasks tools symbolic memory heap structural separation pcc hit families w-types nested inductive c targets optimization benchmarks bootstrap releases", "manual", 9200)
         return m
     }
-    if equal(cmd, "jihoop") && equal(prev, "-e") { return m }
+    if equal(cmd, "jihoop") && (equal(prev, "-e") || (count == 2 && equal(sub, "-c"))) { return m }
+    let tool = equal(cmd, "jihoop") && equal(sub, "tool")
     let codex = equal(cmd, "codex")
     let tar = equal(cmd, "tar")
     let ls = equal(cmd, "ls")
@@ -542,7 +547,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         options(m, q, values, prev)
         return m
     }
-    if starts(q, "--") && q[find(q, '=')] != 0 && starts(s + m.start, q) {
+    if !equal(cmd, "jihoop") && starts(q, "--") && q[find(q, '=')] != 0 && starts(s + m.start, q) {
         let n = find(q, '=') + 1
         let key = substring(a, q, n - 1)
         if args.directory(cmd, key) || args.file(cmd, key) {
@@ -572,11 +577,16 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     if count == 2 && equal(cmd, "jihoop") {
         if equal(sub, "install") { candidate(m, ".", "current project", q) }
         if equal(sub, "deps") { options(m, q, "list", "dependency") }
-        if equal(sub, "tool") { options(m, q, "install list info path run update remove", "tool") }
+        if equal(sub, "ar") { options(m, q, "rcs t", "archive") }
+        if tool { options(m, q, "search install list info path run doctor outdated update remove", "tool") }
+    }
+    if count == 3 && equal(cmd, "jihoop") {
+        if equal(sub, "add") { options(m, q, "path git", "dependency") }
+        if tool && equal(action, "install") { candidate(m, ".", "current project", q) }
     }
     var named = m.count > 0
     if q[0] == '-' || (q[0] == 0 && !ls && (!tar || count == 1)) {
-        let flags = args.flags(cmd, sub)
+        let flags = if tool { args.tool_flags(action, prev, count) } else { args.flags(cmd, sub) }
         if codex && (equal(sub, "resume") || equal(sub, "fork")) {
             ordered(m, q, "--last --all", "session", 9600)
         }
@@ -589,7 +599,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         } else if flags[0] != 0 { options(m, q, flags, "option") }
         let external = rt.description(cmd) == null && env.lookup(&sh.functions, cmd) == null
         if external { learned(m, &sh.history, q) }
-        if m.count == 0 && q[0] == '-' && external && flags[0] == 0 && configured[0] == 0 {
+        if m.count == 0 && q[0] == '-' && external && flags[0] == 0 && configured[0] == 0 && !equal(cmd, "jihoop") {
             options(m, q, "--help --version", "common")
         }
     }
@@ -599,9 +609,13 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         (equal(sub, "switch") || equal(sub, "checkout") || equal(sub, "merge") || equal(sub, "rebase")) {
         git_refs(m, q)
     }
-    if count == 3 && equal(cmd, "jihoop") && equal(sub, "tool") &&
-        (equal(prev, "run") || equal(prev, "remove") || equal(prev, "update") ||
-        equal(prev, "path") || equal(prev, "info")) { packages(m, sh, q) }
+    if count == 3 && tool &&
+        (equal(action, "run") || equal(action, "remove") || equal(action, "update") ||
+        equal(action, "path") || equal(action, "info") || equal(action, "doctor")) { packages(m, sh, q) }
+    // These positions take operations or installed names, never local files.
+    if tool && !equal(action, "install") { return m }
+    if equal(cmd, "jihoop") && ((count == 3 && equal(sub, "add")) ||
+        (count == 2 && (equal(sub, "deps") || equal(sub, "ar")))) { return m }
     if m.count > before { named = true }
     if m.count == 0 || (q[0] != '-' && (q[0] != 0 || !named)) {
         paths(m, sh, q, equal(cmd, "cd"), false)

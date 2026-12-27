@@ -13,7 +13,7 @@
 ## 자동 완성과 명령 제안
 
 - 빈 줄에서 **Alt-C**를 누르면 최근 방문한 디렉터리를 고를 수 있습니다. `z 검색어` 뒤에서 Tab으로 범위를 좁히고 Enter로 이동하세요.
-- **Alt-U**로 `../`를 입력합니다. 빈 줄에서는 `cd ../`가 됩니다. `mkcd DIR`은 디렉터리를 만들고 이동합니다. `git switch` 뒤에서 Tab으로 일반 Git 저장소의 로컬 브랜치를, `jihoop tool run` 뒤에서 설치한 패키지를 완성합니다.
+- **Alt-U**로 `../`를 입력합니다. 빈 줄에서는 `cd ../`가 됩니다. `mkcd DIR`은 디렉터리를 만들고 이동합니다. `git switch` 뒤에서 Tab을 누르면 일반 Git 저장소의 로컬 브랜치를 완성합니다. `jihoop tool`의 `run`, `doctor`, `info`, `path`, `update`, `remove` 뒤에서는 설치한 도구 이름을 완성합니다.
 - **Tab**은 명령 위치에 맞춰 명령 이름, 경로, 환경 변수와 `git`과 `jihoop`의 일부 하위 명령을 완성합니다. `git che`나 `echo $HO` 뒤에서 Tab을 눌러 보세요.
 - 후보가 여러 개라면 먼저 공통 부분까지 완성합니다. **Tab**과 **Shift-Tab** 또는 화살표 키로 후보를 고르세요. **Esc**를 누르면 이전 입력으로 돌아갑니다.
 - 파일 이름의 공백은 자동으로 이스케이프합니다. `cd` 뒤에서는 디렉터리를 제안합니다. 오타가 난 명령을 실행하면 비슷한 이름을 알려주기도 합니다. 수정할지는 직접 결정합니다.
@@ -35,13 +35,19 @@
 | `jihoop test --gr` | `--groups` |
 | `jihoop ci --lis` | `--list` |
 | `jihoop tool ru` | `run` |
+| `jihoop tool sea` | `search` |
+| `jihoop tool update --al` | `--all` |
+| `jihoop tool outdated --of` | `--offline` |
+| `jihoop add demo pa` | `path` |
 | `jihoop ch` | `check` |
+| `jihoop check --deny-trust nlin` | `nlinarith` |
 | `jihoop learn --ko ch` | `challenge` |
 | `jihoop learn 1 --sou` | `--source` |
 | `jihoop doc --ko cub` | `cubical` |
+| `jihoop doc --ko scr` | `script` |
 | `jihoop eval --ty` | `--type` |
 | `jihoop run --ru` | `--runtime-errors` |
-| `jihoop migrate --wr` | `--write` |
+| `jihoop fmt --wr` | `--write` |
 | `jihoop build --target aa` | `aarch64` |
 | `jihoop build --target ma` | `macos` |
 | `jihoop build --target wi` | `windows` |

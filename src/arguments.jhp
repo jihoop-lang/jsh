@@ -11,20 +11,27 @@ pub fn codex_commands(sub: *u8) -> *u8 {
 }
 
 pub fn directory(cmd: *u8, key: *u8) -> bool {
-    if equal(cmd, "jihoop") { return equal(key, "-C") || equal(key, "--prefix") || equal(key, "--dest") }
+    if equal(cmd, "jihoop") {
+        return equal(key, "-C") || equal(key, "--prefix") || equal(key, "--dest") ||
+            equal(key, "-I") || equal(key, "-L")
+    }
     if equal(cmd, "tar") { return equal(key, "-C") || equal(key, "--directory") }
     equal(cmd, "codex") && (equal(key, "-C") || equal(key, "--cd") || equal(key, "--add-dir"))
 }
 
 pub fn file(cmd: *u8, key: *u8) -> bool {
-    if equal(cmd, "jihoop") && equal(key, "--write") { return true }
+    if equal(cmd, "jihoop") {
+        return equal(key, "-o") || equal(key, "--write") || equal(key, "--entry") ||
+            equal(key, "--core-proof") || equal(key, "--bv-proof") || equal(key, "--cubical-proof") ||
+            equal(key, "--cubical-goals") || equal(key, "--vc-proof") || equal(key, "--vc-core") ||
+            equal(key, "--proof") || equal(key, "--heap-proof")
+    }
     if equal(cmd, "tar") { return equal(key, "--file") || equal(key, "--files-from") || equal(key, "--exclude-from") }
     if equal(cmd, "codex") {
         return equal(key, "-i") || equal(key, "--image") || equal(key, "--output-schema") ||
             equal(key, "-o") || equal(key, "--output-last-message")
     }
-    (equal(key, "-o") && (equal(cmd, "jihoop") || equal(cmd, "curl"))) ||
-        (equal(cmd, "curl") && equal(key, "--output")) || (equal(cmd, "ssh") && equal(key, "-i"))
+    (equal(cmd, "curl") && (equal(key, "-o") || equal(key, "--output"))) || (equal(cmd, "ssh") && equal(key, "-i"))
 }
 
 // Static argument lists are also used while typing. Looking up a program's
@@ -58,23 +65,26 @@ pub fn flags(cmd: *u8, sub: *u8) -> *u8 {
     }
     if equal(cmd, "jihoop") {
         if equal(sub, "test") { return "--list --groups --show --json --filter --all --check --timeout-ms --offline -O0 -O3" }
-        if equal(sub, "build") { return "--list --project -o -e -O0 -O3 --offline --target --ko --en --runtime-errors" }
+        if equal(sub, "build") { return "--list --project -o -e -c -O0 -O3 --offline --target --ko --en --runtime-errors --pcc --inductive" }
         if equal(sub, "ci") { return "--list --offline --target -O0 -O3" }
         if equal(sub, "stage") { return "--dest --entry --name --offline --target" }
         if equal(sub, "install") { return "--name --entry --offline --prefix --tag --branch --rev" }
-        if equal(sub, "tool") { return "--prefix" }
-        if equal(sub, "init") { return "--migrate --write" }
+        if equal(sub, "init") || equal(sub, "add") || equal(sub, "remove") || equal(sub, "path") ||
+            equal(sub, "ar") || equal(sub, "deps") { return "--help" }
         if equal(sub, "lsp") { return "--stdio" }
-        if equal(sub, "run") { return "-e --offline --ko --en --runtime-errors -O0 -O3" }
-        if equal(sub, "check") { return "-e --offline --ko --en --explain --lib --target --incremental --watch --goals --goal-at --theorem --trust --trust-summary --deny-trust --faces --cubical-stats --cubical-proof --cubical-goals" }
+        if equal(sub, "run") { return "-e --project --offline --ko --en --runtime-errors -O0 -O3" }
+        if equal(sub, "check") { return "-e -O0 -O3 --project --offline --ko --en --explain --lib --target --incremental --watch --goals --goal-at --theorem --trust --trust-summary --deny-trust --faces --cubical-stats --cubical-budget --cubical-total --cubical-proof --cubical-goals --inductive --core-proof --bv-proof --vc-proof --vc-core --proof --heap-proof" }
+        if equal(sub, "emit-core") { return "-e -O0 -O3 --project --offline --ko --en --target" }
+        if equal(sub, "cc") { return "--target -I -D -U -L -l -fsyntax-only -c -E -o -std=c99 -std=c11 -std=c17" }
+        if equal(sub, "translate-c") { return "--target -I -D -U -o -std=c99 -std=c11 -std=c17" }
+        if equal(sub, "prove") { return "-o" }
         if equal(sub, "eval") { return "--type --ko --en" }
         if equal(sub, "repl") { return "--ko --en" }
-        if equal(sub, "migrate") { return "--write --target --offline --help" }
         if equal(sub, "fmt") { return "--check --write" }
         if equal(sub, "search") { return "--ko" }
         if equal(sub, "fetch") { return "--offline --local" }
         if equal(sub, "update") { return "--local" }
-        if sub[0] == 0 { return "-C --help --version" }
+        if sub[0] == 0 { return "-C -e -c --help --version" }
         return ""
     }
     if equal(cmd, "jsh") { return "-c -l -n --check --help --login --no-config --plan --private --version" }
@@ -95,6 +105,19 @@ pub fn flags(cmd: *u8, sub: *u8) -> *u8 {
     ""
 }
 
+pub fn tool_flags(action: *u8, prev: *u8, count: i64) -> *u8 {
+    if count == 2 { return "--prefix --help" }
+    if count == 3 {
+        if equal(action, "search") { return "--ko --en --help" }
+        if equal(action, "outdated") { return "--offline --help" }
+        if equal(action, "update") { return "--all --offline --help" }
+        return "--help"
+    }
+    if equal(action, "install") && count >= 4 { return flags("jihoop", "install") }
+    if equal(action, "update") && count == 4 && !equal(prev, "--offline") { return "--offline" }
+    ""
+}
+
 pub fn values(cmd: *u8, prev: *u8) -> *u8 {
     if equal(cmd, "codex") {
         if equal(prev, "--sandbox") || equal(prev, "-s") { return "read-only workspace-write danger-full-access" }
@@ -103,8 +126,9 @@ pub fn values(cmd: *u8, prev: *u8) -> *u8 {
         if equal(prev, "--color") { return "auto always never" }
     }
     if equal(cmd, "tar") && (equal(prev, "--format") || equal(prev, "-H")) { return "gnu oldgnu pax posix ustar v7" }
-    if (equal(cmd, "jihoop")) && equal(prev, "--target") {
-        return "x86_64 aarch64 macos windows wasm32"
+    if equal(cmd, "jihoop") {
+        if equal(prev, "--target") { return "x86_64 aarch64 macos windows wasm32" }
+        if equal(prev, "--deny-trust") { return "opaque hit glue ring linarith omega nlinarith finite integer tags vc bits bv_decide" }
     }
     if equal(cmd, "set") && (equal(prev, "-o") || equal(prev, "+o")) { return "pipefail" }
     if equal(cmd, "find") && equal(prev, "-type") { return "b c d f l p s" }

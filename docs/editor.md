@@ -13,7 +13,7 @@ Change `>` to `>>` and watch the output action change to `append`. Press **Esc**
 ## Completion and suggestions
 
 - Press **Alt-C** on an empty line to choose a recent directory. Use Tab after `z QUERY` to narrow the list, then Enter to jump.
-- **Alt-U** inserts `../` or starts `cd ../` on an empty line. Use `mkcd DIR` to create and enter a directory. Tab after `git switch` suggests local branches in ordinary Git checkouts. Tab after `jihoop tool run` suggests installed packages.
+- **Alt-U** inserts `../` or starts `cd ../` on an empty line. Use `mkcd DIR` to create and enter a directory. Tab after `git switch` suggests local branches in ordinary Git checkouts. Tab after `jihoop tool run`, `doctor`, `info`, `path`, `update` or `remove` suggests installed tools.
 - **Tab** completes names from the command position, paths, environment variables and some subcommands of `git` and `jihoop`. Try `git che` or `echo $HO` followed by Tab.
 - If multiple items match, Tab extends the common prefix first. Cycle with **Tab** and **Shift-Tab** or the arrow keys. **Esc** restores the previous input.
 - File completion escapes spaces. For `cd` it offers directories. A mistyped command may get a spelling hint when run. jsh leaves the correction up to you.
@@ -35,13 +35,19 @@ Type `git commit ` including the space to see up to six suggestions below the li
 | `jihoop test --gr` | `--groups` |
 | `jihoop ci --lis` | `--list` |
 | `jihoop tool ru` | `run` |
+| `jihoop tool sea` | `search` |
+| `jihoop tool update --al` | `--all` |
+| `jihoop tool outdated --of` | `--offline` |
+| `jihoop add demo pa` | `path` |
 | `jihoop ch` | `check` |
+| `jihoop check --deny-trust nlin` | `nlinarith` |
 | `jihoop learn --ko ch` | `challenge` |
 | `jihoop learn 1 --sou` | `--source` |
 | `jihoop doc --ko cub` | `cubical` |
+| `jihoop doc --ko scr` | `script` |
 | `jihoop eval --ty` | `--type` |
 | `jihoop run --ru` | `--runtime-errors` |
-| `jihoop migrate --wr` | `--write` |
+| `jihoop fmt --wr` | `--write` |
 | `jihoop build --target aa` | `aarch64` |
 | `jihoop build --target ma` | `macos` |
 | `jihoop build --target wi` | `windows` |

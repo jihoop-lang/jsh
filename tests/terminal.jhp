@@ -87,7 +87,9 @@ pub fn test_tools(ctx: *Context) {
             ["jihoop ins", "jihoop install"], ["jihoop bu", "jihoop build"],
             ["jihoop -C project te", "jihoop -C project test"], ["jihoop ci --lis", "jihoop ci --list"],
             ["jihoop tool ru", "jihoop tool run"], ["jihoop tool info lin", "jihoop tool info linter"],
-            ["jihoop deps li", "jihoop deps list"]] {
+            ["jihoop tool doc", "jihoop tool doctor"], ["jihoop tool doctor lin", "jihoop tool doctor linter"],
+            ["jihoop tool sea", "jihoop tool search"], ["jihoop tool out", "jihoop tool outdated"],
+            ["jihoop deps li", "jihoop deps list"], ["jihoop add demo pa", "jihoop add demo path"]] {
             let prefix = str(pair[0])
             frame(s, format(ctx.mem, f"{prefix}\t"), str(pair[1]))
             expect(contains(cancel(s), "[130]"))
@@ -96,7 +98,33 @@ pub fn test_tools(ctx: *Context) {
     }
 }
 
-// Complete lessons, proof checks, tasks and an offline migration without launching Jihoop.
+// Complete options of the selected tool operation through aliases and -C.
+pub fn test_tool_options(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        execute(s, "alias jt='jihoop tool'")
+        for pair in [
+            ["jihoop tool update --al", "jihoop tool update --all "],
+            ["jihoop tool update --all --of", "jihoop tool update --all --offline "],
+            ["jihoop -C project tool outdated --of", "jihoop -C project tool outdated --offline "],
+            ["jihoop tool search --k", "jihoop tool search --ko "],
+            ["jt install . --ent", "jt install . --entry "],
+            ["jt search --e", "jt search --en "],
+        ] {
+            let prefix = str(pair[0])
+            frame(s, format(ctx.mem, f"{prefix}\t"), str(pair[1]))
+            cancel(s)
+        }
+        for prefix in ["jihoop tool search --pre", "jihoop tool update demo --al", "jt doctor --of"] {
+            frame(s, format(ctx.mem, f"{prefix}\t"), "No match")
+            cancel(s)
+        }
+        quit(s, 130)
+    }
+}
+
+// Complete current lessons, manual topics and compiler flags without launching Jihoop.
 pub fn test_jihoop(ctx: *Context) {
     for exe in binaries(ctx) {
         setup(ctx, exe)
@@ -107,10 +135,13 @@ pub fn test_jihoop(ctx: *Context) {
             ["jihoop hel", "jihoop help "],
             ["jihoop help ru", "jihoop help run "],
             ["jihoop help --ko cub", "jihoop help --ko cubical "],
-            ["jihoop -h mig", "jihoop -h migrate "],
+            ["jihoop -h scr", "jihoop -h script "],
             ["jihoop lea", "jihoop learn "],
             ["jihoop ch", "jihoop check "],
             ["jihoop check --goal-a", "jihoop check --goal-at "],
+            ["jihoop check --deny-trust nlin", "jihoop check --deny-trust nlinarith "],
+            ["jihoop check --cubical-b", "jihoop check --cubical-budget "],
+            ["jihoop check --core-p", "jihoop check --core-proof "],
             ["jihoop check --k", "jihoop check --ko "],
             ["jihoop test --sh", "jihoop test --show "],
             ["jihoop test --ti", "jihoop test --timeout-ms "],
@@ -126,11 +157,15 @@ pub fn test_jihoop(ctx: *Context) {
             ["jihoop run -e", "jihoop run -e "],
             ["jihoop run --ru", "jihoop run --runtime-errors "],
             ["jihoop build --runt", "jihoop build --runtime-errors "],
+            ["jihoop build --pc", "jihoop build --pcc "],
+            ["jihoop emit-core --tar", "jihoop emit-core --target "],
+            ["jihoop cc -fsy", "jihoop cc -fsyntax-only "],
             ["jihoop check --goals", "jihoop check --goals "],
             ["jihoop doc --ko cub", "jihoop doc --ko cubical "],
             ["jihoop doc tes", "jihoop doc testing "],
-            ["jihoop mig", "jihoop migrate "],
-            ["jihoop migrate --wr", "jihoop migrate --write "],
+            ["jihoop doc --ko scr", "jihoop doc --ko script "],
+            ["jihoop doc std", "jihoop doc std "],
+            ["jihoop fmt --wr", "jihoop fmt --write "],
             ["jihoop fmt --ch", "jihoop fmt --check "],
             ["jihoop ls", "jihoop lsp "],
         ] {
@@ -138,6 +173,11 @@ pub fn test_jihoop(ctx: *Context) {
             let expected = str(pair[1])
             let text = frame(s, format(ctx.mem, f"{prefix}\t"), expected)
             expect(contains(first(text), expected))
+            cancel(s)
+        }
+        for prefix in ["jihoop mig", "jihoop -h mig", "jihoop init --mig", "jihoop init --wr",
+            "jihoop build --target=aa", "jihoop -c ke"] {
+            frame(s, format(ctx.mem, f"{prefix}\t"), "No match")
             cancel(s)
         }
         let prompt_text = frame(s, "jihoop learn 1 --try ", "--try ")
