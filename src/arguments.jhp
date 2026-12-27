@@ -29,7 +29,7 @@ pub fn dependency_directory(sub: *u8, count: i64, prev: *u8, before: *u8) -> boo
 
 pub fn file(cmd: *u8, key: *u8) -> bool {
     if equal(cmd, "jihoop") {
-        return equal(key, "-o") || equal(key, "--write") ||
+        return equal(key, "-o") || equal(key, "--write") || equal(key, "--failed-from") ||
             equal(key, "--core-proof") || equal(key, "--bv-proof") || equal(key, "--cubical-proof") ||
             equal(key, "--cubical-goals") || equal(key, "--vc-proof") || equal(key, "--vc-core") ||
             equal(key, "--proof") || equal(key, "--heap-proof")
@@ -72,13 +72,14 @@ pub fn flags(cmd: *u8, sub: *u8) -> *u8 {
         return ""
     }
     if equal(cmd, "jihoop") {
-        if equal(sub, "test") { return "--list --groups --show --json --report-json --filter --all --check --timeout-ms --offline -O0 -O3" }
+        if equal(sub, "test") { return "--list --groups --show --json --report-json --failed-from --filter --all --check --timeout-ms --offline -O0 -O3" }
         if equal(sub, "build") { return "--list --project -o -e -c -O0 -O3 --offline --target --ko --en --runtime-errors --pcc --inductive" }
         if equal(sub, "ci") { return "--list --offline --target -O0 -O3" }
         if equal(sub, "stage") { return "--dest --entry --name --offline --target" }
         if equal(sub, "install") { return "--name --entry --offline --prefix --tag --branch --rev" }
+        if equal(sub, "deps") { return "--help --cache" }
         if equal(sub, "init") || equal(sub, "add") || equal(sub, "remove") || equal(sub, "path") ||
-            equal(sub, "ar") || equal(sub, "deps") { return "--help" }
+            equal(sub, "ar") { return "--help" }
         if equal(sub, "lsp") { return "--stdio" }
         if equal(sub, "run") { return "-e --project --offline --ko --en --runtime-errors -O0 -O3" }
         if equal(sub, "check") { return "-e -O0 -O3 --project --offline --ko --en --explain --lib --target --incremental --watch --goals --goal-at --theorem --trust --trust-summary --deny-trust --faces --cubical-stats --cubical-budget --cubical-total --cubical-proof --cubical-goals --inductive --core-proof --bv-proof --vc-proof --vc-core --proof --heap-proof" }

@@ -34,6 +34,8 @@ Type `git commit ` including the space to see up to six suggestions below the li
 | `jihoop lea` | `learn` |
 | `jihoop test --gr` | `--groups` |
 | `jihoop test --rep` | `--report-json` |
+| `jihoop test --fai` | `--failed-from` |
+| `jihoop deps --ca` | `--cache` |
 | `jihoop fetch --lock` | `--locked` |
 | `jihoop ci --lis` | `--list` |
 | `jihoop tool ru` | `run` |
@@ -61,9 +63,10 @@ Type `git commit ` including the space to see up to six suggestions below the li
 With `jihoop -C project run src/ma`, Tab looks in `project/src` and inserts a path such as `src/main.jhp`. Redirections like `>log` still use the shell's working directory. This also works through `alias jc='jihoop -C project'`. After `jihoop add demo path `, `jihoop update demo --local ` or `jihoop fetch --local demo `, Tab offers directories only.
 
 The list includes development options added after Jihoop 0.20.1. Check
-`jihoop test --help`, `jihoop fetch --help` or `jihoop fmt --help` for
+`jihoop test --help`, `jihoop deps --help`, `jihoop fetch --help` or `jihoop fmt --help` for
 your compiler's options. After `test --report-json`, Tab suggests directories
-so you can type a fresh filename. After `--`, ordinary file completion resumes.
+so you can type a fresh filename. After `test --failed-from`, Tab completes
+an existing report. After `--`, ordinary file completion resumes.
 
 Try `jihoop install ./project --entry src/ma` to choose a program inside a local project. Tab offers directories and `.jhp` files relative to `./project`. For `jihoop stage --entry`, the current project supplies the files. For a Git URL or an `@alias`, type the entry path yourself.
 

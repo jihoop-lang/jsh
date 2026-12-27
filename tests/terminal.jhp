@@ -147,6 +147,7 @@ pub fn test_project_paths(ctx: *Context) {
             ["jc run ~/ke", "jc run ~/keep "],
             ["jc run >ke", "jc run >keep "],
             ["jc test --report-json sr", "jc test --report-json src/"],
+            ["jc test --failed-from src-e", "jc test --failed-from src-existing.json "],
             ["jc test -- --report-json src-e", "jc test -- --report-json src-existing.json "],
             ["jc run; cat ke", "jc run; cat keep "],
         ] {
@@ -290,6 +291,8 @@ pub fn test_jihoop(ctx: *Context) {
             ["jihoop test --sh", "jihoop test --show "],
             ["jihoop test --ti", "jihoop test --timeout-ms "],
             ["jihoop test --rep", "jihoop test --report-json "],
+            ["jihoop test --fai", "jihoop test --failed-from "],
+            ["jihoop deps --ca", "jihoop deps --cache "],
             ["jihoop fetch --loca", "jihoop fetch --local "],
             ["jihoop fetch --lock", "jihoop fetch --locked "],
             ["jihoop tool --pre", "jihoop tool --prefix "],
