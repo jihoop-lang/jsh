@@ -1,6 +1,6 @@
 `input.jhp` and `unicode.jhp` are unmodified files from
-[jihoop-lang/tui](https://github.com/jihoop-lang/tui/tree/fee5d685601ba3aa5ee564151d67893b1ac750a1/src)
-at commit `fee5d685601ba3aa5ee564151d67893b1ac750a1`, distributed under
+[jihoop-lang/tui](https://github.com/jihoop-lang/tui/tree/6285c0d887cd57c6b20848b290983d462b0dc8ae/src)
+at commit `6285c0d887cd57c6b20848b290983d462b0dc8ae`, distributed under
 [Apache-2.0](../../LICENSE). Keeping these two modules here lets jsh
 build offline. jsh manages the terminal itself to share it with foreground
 jobs and keep the user's scrollback.
