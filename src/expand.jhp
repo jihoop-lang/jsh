@@ -1,10 +1,15 @@
+struct PreviewOutput { info: FileInfo, warning: *u8, next: *PreviewOutput }
+struct DeferredArgument { index: i64, next: *DeferredArgument }
+
 struct Redirect {
     kind: i64, fd: i64, from: i64, target: *u8, next: *Redirect, deferred: bool
+    output: *PreviewOutput
 }
 
 struct Call {
     args: Strings, prefix: Strings, red: *Redirect, last: *Redirect
     pipe_error: bool, builtin: bool, script: *u8, function: *u8, path: *u8, err: i64, next: *Call, deferred: bool
+    deferred_args: *DeferredArgument
 }
 
 struct Plan {
@@ -136,10 +141,18 @@ fn expand_words(p: *Plan, c: *Call, first: *syn.Word, aliases: bool) {
                 expand_words(p, c, body.first.first.words, false)
                 p.source = saved
             } else {
-                let first_arg = c.args.n == 0
+                let index = c.args.n
                 let before = p.deferred
                 expand(p, w, &c.args, true)
-                if first_arg && p.deferred != before { c.deferred = true }
+                if p.deferred != before {
+                    if index == 0 { c.deferred = true }
+                    else {
+                        let item = alloc_one(DeferredArgument, p.a)
+                        item.index = index
+                        item.next = c.deferred_args
+                        c.deferred_args = item
+                    }
+                }
             }
         }
         w = w.next
@@ -209,57 +222,68 @@ fn show_program(b: *Buffer, value: *u8) {
     if i == 0 { add(b, "''") } else { safe(b, value) }
 }
 
-// Inspect explicit '<' paths once per pipeline, before printing any
-// stage. An output may truncate the input of a different stage. For
-// ordinary arguments we can only report a spelling match, since we
-// don't know whether the program interprets them as filenames.
-fn inputs(a: *Arena, first: *Call) -> *Strings {
-    let ids = alloc_one(Strings, a)
+// Inspect metadata without opening the file. Remove all aliases of an
+// identified output so later arguments cannot replace a stronger warning.
+fn mark_aliases(pending: **PreviewOutput, path: *u8, warning: *u8) {
+    let info = os_file_info(path, true)
+    if info.status != 0 || info.kind != sys.REGULAR { return }
+    var link = pending
+    while *link != null {
+        let out = *link
+        if info.device == out.info.device && info.inode == out.info.inode {
+            out.warning = warning
+            *link = out.next
+        } else { link = &out.next }
+    }
+}
+
+// A write can truncate a file used by another stage. Only look up arguments
+// if there is an existing regular output left after checking explicit inputs.
+fn inspect_outputs(a: *Arena, first: *Call) {
+    var pending: *PreviewOutput = null
     var c = first
     while c != null {
         var r = c.red
         while r != null {
-            if r.kind == syn.READ && !r.deferred {
-                let id = sys.regular_id(a, r.target)
-                if id != null { insert(a, ids, id) }
+            if !r.deferred && (r.kind == syn.WRITE || r.kind == syn.BOTH) {
+                let out = alloc_one(PreviewOutput, a)
+                r.output = out
+                out.info = os_file_info(r.target, true)
+                if out.info.status == 0 && out.info.kind == sys.REGULAR {
+                    out.next = pending
+                    pending = out
+                }
             }
             r = r.next
         }
         c = c.next
     }
-    ids
-}
-
-fn relative_name(s: *u8) -> *u8 {
-    var p = s
-    while starts(p, "./") { p = p + 2 }
-    p
-}
-
-fn overlap(a: *Arena, first: *Call, ids: *Strings, path: *u8) -> *u8 {
-    let id = sys.regular_id(a, path)
-    if id == null { return "" }
-    var i = 0
-    while i < ids.n {
-        if equal(id, ids.v[i]) { return " [also input]" }
-        i += 1
+    c = first
+    while c != null && pending != null {
+        var r = c.red
+        while r != null && pending != null {
+            if r.kind == syn.READ && !r.deferred { mark_aliases(&pending, r.target, " [also input]") }
+            r = r.next
+        }
+        c = c.next
     }
-    let name = relative_name(path)
-    var c = first
-    while c != null {
+    c = first
+    while c != null && pending != null {
         if !c.builtin {
-            i = 1
-            while i < c.args.n {
-                if equal(name, relative_name(c.args.v[i])) { return " [also an argument]" }
-                i += 1
+            // Deferred arguments are recorded in reverse expansion order.
+            var skip = c.deferred_args
+            var i = c.args.n
+            while i > 1 && pending != null {
+                i -= 1
+                if skip != null && skip.index == i { skip = skip.next; continue }
+                mark_aliases(&pending, c.args.v[i], " [also an argument]")
             }
         }
         c = c.next
     }
-    ""
 }
 
-fn preview_call(b: *Buffer, c: *Call, first: *Call, ids: *Strings) {
+fn preview_call(b: *Buffer, c: *Call) {
     var i = 0
     while i < c.prefix.n {
         let prefix = c.prefix.v[i]
@@ -297,12 +321,10 @@ fn preview_call(b: *Buffer, c: *Call, first: *Call, ids: *Strings) {
             else if r.kind == syn.READ { add(b, "  read ") }
             else if r.kind == syn.HERE { add(b, "  here-string ") }
             else if r.kind == syn.APPEND || r.kind == syn.BOTH_APPEND { add(b, "  append ") }
-            else if sys.kind(r.target) == -2 { add(b, "  create ") }
+            else if r.output.info.status == -2 { add(b, "  create ") }
             else { add(b, "  overwrite ") }
             quote(b, r.target)
-            if !r.deferred && (r.kind == syn.WRITE || r.kind == syn.BOTH) {
-                add(b, overlap(b.arena, first, ids, r.target))
-            }
+            if r.output != null && r.output.warning != null { add(b, r.output.warning) }
         }
         r = r.next
     }
@@ -329,10 +351,10 @@ fn inspect_plan(sh: *Shell, parsed: *syn.Parse) -> *u8 {
             safe(b, p.what); add(b, ": "); safe(b, p.error); push(b, '\n')
         } else {
             var c = p.first
-            let ids = inputs(a, c)
+            inspect_outputs(a, c)
             var i = 1
             while c != null {
-                number(b, i); add(b, "  "); preview_call(b, c, p.first, ids)
+                number(b, i); add(b, "  "); preview_call(b, c)
                 if c.next != null { add(b, if c.pipe_error { " |&" } else { " |" }) }
                 push(b, '\n')
                 i += 1

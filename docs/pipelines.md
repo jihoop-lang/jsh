@@ -30,7 +30,13 @@ jsh --plan 'sort < notes.md > ./notes.md'
 
 The output action shows `overwrite './notes.md' [also input]`. jsh checks all explicit input redirections in the same pipeline. On Linux and macOS it compares device and inode, so hard links and symlinks to an existing regular file count too. Choose a different output path before executing the command.
 
-`[also an argument]` is a weaker hint. The output path also appears among the arguments of an external command, possibly after a glob expansion. jsh compares the names ignoring leading `./` and cannot tell whether the program will read that argument. Both hints are advisory. They do not stop execution.
+`[also an argument]` means an argument to an external command points to the same regular file, possibly through a glob, a symlink or a hard link. For example, if `notes-link.md` points to `notes.md`, try the preview below.
+
+```sh
+jsh --plan 'cat notes-link.md | sort > notes.md'
+```
+
+jsh compares file metadata and skips arguments that depend on command substitutions. It cannot tell whether a program will read the file. An explicit input takes priority over an argument match. Both hints are advisory and allow execution.
 
 ## What the plan knows
 

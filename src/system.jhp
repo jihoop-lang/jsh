@@ -67,14 +67,6 @@ pub fn inspect(path: *u8, follow: bool) -> i64 {
 
 pub fn kind(path: *u8) -> i64 { inspect(path, true) }
 
-// Compare aliases of a regular file without opening it. Devices such as
-// /dev/null deliberately don't count as a shared input and output.
-pub fn regular_id(a: *Arena, path: *u8) -> *u8 {
-    let st = os_file_info(path, true)
-    if st.status < 0 || st.kind != REGULAR { return null }
-    join(a, decimal(a, st.device), join(a, ":", decimal(a, st.inode)))
-}
-
 pub fn executable(path: *u8) -> bool { os_executable_file(path) }
 
 pub fn read_all(a: *Arena, fd: i64, limit: i64) -> *u8 {
