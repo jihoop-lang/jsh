@@ -307,9 +307,13 @@ pub fn test_jihoop(ctx: *Context) {
             ["jihoop run -e", "jihoop run -e "],
             ["jihoop run --ru", "jihoop run --runtime-errors "],
             ["jihoop build --runt", "jihoop build --runtime-errors "],
+            ["jihoop build -g", "jihoop build -g "],
+            ["jihoop build -c -fP", "jihoop build -c -fPIC "],
             ["jihoop build --pc", "jihoop build --pcc "],
             ["jihoop emit-core --tar", "jihoop emit-core --target "],
             ["jihoop cc -fsy", "jihoop cc -fsyntax-only "],
+            ["jihoop cc -g", "jihoop cc -g "],
+            ["jihoop cc -O3", "jihoop cc -O3 "],
             ["jihoop check --goals", "jihoop check --goals "],
             ["jihoop doc --ko cub", "jihoop doc --ko cubical "],
             ["jihoop doc tes", "jihoop doc testing "],
@@ -327,7 +331,7 @@ pub fn test_jihoop(ctx: *Context) {
             cancel(s)
         }
         for prefix in ["jihoop mig", "jihoop -h mig", "jihoop init --mig", "jihoop init --wr",
-            "jihoop build --target=aa", "jihoop -c ke"] {
+            "jihoop build --target=aa", "jihoop run -g", "jihoop check -g", "jihoop -c ke"] {
             frame(s, format(ctx.mem, f"{prefix}\t"), "No match")
             cancel(s)
         }
