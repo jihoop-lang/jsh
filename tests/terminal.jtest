@@ -72,6 +72,44 @@ group terminal "Interactive editing, history, job control and login" {
             }, status=130)
         `
     }
+    test jihoop "Complete a lesson, a proof check and an offline migration without launching the compiler" {
+        script `
+            write_text(home + "/jihoop", "#!/bin/sh\necho executed >ran\n")
+            run_checked(["chmod", "700", home + "/jihoop"])
+            session(fn(initial) {
+                for prefix, expected in [
+                    ["jihoop lea", "jihoop learn "],
+                    ["jihoop learn --k", "jihoop learn --ko "],
+                    ["jihoop learn --ko ch", "jihoop learn --ko challenge "],
+                    ["jihoop learn --en challenge 2 --tr", "jihoop learn --en challenge 2 --try "],
+                    ["jihoop learn 1 --sou", "jihoop learn 1 --source "],
+                    ["./jihoop ev", "./jihoop eval "],
+                    ["jihoop eval --ty", "jihoop eval --type "],
+                    ["jihoop rep", "jihoop repl "],
+                    ["jihoop run -e", "jihoop run -e "],
+                    ["jihoop check --goals", "jihoop check --goals "],
+                    ["jihoop doc --ko cub", "jihoop doc --ko cubical "],
+                    ["jihoop mig", "jihoop migrate "],
+                    ["jihoop migrate --wr", "jihoop migrate --write "],
+                    ["jihoop fmt --ch", "jihoop fmt --check "],
+                    ["jihoop-script ls", "jihoop-script lsp "],
+                ] {
+                    let text = frame(prefix + "\t", expected)
+                    assert(expected in text.split_once("\n")[0], text)
+                    keys("\x03")
+                    until(close_prompt)
+                    prompt()
+                }
+                let prompt_text = frame("jihoop learn 1 --try ", "--try ")
+                assert(!("  Tab  " in prompt_text), prompt_text)
+                keys("\x03")
+                until(close_prompt)
+                prompt()
+                keys("\x04")
+            }, status=130)
+            assert(!exists(home + "/ran"))
+        ` timeout 20
+    }
     test preview "Warn about overwrites without running substitutions or changing input files" {
         script `
             session(fn(initial) {

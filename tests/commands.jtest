@@ -3,7 +3,7 @@ group cli "Shell flags and standard input" {
     before { use shell }
     test version "Print the release version" {
         exec "${root}/out/${variant}" "--version"
-            stdout "jsh 0.2.0\n" stderr "" timeout 5
+            stdout "jsh 0.3.0\n" stderr "" timeout 5
     }
     test help "Describe the execution plan option" {
         exec "${root}/out/${variant}" "--help" contains "--plan" stderr ""

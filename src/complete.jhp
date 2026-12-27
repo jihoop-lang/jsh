@@ -328,9 +328,10 @@ fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
     if equal(cmd, "git") {
         options(m, q, "add bisect blame branch checkout cherry-pick clone commit diff fetch grep init log merge mv pull push rebase reflog remote reset restore revert rm show stash status switch tag worktree", "git")
     } else if equal(cmd, "jihoop") {
-        options(m, q, "add build check doc emit-core fetch init remove run search update --version --help", "jihoop")
+        ordered(m, q, "learn eval repl run check build", "jihoop", 9700)
+        options(m, q, "add ar cc doc emit-core fetch fmt init lsp migrate path prove remove search translate-c update --version --help", "jihoop")
     } else if equal(cmd, "jihoop-script") {
-        options(m, q, "build check doc emit-core repl run search --version --help", "jihoop-script")
+        options(m, q, "build check doc emit-core lsp repl run search --version --help", "jihoop-script")
     } else if equal(cmd, "jbuild") {
         options(m, q, "build run test", "jbuild")
     } else if equal(cmd, "jpm") {
@@ -501,6 +502,26 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         if !passive { recent_dirs(m, sh, q) }
         return m
     }
+    // The optional language precedes the lesson track. Leave the
+    // user's answer untouched after --try, including shell metacharacters.
+    if equal(cmd, "jihoop") && equal(sub, "learn") {
+        if count == 2 { ordered(m, q, "--ko --en", "language", 9100) }
+        if count == 2 || (count == 3 && (equal(prev, "--ko") || equal(prev, "--en"))) {
+            ordered(m, q, "challenge", "track", 9400)
+        } else if !equal(prev, "challenge") &&
+                  !(length(prev) == 1 && prev[0] >= '1' && prev[0] <= '6') { return m }
+        if equal(prev, "challenge") || count == 2 || equal(prev, "--ko") || equal(prev, "--en") {
+            ordered(m, q, "1 2 3 4 5 6", "lesson", 9000)
+        }
+        ordered(m, q, "--list --source --try --solution --help", "lesson", 9200)
+        return m
+    }
+    if equal(cmd, "jihoop") && equal(sub, "doc") && (count == 2 || (count == 3 && equal(prev, "--ko"))) {
+        if count == 2 { ordered(m, q, "--ko", "language", 9300) }
+        ordered(m, q, "start language kernel cubical tactics api compiler modules packages symbolic memory heap structural separation pcc hit families w-types nested inductive c targets optimization benchmarks bootstrap releases", "manual", 9200)
+        return m
+    }
+    if equal(cmd, "jihoop") && equal(prev, "-e") { return m }
     let codex = equal(cmd, "codex")
     let tar = equal(cmd, "tar")
     let ls = equal(cmd, "ls")

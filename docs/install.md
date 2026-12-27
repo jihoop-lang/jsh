@@ -1,6 +1,6 @@
 # Install and run
 
-jsh 0.2.0 runs as a standalone executable on Linux (x86-64 and AArch64) and macOS (Apple Silicon).
+jsh 0.3.0 runs as a standalone executable on Linux (x86-64 and AArch64) and macOS (Apple Silicon).
 External programs such as `ls`, `tr` and `git` come from your `PATH`.
 
 To run or check `.jhps` files, put `jihoop-script` on `PATH` or set `JIHOOP_SCRIPT` to its absolute path. The interactive shell works without it.
@@ -14,8 +14,8 @@ jpm install jsh
 jsh
 ```
 
-To pin the release, run `jpm install jsh --tag v0.2.0 --binary` and verify that
-`jsh --version` prints `jsh 0.2.0`. Use `--source` to build from the tagged source.
+To pin the release, run `jpm install jsh --tag v0.3.0 --binary` and verify that
+`jsh --version` prints `jsh 0.3.0`. Use `--source` to build from the tagged source.
 
 ## Try a private session
 
@@ -66,8 +66,8 @@ Use `jsh` by name if that directory is in `PATH`. To remove it, delete the execu
 
 ## Build from source
 
-Install [jbuild 0.2.0](https://github.com/jihoop-lang/jbuild) and [Jihoop 0.16.1](https://github.com/jihoop-lang/jihoop). The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline.
-For the greeting and tests, install Jihoop Script 0.2.0. The tests use its `check_image` helper to verify the executable formats.
+Install [jbuild 0.2.1](https://github.com/jihoop-lang/jbuild) and [Jihoop 0.19.0](https://github.com/jihoop-lang/jihoop). The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline.
+For the greeting and tests, install Jihoop Script 0.5.0. The tests use its `check_image` helper to verify the executable formats.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git

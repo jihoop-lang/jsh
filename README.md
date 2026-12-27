@@ -7,7 +7,7 @@
 [한국어](README.ko.md) ·
 [Linux and macOS downloads](https://jihoop-lang.github.io/jsh/#install)
 
-jsh 0.2.0 is an experimental native shell for Linux and macOS written in [jihoop](https://github.com/jihoop-lang/jihoop).
+jsh 0.3.0 is an experimental native shell for Linux and macOS written in [jihoop](https://github.com/jihoop-lang/jihoop).
 Inspect a command before pressing Enter, see which pipeline stage failed,
 and find a command you ran in this directory. The editor, parser and process
 launcher are part of jsh. Shell input goes directly to the jsh evaluator.
@@ -33,6 +33,11 @@ jsh -c 'echo red blue red | jtop 1'
 
 The last command prints `red 2`. Use `jsh file.jhps` to run
 a source file directly. Press Tab after `jihoop-script rep` to complete `repl`.
+
+With Jihoop 0.19 installed, type `jihoop lea` and press **Tab**. Try
+`jihoop learn --list` to pick a lesson or `jihoop eval '6 * 7'` to see
+the answer. Tab shows [options and manual topics](docs/editor.md#program-arguments)
+without launching the compiler.
 
 ## Project shortcuts
 
@@ -70,11 +75,11 @@ failure. [How previews and pipeline reports work](docs/pipelines.md).
 ## Start a session
 
 `jpm install jsh` selects a matching GitHub release or builds from source
-with jbuild. To install the 0.2.0 binary, run `jpm install jsh --tag v0.2.0 --binary`.
+with jbuild. To install the 0.3.0 binary, run `jpm install jsh --tag v0.3.0 --binary`.
 
 Download a [standalone binary and checksums](https://jihoop-lang.github.io/jsh/#install)
 for Linux (x86-64 or AArch64) or macOS (Apple Silicon).
-To build from source, use Jihoop 0.16.1 and jbuild 0.2.0. The build driver
+To build from source, use Jihoop 0.19.0 and jbuild 0.2.1. The build driver
 uses `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop` or `jihoop` on `PATH`.
 The following setup uses the Linux seed. On macOS, put both tools on `PATH`
 and start with the jsh checkout.
@@ -104,7 +109,7 @@ with their own interpreters. Write new [scripts](docs/scripts.md) in Jihoop Scri
 
 ## Development
 
-These examples use a Linux host and [Jihoop Script 0.2.0](https://github.com/jihoop-lang/jihoop-script).
+These examples use a Linux host and [Jihoop Script 0.5.0](https://github.com/jihoop-lang/jihoop-script).
 The `platforms` group also runs on Apple Silicon. The `terminal` group
 uses the Linux pseudo-terminal helper in the pinned tui checkout.
 

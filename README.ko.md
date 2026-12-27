@@ -7,7 +7,7 @@
 [English](README.md) ·
 [Linux와 macOS 다운로드](https://jihoop-lang.github.io/jsh/?lang=ko#install)
 
-jsh 0.2.0은 [jihoop](https://github.com/jihoop-lang/jihoop)으로 만든 Linux와 macOS용 실험적 네이티브 셸입니다.
+jsh 0.3.0은 [jihoop](https://github.com/jihoop-lang/jihoop)으로 만든 Linux와 macOS용 실험적 네이티브 셸입니다.
 Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패한 단계를 찾고, 지금 있는 디렉터리에서 썼던 명령을 검색할 수 있습니다.
 입력 편집, 명령 해석과 프로세스 실행을 jsh가 직접 처리합니다.
 
@@ -32,6 +32,11 @@ jsh -c 'echo red blue red | jtop 1'
 
 마지막 명령은 `red 2`를 출력합니다. 소스 파일은 `jsh file.jhps`로
 바로 실행하세요. `jihoop-script rep` 뒤에 Tab을 누르면 `repl`이 완성됩니다.
+
+Jihoop 0.19를 설치했다면 `jihoop lea` 뒤에서 **Tab**을 누르세요.
+`jihoop learn --ko --list`로 연습 문제를 고르거나 `jihoop eval '6 * 7'`로
+계산해 보세요. 탭 완성은 컴파일러를 실행하지 않고도
+[옵션과 설명서 항목](docs/ko/editor.md#프로그램-인자-완성)을 보여 줍니다.
 
 ## 프로젝트 셸로 사용하기
 
@@ -69,10 +74,10 @@ jsh -c 'false | true; why'
 ## 세션 시작하기
 
 `jpm install jsh`는 일치하는 GitHub 릴리스를 받거나 jbuild로 소스에서 빌드합니다.
-0.2.0 바이너리를 설치하려면 `jpm install jsh --tag v0.2.0 --binary`를 실행하세요.
+0.3.0 바이너리를 설치하려면 `jpm install jsh --tag v0.3.0 --binary`를 실행하세요.
 
 Linux(x86-64, AArch64) 또는 macOS(Apple Silicon)용 [실행 파일과 체크섬](https://jihoop-lang.github.io/jsh/?lang=ko#install)을 내려받을 수 있습니다.
-소스에서 빌드하려면 Jihoop 0.16.1과 jbuild 0.2.0을 사용하세요.
+소스에서 빌드하려면 Jihoop 0.19.0과 jbuild 0.2.1을 사용하세요.
 빌드 도구는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다.
 아래 예제는 Linux용 시드를 사용합니다. macOS에서는 두 도구를 `PATH`에 추가하고
 jsh 저장소를 복제하는 단계부터 시작하세요.
@@ -102,7 +107,7 @@ jbuild build
 
 ## 개발과 검증
 
-아래 예제는 Linux와 [Jihoop Script 0.2.0](https://github.com/jihoop-lang/jihoop-script)을 사용합니다.
+아래 예제는 Linux와 [Jihoop Script 0.5.0](https://github.com/jihoop-lang/jihoop-script)을 사용합니다.
 `platforms` 그룹은 Apple Silicon에서도 실행할 수 있습니다.
 `terminal` 그룹은 고정된 버전의 tui에 포함된 Linux용 가상 터미널 도구를 사용합니다.
 

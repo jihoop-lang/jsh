@@ -29,6 +29,12 @@
 | `codex exec --js` | `--json` |
 | `codex resume --las` | `--last` |
 | `git commit --ame` | `--amend` |
+| `jihoop lea` | `learn` |
+| `jihoop learn --ko ch` | `challenge` |
+| `jihoop learn 1 --sou` | `--source` |
+| `jihoop doc --ko cub` | `cubical` |
+| `jihoop eval --ty` | `--type` |
+| `jihoop migrate --wr` | `--write` |
 | `jihoop build --target aa` | `aarch64` |
 | `jihoop build --target ma` | `macos` |
 | `jihoop build --target wi` | `windows` |
