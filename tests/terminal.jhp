@@ -131,6 +131,7 @@ pub fn test_project_paths(ctx: *Context) {
         run(ctx, ["mkdir", "-p", "project/src", "demo app"])
         write(ctx, "project/src/main.jhp", "")
         write(ctx, "project/keep-project", "")
+        write(ctx, "project/src-existing.json", "")
         write(ctx, "demo app/entry point.jhp", "")
         let s = start(ctx, [exe])
         execute(s, "alias jc='jihoop -C project'")
@@ -145,6 +146,8 @@ pub fn test_project_paths(ctx: *Context) {
             ["jc run ../ke", "jc run ../keep "],
             ["jc run ~/ke", "jc run ~/keep "],
             ["jc run >ke", "jc run >keep "],
+            ["jc test --report-json sr", "jc test --report-json src/"],
+            ["jc test -- --report-json src-e", "jc test -- --report-json src-existing.json "],
             ["jc run; cat ke", "jc run; cat keep "],
         ] {
             let prefix = str(pair[0])
@@ -286,6 +289,9 @@ pub fn test_jihoop(ctx: *Context) {
             ["jihoop check --k", "jihoop check --ko "],
             ["jihoop test --sh", "jihoop test --show "],
             ["jihoop test --ti", "jihoop test --timeout-ms "],
+            ["jihoop test --rep", "jihoop test --report-json "],
+            ["jihoop fetch --loca", "jihoop fetch --local "],
+            ["jihoop fetch --lock", "jihoop fetch --locked "],
             ["jihoop tool --pre", "jihoop tool --prefix "],
             ["jihoop learn challenge 3 --tr", "jihoop learn challenge 3 --try "],
             ["jihoop learn --k", "jihoop learn --ko "],
@@ -308,6 +314,7 @@ pub fn test_jihoop(ctx: *Context) {
             ["jihoop doc std", "jihoop doc std "],
             ["jihoop fmt --wr", "jihoop fmt --write "],
             ["jihoop fmt --ch", "jihoop fmt --check "],
+            ["jihoop fmt --di", "jihoop fmt --diff "],
             ["jihoop ls", "jihoop lsp "],
         ] {
             let prefix = str(pair[0])
