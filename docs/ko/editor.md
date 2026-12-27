@@ -29,6 +29,8 @@
 | `codex exec --js` | `--json` |
 | `codex resume --las` | `--last` |
 | `git commit --ame` | `--amend` |
+| `jihoop help ru` | `run` |
+| `jihoop help --ko cub` | `cubical` |
 | `jihoop lea` | `learn` |
 | `jpm lea` | `learn` |
 | `jpm learn --ko ch` | `challenge` |

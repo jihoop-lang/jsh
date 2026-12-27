@@ -78,6 +78,10 @@ group terminal "Interactive editing, history, job control and login" {
             run_checked(["chmod", "700", home + "/jihoop"])
             session(fn(initial) {
                 for prefix, expected in [
+                    ["jihoop hel", "jihoop help "],
+                    ["jihoop help ru", "jihoop help run "],
+                    ["jihoop help --ko cub", "jihoop help --ko cubical "],
+                    ["jihoop -h mig", "jihoop -h migrate "],
                     ["jihoop lea", "jihoop learn "],
                     ["jbuild ch", "jbuild check "],
                     ["jbuild check --go", "jbuild check --goals "],
