@@ -7,22 +7,20 @@
 [한국어](README.ko.md) ·
 [Linux and macOS downloads](https://jihoop-lang.github.io/jsh/#install)
 
-jsh 0.3.0 is an experimental native shell for Linux and macOS written in [jihoop](https://github.com/jihoop-lang/jihoop).
+jsh 0.4.0 is an experimental native shell for Linux and macOS written in [jihoop](https://github.com/jihoop-lang/jihoop).
 Inspect a command before pressing Enter, see which pipeline stage failed,
 and find a command you ran in this directory. The editor, parser and process
 launcher are part of jsh. Shell input goes directly to the jsh evaluator.
 
-Jsh runs independently as an interactive shell. To run or check `.jhp` files
-and load startup settings, put `jihoop` on `PATH` or set `JIHOOP` to its
-absolute path.
+The interactive shell runs on its own. In jsh 0.4.0, scripts and startup
+settings are typed Jihoop programs. To run or check `.jhp` files, put
+Jihoop 0.20.0 or later on `PATH` or set `JIHOOP` to its absolute path.
 
 ## Install with Jihoop
 
-Put Git and a recent Jihoop build on `PATH`. The `jsh` catalog entry
-requires [the latest download](https://jihoop-lang.github.io/jihoop/#install)
-or a build from [the `main` branch](https://github.com/jihoop-lang/jihoop/tree/main).
-The `v0.19.0` tag predates the catalog. Start a new session without changing
-your login shell.
+Put Git and [Jihoop 0.20.0 or later](https://jihoop-lang.github.io/jihoop/#install)
+on `PATH` to install or build jsh. The following commands open a new
+session without changing your login shell.
 
 ```sh
 jihoop install jsh

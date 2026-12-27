@@ -2,7 +2,9 @@
 
 ## Pass arguments to Jihoop
 
-Put `jihoop` on `PATH` or set `JIHOOP` to its absolute path. Save this [example](https://github.com/jihoop-lang/jsh/blob/main/examples/greet.jhp) as `greet.jhp`.
+Put [Jihoop 0.20.0 or later](https://jihoop-lang.github.io/jihoop/#install) on
+`PATH` or set `JIHOOP` to its absolute path. Save this
+[example](https://github.com/jihoop-lang/jsh/blob/main/examples/greet.jhp) as `greet.jhp`.
 
 ```jihoop
 #!/usr/bin/env jsh

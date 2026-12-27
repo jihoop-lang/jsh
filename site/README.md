@@ -7,7 +7,7 @@ heading levels and runnable examples in sync across translations.
 
 ## Local build
 
-Use Git and [Jihoop from main](https://github.com/jihoop-lang/jihoop/tree/main) on
+Use Git and [Jihoop 0.20.0 or later](https://jihoop-lang.github.io/jihoop/#install) on
 Linux or Apple Silicon macOS. Set `FOLIO_DIR` to a [Folio checkout](https://github.com/jihoop-lang/folio)
 with `folio verify`, or use a sibling named `folio`. The
 [workflow](../.github/workflows/pages.yml) records the exact revisions.

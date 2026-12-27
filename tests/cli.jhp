@@ -1,13 +1,15 @@
 import std.task { Context }
 import std.testing { expect, expect_input, exact, includes }
 import "../testing/shell.jhp" { binaries, shell, exists }
+import "../project.jhp" as manifest
 
 // Print the release version.
 pub fn test_version(ctx: *Context) {
+    let release = manifest.project().version
     for exe in binaries(ctx) {
         shell(ctx, exe)
         expect_input(ctx, [exe, "--version"], "", 0,
-            exact("jsh 0.3.0\n"), exact(""))
+            exact(format(ctx.mem, f"jsh {release}\n")), exact(""))
     }
 }
 
