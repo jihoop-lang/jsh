@@ -18,6 +18,28 @@ fn plan(ctx: *Context, exe: str, line: str) -> str {
     result.stdout
 }
 
+// Keep a quoted executable, a missing command and each argument visually separate.
+pub fn test_command_names(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        run(ctx, ["mkdir", "tool bin"])
+        for name in ["report tool", "file;date", "tool bin/report", "builder's tool", "simple"] {
+            write(ctx, str(name), "#!/bin/sh\ntouch ran\n")
+            run(ctx, ["chmod", "700", str(name)])
+        }
+        expect_equal(plan(ctx, exe, "'./report tool' 'log one'"), "1  './report tool' 'log one'\n")
+        expect_equal(plan(ctx, exe, "./file\\;date ok"), "1  './file;date' 'ok'\n")
+        expect_equal(plan(ctx, exe, "\"./builder's tool\" ok"), "1  './builder'\\''s tool' 'ok'\n")
+        expect_equal(plan(ctx, exe, "PATH='tool bin' report x"), "1  PATH='tool bin' 'tool bin/report' 'x'\n")
+        expect_equal(plan(ctx, exe, "'missing | name' arg"), "1  'missing | name' [not found] 'arg'\n")
+        expect_equal(plan(ctx, exe, "'line\nbreak' arg"), "1  'line\\nbreak' [not found] 'arg'\n")
+        expect(contains(plan(ctx, exe, "$(touch ran) arg"), "1  deferred '$(touch ran)' 'arg'"))
+        expect_equal(plan(ctx, exe, "'' arg"), "1  '' [not found] 'arg'\n")
+        expect_equal(plan(ctx, exe, "./simple arg"), "1  ./simple 'arg'\n")
+        expect(!exists(ctx, "ran"))
+    }
+}
+
 // Mark an output that aliases an input through dots, symlinks or hard links.
 pub fn test_aliases(ctx: *Context) {
     for exe in binaries(ctx) {

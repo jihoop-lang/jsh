@@ -198,6 +198,17 @@ fn quote(b: *Buffer, value: *u8) {
     push(b, '\'')
 }
 
+// PATH lookup can introduce spaces or shell syntax even for a simple name.
+fn show_program(b: *Buffer, value: *u8) {
+    var i = 0
+    while value[i] != 0 {
+        let c = value[i]
+        if syn.needs_quote(c) || c < 32 || c == 127 { quote(b, value); return }
+        i += 1
+    }
+    if i == 0 { add(b, "''") } else { safe(b, value) }
+}
+
 // Inspect explicit '<' paths once per pipeline, before printing any
 // stage. An output may truncate the input of a different stage. For
 // ordinary arguments we can only report a spelling match, since we
@@ -258,13 +269,13 @@ fn preview_call(b: *Buffer, c: *Call, first: *Call, ids: *Strings) {
     }
     if c.args.n == 0 { add(b, "shell") }
     else {
-        if c.deferred { add(b, "deferred "); safe(b, c.args.v[0]) }
+        if c.deferred { add(b, "deferred "); show_program(b, c.args.v[0]) }
         else if c.script != null { add(b, "script "); quote(b, c.script) }
         else if c.function != null { add(b, "function "); safe(b, c.args.v[0]) }
         else if c.builtin { add(b, "builtin "); safe(b, c.args.v[0]) }
-        else if c.path != null { safe(b, c.path) }
+        else if c.path != null { show_program(b, c.path) }
         else {
-            safe(b, c.args.v[0])
+            show_program(b, c.args.v[0])
             add(b, if c.err == -2 { " [not found]" } else { " [not executable]" })
         }
         i = 1

@@ -106,9 +106,7 @@ fn escape(a: *Arena, path: *u8, tilde: bool) -> *u8 {
         let c = path[i]
         if c < 128 {
             if c < 32 || c == 127 { return null }
-            if space(c) || syn.operator(c) || c == '\\' || c == '\'' || c == '"' ||
-                c == '$' || c == '#' || c == '*' || c == '?' || c == '[' || c == 96 ||
-                (c == '~' && !tilde) || c == '=' { push(b, '\\') }
+            if syn.needs_quote(c) && !(c == '~' && tilde) { push(b, '\\') }
             push(b, c)
             i += 1
         } else {

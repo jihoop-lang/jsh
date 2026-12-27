@@ -333,7 +333,12 @@ pub fn test_jihoop(ctx: *Context) {
 pub fn test_preview(ctx: *Context) {
     for exe in binaries(ctx) {
         setup(ctx, exe)
+        write(ctx, "report tool", "#!/bin/sh\ntouch ran\n")
+        run(ctx, ["chmod", "700", "report tool"])
         let s = start(ctx, [exe])
+        frame(s, "'./report tool' 'log one'\x07", "1  './report tool' 'log one'")
+        cancel(s)
+        expect(!exists(ctx, "ran"))
         frame(s, "echo $(touch nested) >keep\x07", "overwrite")
         expect_equal(read(ctx, "keep"), "original")
         expect(!exists(ctx, "nested"))

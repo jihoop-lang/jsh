@@ -18,6 +18,8 @@ In a directory with two log files and an existing report, the plan looks like th
 
 The first command receives two separate paths. The second would replace `report.txt`. Change `>` to `>>` to append, or use a new filename to see `create`. Local output depends on your files and `PATH`.
 
+The preview quotes program names containing spaces or shell syntax, including paths found through `PATH`. If `./report tool` is executable, `jsh --plan '"./report tool" "log one"'` shows `1  './report tool' 'log one'`. The program receives one argument.
+
 ## Check for an input and output conflict
 
 Suppose `notes.md` is a regular file. Run only the preview below. A real output redirection can empty the file before the program reads it.
