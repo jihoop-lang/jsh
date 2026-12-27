@@ -1,0 +1,26 @@
+#!/usr/bin/env jsh
+// Count words on each input line, including the final line without LF.
+import std.input { read_line, Ok, Err, EndOfInput }
+import std.arena { arena, reset_arena }
+import std.text { words }
+
+fn main() -> i64 {
+    let mem = arena()
+    while true {
+        reset_arena(mem)
+        match read_line(mem) {
+            Ok(line) => {
+                var n = 0
+                for part in words(str(line)) { n += 1 }
+                println(n)
+            }
+            Err(reason) => {
+                match reason {
+                    EndOfInput => { return 0 }
+                    _ => { return 1 }
+                }
+            }
+        }
+    }
+    0
+}

@@ -1,0 +1,50 @@
+// Settings are data. The shell checks all records and the exit status
+// before it changes the environment or directory of the calling session.
+import std.task { Context, getenv }
+import std.text { join }
+import std.io { fatal }
+import std.arena { arena, release }
+import std.string { to_c }
+import libjihoop.platform { os_file_info, OS_DIRECTORY, OS_REGULAR }
+
+fn field(text: str) {
+    for ch in text {
+        if ch == '\n' || ch == '\r' || ch == '\t' || ch == 0 { fatal("invalid jsh field") }
+    }
+}
+
+fn emit(kind: str, name: str, value: str) {
+    field(name)
+    field(value)
+    println(f"{kind}\t{name}\t{value}")
+}
+
+pub fn alias(name: str, text: str) { emit("alias", name, text) }
+pub fn export_var(name: str, value: str) { emit("export", name, value) }
+pub fn bind_alt(key: str, text: str) { emit("bind", key, text) }
+pub fn pipefail(enabled: bool) { emit("option", "pipefail", if enabled { "on" } else { "off" }) }
+pub fn chdir(path: str) { emit("cd", "cwd", path) }
+pub fn command(name: str, path: str) { emit("command", name, path) }
+
+pub fn complete(name: str, choices: []str) {
+    let mem = arena()
+    emit("complete", name, join(mem, choices, " "))
+    release(mem)
+}
+
+pub fn is_dir(ctx: *Context, path: str) -> bool {
+    let info = os_file_info(to_c(ctx.mem, path), true)
+    info.status == 0 && info.kind == OS_DIRECTORY
+}
+
+pub fn is_file(ctx: *Context, path: str) -> bool {
+    let info = os_file_info(to_c(ctx.mem, path), true)
+    info.status == 0 && info.kind == OS_REGULAR
+}
+
+pub fn projects(ctx: *Context) -> str {
+    let configured = getenv(ctx, "JIHOOP_PROJECTS")
+    if configured != "" { return configured }
+    let home = getenv(ctx, "HOME")
+    format(ctx.mem, f"{home}/jihoop-project")
+}

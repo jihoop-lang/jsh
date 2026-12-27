@@ -1,32 +1,32 @@
 # Writing scripts
 
-## Pass arguments to Jihoop Script
+## Pass arguments to Jihoop
 
-Put `jihoop-script` on `PATH` or set `JIHOOP_SCRIPT` to its absolute path. Save this [example](https://github.com/jihoop-lang/jsh/blob/main/examples/greet.jhps) as `greet.jhps`.
+Put `jihoop` on `PATH` or set `JIHOOP` to its absolute path. Save this [example](https://github.com/jihoop-lang/jsh/blob/main/examples/greet.jhp) as `greet.jhp`.
 
-```jhps
+```jihoop
 #!/usr/bin/env jsh
-fn greet(name) {
-    println("Hello, {name}!")
-}
+import std.task { context }
 
-if len(args) == 0 {
-    greet("world")
-} else {
-    for name in args { greet(name) }
+fn greet(name: str) { println(f"Hello, {name}!") }
+
+fn main(argc: i64, argv: **u8) {
+    let ctx = context(argc, argv)
+    if ctx.args.len == 0 { greet("world") }
+    for name in ctx.args { greet(name) }
 }
 ```
 
 ```sh
-jsh -n greet.jhps
-jsh greet.jhps Ada "Grace Hopper"
+jsh -n greet.jhp
+jsh greet.jhp Ada "Grace Hopper"
 ```
 
-The first command checks the file without running it. The second passes two names in `args`, keeping `Grace Hopper` together. The script can read standard input and its exit code goes back to the caller.
+The first command checks the file without running it. The second passes two names in `ctx.args`, keeping `Grace Hopper` together. The script can read standard input and its exit code goes back to the caller.
 
 ## When to use shell syntax
 
-Use shell syntax for interactive commands, `-c` and standard input. Write files in Jihoop Script. Port the contents of old shell files before changing the extension.
+Use shell syntax for interactive commands, `-c` and standard input. Write files in Jihoop. Port the contents of old shell files before changing the extension.
 
 ```jsh
 fn greet {
@@ -103,13 +103,20 @@ lines notes.md || echo "Could not count lines" >&2
 
 `&&` runs the next pipeline on success and `||` runs it on failure. Use `return` inside a function, and `exit` to leave the script. Use `set -o pipefail` when an earlier failed [pipeline stage](pipelines.md) must fail the whole pipeline.
 
-`source ./settings.jhps ARG` runs trusted settings in a child process. Read arguments in `args`. Reserve stdout for settings and use `eprintln` for messages. Only a successful exit with a valid batch changes the shell. External effects such as file writes are not rolled back.
+`source ./settings.jhp ARG` runs trusted settings in a child process.
+Use `context(argc, argv).args` for arguments and `std.io.put(2, ...)` for
+messages. Reserve stdout for settings records. Jsh applies a valid batch
+only after a successful exit. Changes to files persist even on failure.
 
-```jhps
-import "@std/jsh.jhps" as jsh
+```jihoop
+import "jsh.jhp" as jsh
 jsh.export_var("EDITOR", "vi")
-jsh.bind_alt("t", "jbuild test")
+jsh.bind_alt("t", "jihoop test")
 jsh.pipefail(true)
 ```
 
-Use `jsh.chdir(path)` once per invocation to change directory. Register a settings script by absolute path with `jsh.command("jp", absolute_path)`. Copy [config](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhps) and [jp](https://github.com/jihoop-lang/jsh/blob/main/examples/jp.jhps) into the config directory and try `jp jsh`. Set `JIHOOP_PROJECTS` to override `~/jihoop-project`.
+Use `jsh.chdir(path)` once per invocation. Register a script by absolute
+path with `jsh.command("jp", path)`. Copy [jsh.jhp](https://github.com/jihoop-lang/jsh/blob/main/examples/jsh.jhp),
+[config.jhp](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhp) and [jp.jhp](https://github.com/jihoop-lang/jsh/blob/main/examples/jp.jhp)
+into the config directory and try `jp jsh`. Set `JIHOOP_PROJECTS` to
+override `~/jihoop-project`.

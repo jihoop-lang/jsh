@@ -1,0 +1,69 @@
+import std.task { Context }
+import std.testing { exact, includes }
+import "../testing/shell.jhp" { sample, Plain }
+
+// Append and read a filename with spaces.
+pub fn test_append(ctx: *Context) {
+    sample(ctx, Plain, `echo hello > 'with space'; echo there >> with\ space; cat < 'with space' | tr a-z A-Z`, "", 0,
+        "HELLO\nTHERE\n", exact(""))
+}
+
+// Restore stdout after redirecting a builtin to stderr.
+pub fn test_builtin(ctx: *Context) {
+    sample(ctx, Plain, "echo out 1>&2; echo after", "", 0,
+        "after\n", includes("out\n"))
+}
+
+// Capture stderr in a file.
+pub fn test_stderr(ctx: *Context) {
+    sample(ctx, Plain, "sh -c 'echo err >&2' 2> err; cat err", "", 0,
+        "err\n", exact(""))
+}
+
+// Merge stderr into a redirected stdout.
+pub fn test_merge(ctx: *Context) {
+    sample(ctx, Plain, "sh -c 'echo first; echo second >&2' >both 2>&1; cat both", "", 0,
+        "first\nsecond\n", exact(""))
+}
+
+// Duplicate stdout before changing its destination.
+pub fn test_order(ctx: *Context) {
+    sample(ctx, Plain, "sh -c 'echo err >&2' 2>&1 > empty; cat empty", "", 0,
+        "err\n", exact(""))
+}
+
+// Pipe both stdout and stderr to the next command.
+pub fn test_pipe(ctx: *Context) {
+    sample(ctx, Plain, "sh -c 'echo mix >&2' |& tr a-z A-Z", "", 0,
+        "MIX\n", exact(""))
+}
+
+// Append both streams to a shared log.
+pub fn test_both(ctx: *Context) {
+    sample(ctx, Plain, "echo all &>log; echo more &>>log; cat log", "", 0,
+        "all\nmore\n", exact(""))
+}
+
+// Let an explicit redirection override a pipe.
+pub fn test_override(ctx: *Context) {
+    sample(ctx, Plain, "echo after >file | wc -c | tr -d ' '; cat file", "", 0,
+        "0\nafter\n", exact(""))
+}
+
+// Restore the original descriptors after partial failure.
+pub fn test_restore(ctx: *Context) {
+    sample(ctx, Plain, "echo ok >file 2>no/such/dir || echo restored; echo visible", "", 0,
+        "restored\nvisible\n", includes("no such file"))
+}
+
+// Read a here string in a builtin and a child process.
+pub fn test_here(ctx: *Context) {
+    sample(ctx, Plain, "read -r value <<< 'one two'; echo $value; cat <<<hi", "", 0,
+        "one two\nhi\n", exact(""))
+}
+
+// Preserve spaces when reading from stdin.
+pub fn test_input(ctx: *Context) {
+    sample(ctx, Plain, `read x; echo "$x"`, "input value\n", 0,
+        "input value\n", exact(""))
+}

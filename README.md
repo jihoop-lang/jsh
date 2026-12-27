@@ -12,47 +12,47 @@ Inspect a command before pressing Enter, see which pipeline stage failed,
 and find a command you ran in this directory. The editor, parser and process
 launcher are part of jsh. Shell input goes directly to the jsh evaluator.
 
-To run or check `.jhps` files, put `jihoop-script` on `PATH` or set `JIHOOP_SCRIPT` to its absolute path. The interactive shell works without it.
+Jsh runs independently as an interactive shell. To run or check `.jhp` files
+and load startup settings, put `jihoop` on `PATH` or set `JIHOOP` to its
+absolute path.
 
-## Install with jpm
+## Install with Jihoop
 
-[Install jpm](https://jihoop-lang.github.io/jpm/) and make sure Git and jpm are on your `PATH`. Start a new shell without changing your login shell.
+Put Git and a recent Jihoop build on `PATH`. The `jsh` catalog entry
+requires [the latest download](https://jihoop-lang.github.io/jihoop/#install)
+or a build from [the `main` branch](https://github.com/jihoop-lang/jihoop/tree/main).
+The `v0.19.0` tag predates the catalog. Start a new session without changing
+your login shell.
 
 ```sh
-jpm install jsh
+jihoop install jsh
+export PATH="$HOME/.local/bin:$PATH"
 jsh
 ```
 
-With Jihoop Script installed, try a word counter.
+To specify the repository directly, use
+`jihoop install https://github.com/jihoop-lang/jsh.git` in the first line.
 
-```sh
-jpm install jtop
-jsh --plan 'echo red blue red | jtop 1'
-jsh -c 'echo red blue red | jtop 1'
-```
-
-The last command prints `red 2`. Use `jsh file.jhps` to run
-a source file directly. Press Tab after `jihoop-script rep` to complete `repl`.
-
-With Jihoop 0.19 installed, type `jihoop lea` and press **Tab**. Try
-`jihoop learn --list` to pick a lesson or `jihoop eval '6 * 7'` to see
-the answer. Tab shows [options and manual topics](docs/editor.md#program-arguments)
-without launching the compiler. With the jpm 0.3.0 bundle you can type
-`jpm learn` and `jpm run .` instead. Complete `jbuild ch` to check the
-current project before running it.
+Type `jihoop lea` and press **Tab**. Try `jihoop learn --list` or
+`jihoop eval '6 * 7'`. Jsh can complete [options and manual topics](docs/editor.md#program-arguments)
+without starting the compiler. Type `jihoop test --gr` for `--groups`
+or `jihoop tool ru` for `run`.
 
 ## Project shortcuts
 
-Use a Jihoop Script build with `@std/jsh.jhps`. Install it with `jpm install jihoop-script` if needed. Copy the starter files from the checkout root, preserving existing files.
+From a trusted checkout, copy the settings helper and examples into your
+configuration directory. This preserves existing files.
 
 ```sh
 config="${XDG_CONFIG_HOME:-$HOME/.config}/jsh"
 mkdir -p "$config"
-cp -n examples/config.jhps examples/jp.jhps "$config/"
+cp -n examples/jsh.jhp examples/config.jhp examples/jp.jhp "$config/"
 jsh
 ```
 
-Press Tab after `jp ` to choose a project in `~/jihoop-project`. Use `jp jsh` to jump to `jihoop-coreutils/jsh`. Alt-G inserts a Git status command and Alt-T inserts the test command. Press Enter to run. Port old shell files to Jihoop Script.
+Press Tab after `jp ` to choose a project in `~/jihoop-project`. Use `jp jsh` to
+visit `~/jihoop-project/jsh`. Set `JIHOOP_PROJECTS` to choose another parent.
+Alt-G inserts `git status -sb` and Alt-T inserts `jihoop test`. Press Enter to run.
 
 ## Preview a command
 
@@ -76,24 +76,15 @@ failure. [How previews and pipeline reports work](docs/pipelines.md).
 
 ## Start a session
 
-`jpm install jsh` selects a matching GitHub release or builds from source
-with jbuild. To install the 0.3.0 binary, run `jpm install jsh --tag v0.3.0 --binary`.
-
-Download a [standalone binary and checksums](https://jihoop-lang.github.io/jsh/#install)
-for Linux (x86-64 or AArch64) or macOS (Apple Silicon).
-To build from source, use Jihoop 0.19.0 and jbuild 0.3.0. The build driver
-uses `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop` or `jihoop` on `PATH`.
-The following setup uses the Linux seed. On macOS, put both tools on `PATH`
-and start with the jsh checkout.
+[Standalone downloads](https://jihoop-lang.github.io/jsh/#install) support
+Linux x86-64 and AArch64 and macOS on Apple Silicon. To build from source,
+fetch the pinned TUI dependency once before building offline.
 
 ```sh
-git clone https://github.com/jihoop-lang/jihoop.git
-git clone https://github.com/jihoop-lang/jbuild.git
-./jbuild/bootstrap
-export PATH="$PWD/jbuild/out:$PATH"
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
-jbuild build
+jihoop fetch
+jihoop build --offline
 ./out/jsh --version
 ./out/jsh --private --no-config
 ```
@@ -105,38 +96,32 @@ jbuild build
 - Type `exit` to return to your original shell.
 
 This session uses in-memory history and skips the interactive startup file.
-See the [installation guide](docs/install.md) and [example config](examples/config.jhps)
+See the [installation guide](docs/install.md) and [example config](examples/config.jhp)
 for everyday use. Keep running existing POSIX, bash, zsh and fish scripts
-with their own interpreters. Write new [scripts](docs/scripts.md) in Jihoop Script (`.jhps`).
+with their own interpreters. Write new [scripts](docs/scripts.md) in Jihoop (`.jhp`).
 
 ## Development
 
-These examples use a Linux host and [Jihoop Script 0.5.0](https://github.com/jihoop-lang/jihoop-script).
-The `platforms` group also runs on Apple Silicon. The `terminal` group
-uses the Linux pseudo-terminal helper in the pinned tui checkout.
+The [test groups](tests/main.jhp) run each command and terminal case with
+both the development and optimized binaries, isolated homes and fixed
+environments. Run `platforms` on Linux or Apple Silicon. The `terminal`
+group and [benchmarks](docs/benchmarks.md) use Linux pseudo-terminals.
 
 ```sh
-jbuild test --groups
-jbuild test platforms terminal/jobs terminal/read-wait
-jbuild test --show terminal/editing
-jbuild test terminal/editing
-jbuild test terminal
-jbuild test
-jbuild run -- examples/greet.jhps Ada "Grace Hopper"
-jbuild run bench -- --runs 61
+jihoop test --groups
+jihoop test --offline platforms terminal/jobs terminal/read_wait
+jihoop test --show terminal/editing
+jihoop test --offline terminal/editing
+jihoop test --offline terminal
+jihoop ci --offline
+jihoop run --offline -- examples/greet.jhp Ada "Grace Hopper"
+jihoop build bench --offline -- --runs 61
 ```
 
-Browse [the plan](build.jbuild) with `jbuild test --list`.
-Tests run the development build `out/jsh` and the optimized `out/jsh-optimized`
-with isolated home directories and controlling terminals. The [benchmarks](docs/benchmarks.md) compare small,
-reproducible workloads, including time to the first interactive command output.
+Use `jihoop test --list` to browse the full plan, including the
+[optional groups](tests/optional.jhp). `jihoop ci pages` builds the
+[bilingual manual](site/README.md) and verifies examples and links.
+The [Pages job](.github/workflows/pages.yml) also checks all three downloads,
+including the Apple Silicon entry point, and runs the host Linux binary.
 
-The [English](docs/README.md) and [Korean](docs/ko/README.md) manuals,
-[website](site/README.md) and [Pages workflow](.github/workflows/pages.yml)
-live in this repository. Local site previews link to published downloads.
-The Pages workflow builds all three downloads on Linux and checks each
-executable and checksum. It inspects the Apple Silicon Mach-O file and
-runs shell commands with the host Linux download.
-
-[Apache-2.0](LICENSE). Two [vendored TUI modules](vendor/tui/README.md)
-support the offline build. Font licenses are included with the site assets.
+[Apache-2.0](LICENSE). Site fonts include their own licenses.

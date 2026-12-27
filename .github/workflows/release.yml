@@ -17,7 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: jihoop-lang/jbuild@88bc0334a31855481d5ed6b1b39bb37d06fb0d45 # jbuild 0.3.0
+      - uses: jihoop-lang/jihoop@b9a68984e96556fa2d6088d0cdaad391cea2563b # Jihoop
         with:
           release: 'true'

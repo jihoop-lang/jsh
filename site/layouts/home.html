@@ -82,13 +82,14 @@
     <section class="wrap install" id="install">
       <div>
         <h2 data-ko="Linux와 macOS에서 시작하기">Try jsh on Linux and macOS</h2>
-        <p data-ko="jpm으로 jsh를 설치하고 새 셸을 여세요. 기존 로그인 셸은 그대로 유지됩니다.">Install jsh with jpm and open a new session. Your login shell stays the same.</p>
-        <a class="guide" href="https://jihoop-lang.github.io/jpm/"><span data-ko="jpm 설치하기">Install jpm</span> <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <p data-ko="Git과 main 브랜치의 최신 Jihoop을 준비하세요. 기존 로그인 셸을 유지한 채 jsh를 설치하고 새 세션을 열 수 있습니다.">Use Git and the latest Jihoop build from main. Install jsh and open a new session without changing your login shell.</p>
+        <a class="guide" href="https://jihoop-lang.github.io/jihoop/#install"><span data-ko="Jihoop 설치하기">Install Jihoop</span> <svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <div class="download">
         <div class="code">
           <div class="code-bar"><span>sh · Linux / macOS</span><button id="copy-code" hidden><svg aria-hidden="true"><use href="#copy"/></svg><span data-ko="복사">Copy</span></button></div>
-          <pre tabindex="0"><code id="install-code">jpm install jsh
+          <pre tabindex="0"><code id="install-code">jihoop install jsh
+export PATH="$HOME/.local/bin:$PATH"
 jsh</code></pre>
         </div>
         <div class="links">

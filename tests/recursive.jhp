@@ -1,0 +1,15 @@
+import std.task { Context }
+import std.testing { exact }
+import "../testing/shell.jhp" { sample, Recursive }
+
+// Descend into directories without following a cycle.
+pub fn test_globstar(ctx: *Context) {
+    sample(ctx, Recursive, "echo a/**/*.txt", "", 0,
+        "a/sub/test.txt a/x.txt a/z.txt\n", exact(""))
+}
+
+// Deduplicate matches from repeated recursive components.
+pub fn test_repeated(ctx: *Context) {
+    sample(ctx, Recursive, "echo a/**/**/*.txt", "", 0,
+        "a/sub/test.txt a/x.txt a/z.txt\n", exact(""))
+}

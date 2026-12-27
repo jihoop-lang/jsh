@@ -1,0 +1,141 @@
+import std.task { Context }
+import std.testing { exact, includes }
+import "../testing/shell.jhp" { sample, Plain }
+
+// Stop immediately and preserve an explicit status.
+pub fn test_exit(ctx: *Context) {
+    sample(ctx, Plain, "exit 53; echo bad", "", 53,
+        "", exact(""))
+}
+
+// Exit with the previous command’s status.
+pub fn test_previous(ctx: *Context) {
+    sample(ctx, Plain, "false; exit", "", 1,
+        "", exact(""))
+}
+
+// Reject an exit status above 255.
+pub fn test_range(ctx: *Context) {
+    sample(ctx, Plain, "exit 256", "", 2,
+        "", includes("from 0 to 255"))
+}
+
+// Suppress only the requested newline.
+pub fn test_newline(ctx: *Context) {
+    sample(ctx, Plain, "echo -n one; echo two", "", 0,
+        "onetwo\n", exact(""))
+}
+
+// Respect precedence, signed operands and remainder.
+pub fn test_arithmetic(ctx: *Context) {
+    sample(ctx, Plain, "n=3; echo $((1 + n * 2)) $(( (n - 1) * -2 )) $((n%2))", "", 0,
+        "7 -4 1\n", exact(""))
+}
+
+// Compute comparisons, negation and integer division.
+pub fn test_comparisons(ctx: *Context) {
+    sample(ctx, Plain, "echo $((2 <= 3)) $((7 != 7)) $((!0)) $((-7/2))", "", 0,
+        "1 0 1 -3\n", exact(""))
+}
+
+// Report non-numeric variables.
+pub fn test_numeric(ctx: *Context) {
+    sample(ctx, Plain, "n=not_numeric; echo $((n+2))", "", 1,
+        "", includes("not an integer"))
+}
+
+// Detect division by zero.
+pub fn test_division(ctx: *Context) {
+    sample(ctx, Plain, "echo $((1/0))", "", 1,
+        "", includes("division by zero"))
+}
+
+// Detect division overflow at the signed lower bound.
+pub fn test_overflow(ctx: *Context) {
+    sample(ctx, Plain, "echo $((-9223372036854775808 / -1))", "", 1,
+        "", includes("overflow"))
+}
+
+// Require an arithmetic operand.
+pub fn test_incomplete(ctx: *Context) {
+    sample(ctx, Plain, "echo $((1 + ))", "", 2,
+        "", includes("expected an integer"))
+}
+
+// Count Unicode scalars without evaluating an unused default.
+pub fn test_length(ctx: *Context) {
+    sample(ctx, Plain, "x=한글; echo ${#x} ${x:-$(touch skipped)} ${x:+ok}", "", 0,
+        "2 한글 ok\n", exact(""))
+}
+
+// Preserve spaces in nested defaults and skip inactive branches.
+pub fn test_nested(ctx: *Context) {
+    sample(ctx, Plain, `echo "${none:-${also_none:-a b}}" "${none:+$(touch skipped)}"`, "", 0,
+        "a b \n", exact(""))
+}
+
+// Preserve the required-variable error message.
+pub fn test_required(ctx: *Context) {
+    sample(ctx, Plain, "echo ${missing:?need a value}", "", 1,
+        "", includes("need a value"))
+}
+
+// Distinguish quotes, escapes and inline comments.
+pub fn test_quotes(ctx: *Context) {
+    sample(ctx, Plain, `echo 'a $DEMO' "$DEMO!" a\ b "x"'y'z \#lit a#b # ignore`, "", 0,
+        "a $DEMO inherited! a b xyz #lit a#b\n", exact(""))
+}
+
+// Remove escaped newlines and keep quoted ones.
+pub fn test_continuation(ctx: *Context) {
+    sample(ctx, Plain, "echo a\\\nb\n echo 'x\ny'", "", 0,
+        "ab\nx\ny\n", exact(""))
+}
+
+// Keep empty arguments and escaped operators.
+pub fn test_empty(ctx: *Context) {
+    sample(ctx, Plain, `printf '<%s>\n' '' "" "a b" '|' \; \? \* `, "", 0,
+        "<>\n<>\n<a b>\n<|>\n<;>\n<?>\n<*>\n", exact(""))
+}
+
+// Keep expanded values together and preserve quoted empty variables.
+pub fn test_variables(ctx: *Context) {
+    sample(ctx, Plain, `v="a b|c"; printf "<%s>\n" $v "${v}!" "$missing"`, "", 0,
+        "<a b|c>\n<a b|c!>\n<>\n", exact(""))
+}
+
+// Nest commands and remove trailing newlines from substitution output.
+pub fn test_substitution(ctx: *Context) {
+    sample(ctx, Plain, `echo "$(echo $(echo nested))"; echo x"$(printf 'hi\n\n')"y`, "", 0,
+        "nested\nxhiy\n", exact(""))
+}
+
+// Read a large substitution and preserve its exit status.
+pub fn test_large(ctx: *Context) {
+    sample(ctx, Plain, "v=$(false); echo $?; echo $(awk 'BEGIN {for(i=1;i<=100000;i++) print i}' | wc -l | tr -d ' ')", "", 0,
+        "1\n100000\n", exact(""))
+}
+
+// Skip substitutions in short-circuited commands.
+pub fn test_lazy(ctx: *Context) {
+    sample(ctx, Plain, "true || echo $(touch skipped); false && echo $(touch skipped); echo ok", "", 0,
+        "ok\n", exact(""))
+}
+
+// Evaluate AND and OR chains left to right.
+pub fn test_chains(ctx: *Context) {
+    sample(ctx, Plain, "false && echo no || echo yes; true || false && echo done", "", 0,
+        "yes\ndone\n", exact(""))
+}
+
+// Keep the previous status available for expansion.
+pub fn test_status(ctx: *Context) {
+    sample(ctx, Plain, "false; echo $?; true && false", "", 1,
+        "1\n", exact(""))
+}
+
+// Escape pipe, redirection, ampersand, dollar and semicolon.
+pub fn test_control(ctx: *Context) {
+    sample(ctx, Plain, `echo control \| \> \& \$ \;`, "", 0,
+        "control | > & $ ;\n", exact(""))
+}

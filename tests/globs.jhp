@@ -1,0 +1,45 @@
+import std.task { Context }
+import std.testing { exact, includes }
+import "../testing/shell.jhp" { sample, Glob }
+
+// Expand a pattern across nested directories in sorted order.
+pub fn test_paths(ctx: *Context) {
+    sample(ctx, Glob, "echo */*.txt", "", 0,
+        "a/x.txt a/z.txt b/y.txt b/한.txt\n", exact(""))
+}
+
+// Match brackets, negation, one Unicode character and dotfiles.
+pub fn test_classes(ctx: *Context) {
+    sample(ctx, Glob, "echo a/[xz].txt a/[!x].txt b/?.txt a/.*", "", 0,
+        "a/x.txt a/z.txt a/z.txt b/y.txt b/한.txt a/.dot.txt\n", exact(""))
+}
+
+// Distinguish quoted and unquoted pattern fragments.
+pub fn test_escapes(ctx: *Context) {
+    sample(ctx, Glob, `star='*'; echo a/$star a/\*.txt 'a/*'; echo b/'*'l*`, "", 0,
+        "a/* a/*.txt a/*\nb/*lit\n", exact(""))
+}
+
+// Run a directory predicate with short circuiting.
+pub fn test_directory(ctx: *Context) {
+    sample(ctx, Glob, "[ -d a ] && echo ok", "", 0,
+        "ok\n", exact(""))
+}
+
+// Iterate over glob results and a quoted literal.
+pub fn test_loop(ctx: *Context) {
+    sample(ctx, Glob, `for f in a/*.txt "a b"; do printf "[%s]\n" "$f"; done`, "", 0,
+        "[a/x.txt]\n[a/z.txt]\n[a b]\n", exact(""))
+}
+
+// Report an unmatched pattern.
+pub fn test_unmatched(ctx: *Context) {
+    sample(ctx, Glob, "echo *.not-found", "", 1,
+        "", includes("no matches"))
+}
+
+// Reject multiple redirection targets.
+pub fn test_ambiguous(ctx: *Context) {
+    sample(ctx, Glob, "echo bad >a/*.txt", "", 1,
+        "", includes("ambiguous redirection"))
+}

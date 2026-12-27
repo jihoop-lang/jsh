@@ -2,9 +2,9 @@
 // argument boundaries intact, including empty strings and option-like args.
 fn exec_script(sh: *Shell, check: bool, startup: bool, argc: i64, argv: **u8) -> i64 {
     let a = sh.mem
-    var name = variable(sh, "JIHOOP_SCRIPT")
+    var name = variable(sh, "JIHOOP")
     let automatic = name[0] == 0
-    if automatic { name = "jihoop-script" }
+    if automatic { name = "jihoop" }
     var err = 0
     let dirs = files.split_path(a, variable(sh, "PATH"))
     // A startup file must not accidentally run a program from the current directory.
@@ -18,13 +18,13 @@ fn exec_script(sh: *Shell, check: bool, startup: bool, argc: i64, argv: **u8) ->
         dirs.n = keep
     }
     if automatic {
-        let bin = files.jpm_bin(a, variable(sh, "JPM_PREFIX"), variable(sh, "HOME"))
+        let bin = files.tool_bin(a, variable(sh, "JIHOOP_PREFIX"), variable(sh, "HOME"))
         if bin != null { insert(a, dirs, bin) }
     }
     let path = files.locate(a, dirs, name, &err)
     if path == null {
         if err == -2 {
-            complain(name, "Jihoop Script not found. Install jihoop-script or set JIHOOP_SCRIPT")
+            complain(name, "Jihoop not found. Install jihoop or set JIHOOP")
             return 127
         }
         failure(name, err)
@@ -33,6 +33,7 @@ fn exec_script(sh: *Shell, check: bool, startup: bool, argc: i64, argv: **u8) ->
     var args = zeroed(Strings)
     insert(a, &args, path)
     insert(a, &args, if check { "check" } else { "run" })
+    insert(a, &args, "--offline")
     let file = argv[0]
     insert(a, &args, if file[0] == '-' { join(a, "./", file) } else { file })
     if !check {
@@ -115,7 +116,7 @@ fn apply_settings(sh: *Shell, a: *Arena, data: *u8) -> i64 {
 }
 
 fn load_settings(sh: *Shell, startup: bool, n: i64, v: **u8) -> i64 {
-    if !files.is_script(v[0]) { return complain(v[0], "expected a Jihoop Script file (.jhps)") }
+    if !files.is_script(v[0]) { return complain(v[0], "expected a Jihoop file (.jhp)") }
     var pair = zeroed(Pipe)
     if os_pipe(&pair) < 0 { return complain("source", "cannot open pipe") }
     let input = pair.read_fd

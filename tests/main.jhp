@@ -1,0 +1,32 @@
+// Editor input and staged login installs.
+pub import "package.jhp" as package
+// Linux and Apple Silicon shell binaries.
+pub import "platforms.jhp" as platforms
+// Shell flags and standard input.
+pub import "cli.jhp" as cli
+// Exit status, arithmetic, parameters and quoting.
+pub import "expressions.jhp" as expressions
+// Concurrent pipelines and background jobs.
+pub import "pipelines.jhp" as pipelines
+// Descriptor ordering, restoration and here strings.
+pub import "redirect.jhp" as redirect
+// Environment updates, aliases and command lookup.
+pub import "environment.jhp" as environment
+// Globbing over visible, hidden, escaped and Unicode names.
+pub import "globs.jhp" as globs
+// Recursive globs and symlink cycles.
+pub import "recursive.jhp" as recursive
+// Conditions, loops, compound commands and functions.
+pub import "control.jhp" as control
+// Reject malformed input before executing a preceding command.
+pub import "syntax.jhp" as syntax
+// Process groups, working directories and command search.
+pub import "process.jhp" as process
+// Preview expansion, writes and deferred commands without evaluation.
+pub import "plan.jhp" as plan
+// Jihoop execution and atomic settings.
+pub import "scripts.jhp" as scripts
+// Profiles, PATH order and runtime fallback.
+pub import "login.jhp" as login
+// Interactive editing, history, job control and login.
+pub import "terminal.jhp" as terminal

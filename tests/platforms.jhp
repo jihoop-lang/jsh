@@ -1,0 +1,30 @@
+import std.task { Context, jihoop, cd }
+import std.testing { expect_image, expect_command, exact }
+import "../testing/shell.jhp" { binaries, binary }
+
+// Inspect code and entry points of both Linux executables and the Apple Silicon Mach-O.
+pub fn test_images(ctx: *Context) {
+    for target in ["x86_64-linux", "aarch64-linux", "aarch64-macos"] {
+        let path = format(ctx.mem, f"{ctx.tmp}/jsh-{target}")
+        jihoop(ctx, ["build", "--project", "--offline", "-O3", "--target", target, "-o", path])
+        expect_image(path, str(target))
+    }
+}
+
+// Run substitutions, functions, redirects and a background pipeline on the host.
+pub fn test_session(ctx: *Context) {
+    let program = `fn show { echo "$1"; }; name=$(echo "한 글"); show "$name" | cat > data; read text < data; echo "$text"; set -o pipefail; sh -c "exit 17" | true & wait %1; echo $? $PIPESTATUS`
+    for exe in binaries(ctx) {
+        cd(ctx, ctx.tmp)
+        ctx.timeout_ms = 5000
+        expect_command(ctx, [exe, "-c", program], 0, exact("한 글\n17 17 0\n"), exact(""))
+    }
+}
+
+// Reserve closed standard streams before opening pipes and restoring builtin redirects.
+pub fn test_streams(ctx: *Context) {
+    let program = `exec 0<&- 2>&-; exec "$1" -c 'echo pipe | cat; read v <<<here; echo "$v"; echo hidden >&2; echo end'`
+    let exe = binary(ctx, "-O0")
+    ctx.timeout_ms = 5000
+    expect_command(ctx, ["sh", "-c", program, "test", exe], 0, exact("pipe\nhere\nend\n"), exact(""))
+}

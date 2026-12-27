@@ -1,0 +1,155 @@
+// jsh brackets a prompt with paste mode and finishes every draw by
+// showing the cursor. Keep any bytes following each marker for the next read.
+import "@tui/testing/pty.jhp" as pty
+import "@tui/testing/terminal.jhp" as tty
+import std.arena { alloc_one, buffer, push }
+import std.string { view }
+import std.text { contains }
+import std.testing { expect, expect_equal, fail }
+import std.task { Context, run, write, set_env, getenv }
+import std.time { millis, sleep_ms }
+import "shell.jhp" { shell }
+import "config.jhp" { example }
+
+pub struct Session {
+    ctx: *Context
+    child: *tty.Child
+    initial: str
+}
+
+pub struct Reply { output: str, screen: str }
+
+pub fn setup(ctx: *Context, exe: str) -> str {
+    let home = shell(ctx, exe)
+    set_env(ctx, "JIHOOP", ctx.compiler)
+    run(ctx, ["mkdir", "-p", "config/jsh", "project/.git/refs/heads/feature"])
+    write(ctx, "config/jsh/jsh.jhp", example(ctx, "jsh"))
+    write(ctx, "config/jsh/config.jhp", `import "jsh.jhp" as jsh
+jsh.alias("hello", "echo from-config")
+jsh.bind_alt("g", "echo bound")
+jsh.complete("echo", ["custom-choice", "--custom-flag"])
+`)
+    write(ctx, "project/.git/refs/heads/feature/input", "abc")
+    write(ctx, "project/.git/packed-refs", "abc refs/heads/packed\n")
+    write(ctx, "project/.git/HEAD", "ref: refs/heads/feature/input\n")
+    write(ctx, "한 글$HOME;touch bad", "safe\n")
+    write(ctx, "keep", "original")
+    write(ctx, "shared-1", "first\n")
+    write(ctx, "shared-2", "second\n")
+    write(ctx, "pause", `set -eu
+saved=$(stty -g)
+stty raw -echo
+raw=$(stty -g)
+kill -STOP $$
+actual=$(stty -g)
+stty "$saved"
+test "$actual" = "$raw" && echo restored
+`)
+    home
+}
+
+// Jsh emits CSI controls for color, cursor motion and paste boundaries.
+// Leave every visible byte (including spaces and newlines) in place.
+fn plain(s: *Session, bytes: str) -> str {
+    let b = buffer(s.ctx.mem)
+    var i = 0
+    while i < bytes.len {
+        if bytes[i] == 27 && i + 1 < bytes.len && bytes[i + 1] == '[' {
+            var j = i + 2
+            while j < bytes.len && bytes[j] >= 32 && bytes[j] <= 63 { j += 1 }
+            if j < bytes.len && bytes[j] >= 64 && bytes[j] <= 126 { i = j + 1; continue }
+        }
+        if bytes[i] != '\r' { push(b, bytes[i] as i64) }
+        i += 1
+    }
+    str(view(b))
+}
+
+pub fn until(s: *Session, marker: str) -> str {
+    tty.until(s.child.frames, marker)
+}
+
+pub fn draw(s: *Session) -> str {
+    plain(s, until(s, "\x1b[?25h"))
+}
+
+pub fn start(ctx: *Context, words: []str) -> *Session {
+    let s = alloc_one(Session, ctx.mem)
+    s.ctx = ctx
+    s.child = tty.open(ctx, words, getenv(ctx, "HOME"), tty.Controlling, 96, 24)
+    tty.close_slave(s.child)
+    until(s, "\x1b[?2004h")
+    s.initial = draw(s)
+    expect((pty.modes(s.child.master, 1) & (11 << 32)) == 0)
+    s
+}
+
+pub fn keys(s: *Session, text: str) {
+    tty.send(s.ctx.mem, s.child.writer, text)
+}
+
+pub fn frame(s: *Session, text: str, expected: str) -> str {
+    keys(s, text)
+    var screen = draw(s)
+    while !contains(screen, expected) { screen = draw(s) }
+    screen
+}
+
+pub fn closed(s: *Session) { until(s, "\x1b[?2004l"); }
+
+pub fn prompt(s: *Session) -> Reply {
+    let text = plain(s, until(s, "\x1b[?2004h"))
+    Reply { output: text, screen: draw(s) }
+}
+
+pub fn cancel(s: *Session) -> str {
+    keys(s, "\x03")
+    closed(s)
+    prompt(s).screen
+}
+
+pub fn execute(s: *Session, command: str) -> Reply {
+    keys(s, format(s.ctx.mem, f"{command}\r"))
+    closed(s)
+    prompt(s)
+}
+
+pub fn sends(s: *Session, command: str, expected: str) -> str {
+    let reply = execute(s, command)
+    expect_equal(reply.output, expected)
+    reply.screen
+}
+
+pub fn foreground(s: *Session, command: str, interrupt: str) -> Reply {
+    keys(s, format(s.ctx.mem, f"{command}\r"))
+    closed(s)
+    let fd = s.child.master
+    let deadline = millis() + 3000
+    while pty.foreground_group(fd) == s.child.pid {
+        if millis() >= deadline { fail("terminal was never handed to child") }
+        sleep_ms(5)
+    }
+    expect(tty.attributes(fd) == s.child.original)
+    keys(s, interrupt)
+    let result = prompt(s)
+    expect_equal(pty.foreground_group(fd), s.child.pid)
+    result
+}
+
+pub fn dimensions(s: *Session, cols: i64, rows: i64) {
+    expect_equal(pty.resize(s.child.master, cols, rows), 0)
+    draw(s)
+}
+
+pub fn finish(s: *Session, status: i64) {
+    let code = tty.wait_child(s.child, 3000)
+    let restored = tty.attributes(s.child.master) == s.child.original
+    tty.close(s.child)
+    expect_equal(code, status << 8)
+    expect(restored)
+}
+
+pub fn quit(s: *Session, status: i64) {
+    keys(s, "\x04")
+    finish(s, status)
+}

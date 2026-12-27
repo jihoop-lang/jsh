@@ -25,14 +25,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/folio
-          ref: d3326b84b2e42a5ab11fbefcfcd56d21b2bfc918 # Folio 0.3.0
+          ref: dfaaae56978b797a5e0b8b3d1c659319943d92a4 # Folio
           path: out/folio
           persist-credentials: false
-      - uses: jihoop-lang/jbuild@88bc0334a31855481d5ed6b1b39bb37d06fb0d45 # jbuild 0.3.0
-      - name: Test both optimization levels in a controlling terminal
-        run: jbuild test
+      - uses: jihoop-lang/jihoop@b9a68984e96556fa2d6088d0cdaad391cea2563b # Jihoop
+      - run: jihoop fetch
+      - name: Check both optimization levels in a controlling terminal
+        run: jihoop ci --offline
       - name: Check manuals, examples and all three downloads on Linux
-        run: jbuild test site
+        run: jihoop ci pages --offline
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         if: github.ref == 'refs/heads/main'
         with:

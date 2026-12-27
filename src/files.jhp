@@ -2,7 +2,7 @@ import "common.jhp" *
 import "system.jhp" as sys
 pub import std.path { base as basename, dir as parent }
 import std.directory { open_dir, next_file, close_dir }
-import "../vendor/tui/unicode.jhp" as uni
+import "@tui/src/unicode.jhp" as uni
 
 pub fn child(a: *Arena, dir: *u8, name: *u8) -> *u8 {
     let n = length(dir)
@@ -10,7 +10,7 @@ pub fn child(a: *Arena, dir: *u8, name: *u8) -> *u8 {
     join(a, join(a, dir, "/"), name)
 }
 
-pub fn jpm_bin(a: *Arena, prefix: *u8, home: *u8) -> *u8 {
+pub fn tool_bin(a: *Arena, prefix: *u8, home: *u8) -> *u8 {
     var base = prefix
     if base[0] == 0 {
         if home[0] != '/' { return null }
@@ -22,7 +22,7 @@ pub fn jpm_bin(a: *Arena, prefix: *u8, home: *u8) -> *u8 {
 
 pub fn is_script(path: *u8) -> bool {
     let n = length(path)
-    n >= 5 && equal(path + (n - 5), ".jhps")
+    n >= 4 && equal(path + (n - 4), ".jhp")
 }
 
 // Empty PATH components search the current directory.

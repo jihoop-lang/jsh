@@ -5,7 +5,7 @@
 ```text
 jsh [-l] [--private] [--no-config]
 jsh [-l] [-n] -c COMMAND [NAME [ARG ...]]
-jsh [-l] [-n] [--] FILE.jhps [ARG ...]
+jsh [-l] [-n] [--] FILE.jhp [ARG ...]
 jsh [-l] [-n] -
 jsh --plan COMMAND
 jsh --version
@@ -14,7 +14,7 @@ jsh --help
 
 - With terminal input and terminal standard error, `jsh` starts the [editor](editor.md). `--private` disables disk history. `--no-config` skips [interactive configuration](install.md).
 - `-l`, `--login`, or a leading `-` in the invocation name starts login mode. `-lc COMMAND` means `-l -c COMMAND`. The profile is skipped with `--no-config`, `-n`, or `--plan`.
-- `-c` runs a command string. The next argument gives `$0`, then come `$1` and the rest. Script files receive arguments in `args`. `--` ends option processing.
+- `-c` runs a command string. The next argument gives `$0`, then come `$1` and the rest. Jihoop programs receive arguments in `ctx.args`. `--` ends option processing.
 - `-` or redirected input consumes complete commands as they arrive. A later syntax error does not undo earlier commands from the stream.
 - `-n` or `--check` parses the entire input without running or expanding it. `--plan` prints a [preview](pipelines.md). A syntactically valid plan can still report a missing command or expansion error and exit zero.
 - `-h` is short for `--help`. Use `help` inside jsh for keyboard shortcuts.
@@ -38,7 +38,7 @@ printf 'echo piped\n' | jsh
 | `set -o pipefail`, `set +o pipefail` | Enable or disable failure propagation |
 | `why` | Explain the last foreground pipeline |
 | `jobs`, `fg`, `bg`, `wait` | List, resume or wait for [jobs](jobs.md) |
-| `source FILE.jhps [ARG ...]`, `. FILE.jhps` | Apply Jihoop Script settings |
+| `source FILE.jhp [ARG ...]`, `. FILE.jhp` | Apply Jihoop settings |
 | `true`, `:`, `false` | Return zero, zero or one |
 | `break`, `continue` | Leave a loop or start its next iteration |
 | `return [N]`, `exit [N]` | Return from a function, or leave jsh |

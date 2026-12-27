@@ -1,0 +1,50 @@
+import std.task { Context, set_env, run, read, write, replace_file, capture, output }
+import std.testing { expect, expect_equal, expect_command, exact }
+import std.bytes { length }
+import "@tui/src/input.jhp" as input
+import "@tui/src/unicode.jhp" as uni
+import "../testing/shell.jhp" { binary }
+
+// Verify the input and Unicode behavior the editor relies on from its pinned tui.
+pub fn test_vendor() {
+    var d = zeroed(input.Decoder)
+    var key = zeroed(input.Key)
+    expect_equal(input.decode(&d, "\x1b[D", 2, false, &key), 0)
+    expect_equal(input.decode(&d, "\x1b[D", 3, false, &key), 3)
+    expect_equal(key.code, input.LEFT)
+    let cluster = "🧑‍💻"
+    expect_equal(uni.previous(cluster, length(cluster)), 0)
+    expect_equal(uni.width(cluster, length(cluster)), 2)
+}
+
+// Register once, start a login shell and preserve unrelated commands in DESTDIR.
+pub fn test_login(ctx: *Context) {
+    let a = ctx.mem
+    let exe = binary(ctx, "-O0")
+    let stage = format(a, f"{ctx.tmp}/system root")
+    let home = format(a, f"{ctx.tmp}/home")
+    let list = format(a, f"{stage}/etc/shells")
+    let shell = format(a, f"{stage}/usr/local/bin/jsh")
+    set_env(ctx, "DESTDIR", stage)
+    run(ctx, ["mkdir", "-p", format(a, f"{stage}/etc"), format(a, f"{home}/.config/jsh"), format(a, f"{home}/.local/bin")])
+    write(ctx, list, "/bin/bash")
+    run(ctx, ["./install-login", exe])
+    run(ctx, ["./install-login", exe])
+    expect_equal(read(ctx, shell), read(ctx, exe))
+    let mac = capture(ctx, ["uname", "-s"]) == "Darwin\n"
+    let mode = if mac { capture(ctx, ["stat", "-f", "%Lp", shell]) } else { capture(ctx, ["stat", "-c", "%a", shell]) }
+    expect_equal(mode, "755\n")
+    expect_equal(read(ctx, list), "/bin/bash\n/usr/local/bin/jsh\n")
+    run(ctx, ["ln", "-s", ctx.compiler, format(a, f"{home}/.local/bin/jihoop")])
+    write(ctx, format(a, f"{home}/.config/jsh/profile.jhp"), `println("export\tPROFILE\tloaded")`)
+    expect_command(ctx, ["env", "-i", format(a, f"HOME={home}"), "/bin/bash", "-c",
+            `exec -a -jsh "$1" -c "printenv PROFILE"`, "demo", shell], 0, exact("loaded\n"), exact(""))
+    replace_file(ctx, shell, "keep")
+    expect(output(ctx, ["./install-login", exe]).code != 0)
+    expect_equal(read(ctx, shell), "keep")
+    run(ctx, ["./install-login", "--update", exe])
+    expect_equal(read(ctx, shell), read(ctx, exe))
+    run(ctx, ["unlink", shell])
+    run(ctx, ["ln", "-s", "/bin/bash", shell])
+    expect(output(ctx, ["./install-login", "--update", exe]).code != 0)
+}

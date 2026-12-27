@@ -1,0 +1,69 @@
+import std.task { Context }
+import std.testing { exact, includes }
+import "../testing/shell.jhp" { sample, Plain }
+
+// Report a nonexistent directory.
+pub fn test_missing(ctx: *Context) {
+    sample(ctx, Plain, "cd missing", "", 1,
+        "", includes("no such file"))
+}
+
+// Restore a temporary export after an external command.
+pub fn test_temporary(ctx: *Context) {
+    sample(ctx, Plain, "DEMO=changed; printenv DEMO; DEMO=one printenv DEMO; echo $DEMO", "", 0,
+        "changed\none\nchanged\n", exact(""))
+}
+
+// Hide local variables until exported and remove unset variables.
+pub fn test_export(ctx: *Context) {
+    sample(ctx, Plain, "a=local; printenv a || echo hidden; export a; printenv a; unset a; echo X$a", "", 0,
+        "hidden\nlocal\nX\n", exact(""))
+}
+
+// Restore a repeated assignment after a builtin.
+pub fn test_repeated(ctx: *Context) {
+    sample(ctx, Plain, "a=old; a=x a=y true; echo $a; printenv a", "", 1,
+        "old\n", exact(""))
+}
+
+// Reject an invalid exported name.
+pub fn test_name(ctx: *Context) {
+    sample(ctx, Plain, "export 9bad=x", "", 1,
+        "", includes("invalid variable"))
+}
+
+// Define, inspect and remove an alias.
+pub fn test_alias(ctx: *Context) {
+    sample(ctx, Plain, "alias say='echo hello'; say world; type say; unalias say; type echo", "", 0,
+        "hello world\nsay is an alias for echo hello\necho is a jsh builtin\n", exact(""))
+}
+
+// Limit an alias to one command.
+pub fn test_compound(ctx: *Context) {
+    sample(ctx, Plain, "alias bad='true; echo bad'", "", 1,
+        "", includes("single command"))
+}
+
+// Return 127 for an unavailable command.
+pub fn test_missing_command(ctx: *Context) {
+    sample(ctx, Plain, "jsh-missing-command", "", 127,
+        "", includes("command not found"))
+}
+
+// Suggest a nearby builtin name.
+pub fn test_suggest(ctx: *Context) {
+    sample(ctx, Plain, "ehco should-not-run", "", 127,
+        "", includes("Did you mean 'echo'?"))
+}
+
+// Return 126 for a directory.
+pub fn test_directory(ctx: *Context) {
+    sample(ctx, Plain, "./", "", 126,
+        "", includes("directory"))
+}
+
+// Resolve an external command from PATH.
+pub fn test_lookup(ctx: *Context) {
+    sample(ctx, Plain, "type cat | grep '/cat$' | wc -l | tr -d ' '", "", 0,
+        "1\n", exact(""))
+}

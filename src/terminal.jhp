@@ -1,7 +1,7 @@
 import "common.jhp" *
 import "system.jhp" as sys
 import std.terminal as tty
-import "../vendor/tui/input.jhp" as key
+import "@tui/src/input.jhp" as key
 
 pub const UPDATE = 0x110027
 

@@ -1,0 +1,122 @@
+import std.task { Context }
+import std.testing { expect, expect_input, exact, includes }
+import "../testing/shell.jhp" { binaries, shell, exists }
+
+// Print the release version.
+pub fn test_version(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "--version"], "", 0,
+            exact("jsh 0.3.0\n"), exact(""))
+    }
+}
+
+// Describe the execution plan option.
+pub fn test_help(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "--help"], "", 0,
+            includes("--plan"), exact(""))
+    }
+}
+
+// Require a program after -c.
+pub fn test_missing(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "-c"], "", 2,
+            exact(""), includes("Usage"))
+    }
+}
+
+// Diagnose an unknown option.
+pub fn test_unknown(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "--invalid"], "", 2,
+            exact(""), includes("Usage"))
+    }
+}
+
+// Skip comments and blank lines on stdin.
+pub fn test_lines(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe], "# comment\n\necho one\necho two\n", 0,
+            exact("one\ntwo\n"), exact(""))
+    }
+}
+
+// Give read the next line of command input.
+pub fn test_read(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe], "read msg\ninput text\necho $msg\n", 0,
+            exact("input text\n"), exact(""))
+    }
+}
+
+// Continue an unfinished pipeline and loop across lines.
+pub fn test_multiline(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe], "echo first |\ntr a-z A-Z\nfor x in a b; do\necho $x\ndone\n", 0,
+            exact("FIRST\na\nb\n"), exact(""))
+    }
+}
+
+// Report a syntax error on the second line after earlier output.
+pub fn test_position(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe], "echo ok\necho '", 2,
+            exact("ok\n"), includes("line 2"))
+    }
+}
+
+// Run the last line without a newline.
+pub fn test_final(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "-"], "echo no-newline", 0,
+            exact("no-newline\n"), exact(""))
+    }
+}
+
+// Reject NUL in a command stream.
+pub fn test_nul(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "-"], "echo x\0echo y", 2,
+            exact(""), includes("NUL"))
+    }
+}
+
+// Parse without running commands or substitutions.
+pub fn test_check(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "-n"], "touch should-not-exist; echo $(touch nested)", 0,
+            exact(""), exact(""))
+        expect(!exists(ctx, "should-not-exist"))
+        expect(!exists(ctx, "nested"))
+    }
+}
+
+// Detect a missing command even with execution disabled.
+pub fn test_invalid(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "-n", "-c", "echo &&"], "", 2,
+            exact(""), includes("expected a command"))
+    }
+}
+
+// Keep positional parameters and quoted argument boundaries.
+pub fn test_argv(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "-c", `echo $0 $# "$1" $2; printf "[%s]\n" "$@"`, "name", "a b", "c"], "", 0,
+            exact("name 2 a b c\n[a b]\n[c]\n"), exact(""))
+    }
+}

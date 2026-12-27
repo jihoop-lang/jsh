@@ -15,20 +15,20 @@ fn usage(fd: i64) -> i64 {
     put(fd, `  ·  Jihoop Shell
 Usage
   jsh [-l] [--private] [--no-config]
-  jsh [-l] [-n] [-c COMMAND [NAME [ARG ...]] | FILE.jhps [ARG ...] | -]
+  jsh [-l] [-n] [-c COMMAND [NAME [ARG ...]] | FILE.jhp [ARG ...] | -]
   jsh --plan COMMAND
 
   -c COMMAND     execute shell commands (-lc starts a login shell)
-  -l, --login    initialize login PATH and read profile.jhps
+  -l, --login    initialize login PATH and read profile.jhp
   -n, --check    parse without running
   --plan         preview arguments, pipelines and file writes
   --private      keep interactive history in memory only
-  --no-config    skip profile.jhps and config.jhps
+  --no-config    skip profile.jhp and config.jhp
   -h, --help     print this help
   --version      print version
 
 In a terminal, type help for keys and commands. Redirected input uses shell syntax.
-.jhps files use JIHOOP_SCRIPT, PATH or the jpm bin directory.
+.jhp files use JIHOOP, PATH or the Jihoop installation prefix.
 `)
     if fd == 1 { return 0 }
     2
@@ -37,7 +37,7 @@ In a terminal, type help for keys and commands. Redirected input uses shell synt
 fn login_path(sh: *Shell, a: *Arena) {
     var path = variable(sh, "PATH")
     if path[0] == 0 { path = env.default_path() }
-    let bin = files.jpm_bin(a, variable(sh, "JPM_PREFIX"), variable(sh, "HOME"))
+    let bin = files.tool_bin(a, variable(sh, "JIHOOP_PREFIX"), variable(sh, "HOME"))
     if bin != null && sys.kind(bin) == sys.DIRECTORY {
         let dirs = files.split_path(a, path)
         var i = 0
@@ -59,7 +59,7 @@ fn startup(sh: *Shell, a: *Arena, file: *u8) {
 }
 
 fn interactive(sh: *Shell, a: *Arena, config: bool) -> i64 {
-    if config { startup(sh, a, "jsh/config.jhps") }
+    if config { startup(sh, a, "jsh/config.jhp") }
     history.load(a, &sh.history, &sh.vars, sh.private)
     let scratch = arena()
     while !sh.exiting {
@@ -182,7 +182,7 @@ fn main(argc: i64, argv: **u8) -> i64 {
     env.set(&sh.vars, "PWD", sys.cwd(a), true)
     let file = script != null && !equal(script, "-")
     if file && !files.is_script(script) {
-        complain(script, "expected a Jihoop Script file (.jhps)")
+        complain(script, "expected a Jihoop file (.jhp)")
         return 2
     }
     if login { login_path(sh, a) }
@@ -191,7 +191,7 @@ fn main(argc: i64, argv: **u8) -> i64 {
         tty.size(0, &size) == 0 && tty.size(2, &size) == 0
     // Direct script execution must inherit the caller's signal dispositions.
     if !file { jobs.setup(sh) }
-    if login && config && !plan && !check { startup(sh, a, "jsh/profile.jhps") }
+    if login && config && !plan && !check { startup(sh, a, "jsh/profile.jhp") }
     if file { return runtime.run_script(sh, check, sh.argc, sh.argv) }
     if sh.interactive { return interactive(sh, a, config) }
     if text == null && !check && (script == null || equal(script, "-")) { return stream(sh) }

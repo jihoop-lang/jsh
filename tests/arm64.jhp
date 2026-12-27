@@ -1,0 +1,11 @@
+import std.task { Context, jihoop }
+import std.testing { expect_command, exact }
+
+// Run a function, a here string and a background job in the ARM64 executable.
+pub fn test_pipeline(ctx: *Context) {
+    let exe = format(ctx.mem, f"{ctx.tmp}/jsh")
+    jihoop(ctx, ["build", "--project", "--offline", "-O3", "--target", "aarch64-linux", "-o", exe])
+    let program = `fn say { echo "$1"; }; name=$(echo "한 글"); say "$name" | cat; read v <<<word; echo $v; false | true & wait %1; echo $? $PIPESTATUS`
+    ctx.timeout_ms = 10000
+    expect_command(ctx, ["qemu-aarch64", exe, "-c", program], 0, exact("한 글\nword\n0 1 0\n"), exact(""))
+}

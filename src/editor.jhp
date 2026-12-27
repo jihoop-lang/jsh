@@ -10,8 +10,8 @@ import "system.jhp" as sys
 import "view.jhp" as view
 import "view.jhp" { Editor }
 import "complete.jhp" as complete
-import "../vendor/tui/input.jhp" as key
-import "../vendor/tui/unicode.jhp" as uni
+import "@tui/src/input.jhp" as key
+import "@tui/src/unicode.jhp" as uni
 
 const LIMIT = 65536
 const EDIT = 0

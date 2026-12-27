@@ -1,0 +1,101 @@
+import std.task { Context, set_env, write, run }
+import std.testing { expect, expect_input, expect_command, exact, includes, AnyOutput }
+import "../testing/shell.jhp" { shell, binaries, exists }
+import "../testing/config.jhp" { example, filter }
+
+fn setup(ctx: *Context, exe: str) -> str {
+    let home = shell(ctx, exe)
+    run(ctx, ["mkdir", "-p", ".local/bin", "config/jsh"])
+    run(ctx, ["ln", "-s", ctx.compiler, ".local/bin/jihoop"])
+    write(ctx, "config/jsh/config.jhp", `println("export\tDEMO\tinteractive")`)
+    write(ctx, "config/jsh/jsh.jhp", example(ctx, "jsh"))
+    filter(ctx)
+    home
+}
+
+fn profile(ctx: *Context, exe: str) -> str {
+    let home = setup(ctx, exe)
+    write(ctx, "config/jsh/profile.jhp", `import "jsh.jhp" as jsh
+import libjihoop.platform { os_read }
+fn main() -> i64 {
+    var ch: u8 = 0
+    if os_read(0, &ch, 1) != 0 { return 1 }
+    jsh.export_var("DEMO", "profile")
+    0
+}`)
+    home
+}
+
+// Initialize a login shell without consuming its stdin.
+pub fn test_profile(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = profile(ctx, exe)
+        expect_command(ctx, [exe, "-c", "echo $DEMO $PATH"], 0, exact("inherited /usr/bin:/bin\n"), exact(""))
+        expect_command(ctx, [exe, "-lc", "echo $DEMO $1; printenv PATH", "demo", "two words"], 0,
+            exact(format(ctx.mem, f"profile two words\n{home}/.local/bin:/usr/bin:/bin\n")), exact(""))
+        expect_input(ctx, [exe, "--login", "-"], "echo $DEMO\n", 0, exact("profile\n"), exact(""))
+        expect_input(ctx, [exe, "--login", "count words.jhp"], "one two\n", 0, exact("2\n"), exact(""))
+        expect_input(ctx, [exe, "count words.jhp"], "hello\n", 0, exact("1\n"), exact(""))
+        expect_command(ctx, [exe, "-l", "--no-config", "-c", "echo $DEMO"], 0, exact("inherited\n"), exact(""))
+    }
+}
+
+// Add only missing directories selected in the example login profile.
+pub fn test_example(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = setup(ctx, exe)
+        write(ctx, "config/jsh/profile.jhp", example(ctx, "profile"))
+        run(ctx, ["mkdir", "-p", ".elan/bin", ".cargo/bin", "bin", ".graft/profile/bin"])
+        let paths = format(ctx.mem, f"/usr/bin:{home}/.cargo/bin:/bin")
+        set_env(ctx, "PATH", paths)
+        expect_command(ctx, [exe, "-lc", "echo $PATH"], 0,
+            exact(format(ctx.mem, f"{home}/.elan/bin:{home}/bin:{home}/.local/bin:{paths}\n")), exact(""))
+    }
+}
+
+// Preserve an existing prefix and restore a missing PATH.
+pub fn test_path(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = profile(ctx, exe)
+        let paths = format(ctx.mem, f"/usr/bin:{home}/.local/bin:/bin")
+        set_env(ctx, "PATH", paths)
+        expect_command(ctx, [exe, "-lc", "echo $PATH"], 0, exact(format(ctx.mem, f"{paths}\n")), exact(""))
+        set_env(ctx, "PATH", "")
+        expect_command(ctx, [exe, "-lc", "echo $PATH"], 0,
+            exact(format(ctx.mem, f"{home}/.local/bin:/usr/local/bin:/usr/bin:/bin\n")), exact(""))
+    }
+}
+
+// Prioritize an explicit compiler over an installed one.
+pub fn test_override(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = setup(ctx, exe)
+        set_env(ctx, "JIHOOP", format(ctx.mem, f"{home}/unavailable"))
+        expect_command(ctx, [exe, "count words.jhp"], 127, exact(""), includes("JIHOOP"))
+    }
+}
+
+// Skip profiles for plan and check modes.
+pub fn test_check(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        write(ctx, "config/jsh/profile.jhp", `import std.task { context, write }
+fn main(argc: i64, argv: **u8) { write(context(argc, argv), "profile-ran", "yes") }`)
+        expect_command(ctx, [exe, "-l", "--plan", "echo ok"], 0, AnyOutput, exact(""))
+        expect_command(ctx, [exe, "-l", "-n", "-c", "true"], 0, exact(""), exact(""))
+        expect_command(ctx, [exe, "-l", "-n", "count words.jhp"], 0, exact(""), exact(""))
+        expect(!exists(ctx, "profile-ran"))
+    }
+}
+
+// Find Jihoop under a custom installation prefix with spaces.
+pub fn test_prefix(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = profile(ctx, exe)
+        set_env(ctx, "JIHOOP_PREFIX", format(ctx.mem, f"{home}/custom prefix"))
+        run(ctx, ["mv", ".local", "custom prefix"])
+        expect_input(ctx, [exe, "count words.jhp"], "hello\n", 0, exact("1\n"), exact(""))
+        expect_command(ctx, [exe, "-lc", "echo $PATH"], 0,
+            exact(format(ctx.mem, f"{home}/custom prefix/bin:/usr/bin:/bin\n")), exact(""))
+    }
+}

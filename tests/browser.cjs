@@ -16,7 +16,7 @@ async function checkAxe(page, name) {
 }
 async function main() {
   const base = process.env.BASE_URL || (process.env.FOLIO_URL && process.env.FOLIO_URL + 'jsh/')
-  assert(base, 'Use jbuild test browser for local checks or set BASE_URL')
+  assert(base, 'Use jihoop test browser for local checks or set BASE_URL')
   const browser = await chromium.launch({executablePath: process.env.BROWSER || process.env.CHROME, headless: true})
   try {
     const page = await browser.newPage({
@@ -49,7 +49,9 @@ async function main() {
         if (width === 1440 || width === 390) await checkAxe(page, lang + width)
       }
       await page.setViewportSize({width: 1280, height: 860})
-      assert.equal(await page.textContent('#install-code'), 'jpm install jsh\njsh')
+      assert.equal(await page.textContent('#install-code'), 'jihoop install jsh\nexport PATH="$HOME/.local/bin:$PATH"\njsh')
+      const locale = lang === 'ko' ? '?lang=ko' : ''
+      assert.equal(await page.getAttribute('#install .guide', 'href'), 'https://jihoop-lang.github.io/jihoop/' + locale + '#install')
       assert.equal(await page.locator('#preview').count(), 0)
       assert.equal(await page.locator('footer a[href="https://jihoop-lang.github.io/"]').count(), 1)
       await page.click('#copy-code')

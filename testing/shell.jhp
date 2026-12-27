@@ -1,0 +1,72 @@
+// Build each binary once per test run, then start every case with a
+// private working directory and an empty home for each optimization.
+import std.task { Context, jihoop, run, write, clear_env, set_env, cd }
+import std.testing { expect, expect_input, Match, exact }
+import std.string { to_c }
+import std.path { base }
+import libjihoop.platform { os_file_info }
+
+pub fn exists(ctx: *Context, path: str) -> bool {
+    os_file_info(to_c(ctx.mem, path), false).status == 0
+}
+
+pub fn binary(ctx: *Context, opt: str) -> str {
+    let exe = format(ctx.mem, f"{ctx.work}/jsh{opt}")
+    if !exists(ctx, exe) {
+        jihoop(ctx, ["build", "--project", "--offline", opt, "-o", exe])
+    }
+    exe
+}
+
+pub fn binaries(ctx: *Context) -> [2]str {
+    [binary(ctx, "-O0"), binary(ctx, "-O3")]
+}
+
+pub fn shell(ctx: *Context, exe: str) -> str {
+    let name = str(base(to_c(ctx.mem, exe)))
+    let home = format(ctx.mem, f"{ctx.tmp}/{name}")
+    clear_env(ctx)
+    set_env(ctx, "HOME", home)
+    set_env(ctx, "PATH", "/usr/bin:/bin")
+    set_env(ctx, "TERM", "xterm-256color")
+    set_env(ctx, "LC_ALL", "C")
+    set_env(ctx, "DEMO", "inherited")
+    set_env(ctx, "XDG_CONFIG_HOME", format(ctx.mem, f"{home}/config"))
+    set_env(ctx, "XDG_STATE_HOME", format(ctx.mem, f"{home}/state"))
+    ctx.timeout_ms = 5000
+    run(ctx, ["mkdir", home])
+    cd(ctx, home)
+    home
+}
+
+pub fn files(ctx: *Context) {
+    run(ctx, ["mkdir", "a", "b"])
+    for name in ["a/x.txt", "a/z.txt", "a/.dot.txt", "b/한.txt", "b/y.txt", "b/*lit"] {
+        write(ctx, str(name), "")
+    }
+}
+
+pub type Setup = Plain | Glob | Recursive | Syntax
+
+pub fn sample(ctx: *Context, setup: Setup, code: str, input: str, status: i64,
+    stdout: str, stderr: Match) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        var source = code
+        match setup {
+            Plain => {}
+            Glob => files(ctx)
+            Recursive => {
+                files(ctx)
+                run(ctx, ["mkdir", "a/sub"])
+                write(ctx, "a/sub/test.txt", "")
+                run(ctx, ["ln", "-s", "..", "a/sub/back"])
+            }
+            Syntax => { source = format(ctx.mem, f"touch should-not-exist; {code}") }
+        }
+        expect_input(ctx, [exe, "-c", source], input, status, exact(stdout), stderr)
+        expect(!exists(ctx, "skipped"))
+        expect(!exists(ctx, "state"))
+        expect(!exists(ctx, "should-not-exist"))
+    }
+}

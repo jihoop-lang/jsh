@@ -1,0 +1,19 @@
+import std.ci { Context, check, test, jihoop }
+import "project.jhp" { project }
+import std.release { packages }
+
+// Run the command and interactive suites against both builds.
+pub fn ci(ctx: *Context) {
+    check(ctx)
+    test(ctx, "-O0")
+}
+
+// Check the manual, examples and Linux and Apple Silicon downloads.
+pub fn pages(ctx: *Context) {
+    jihoop(ctx, ["test", "--offline", "site"])
+}
+
+// Assemble and verify the native downloads for a version tag.
+pub fn release(ctx: *Context) {
+    packages(ctx, project(), ["x86_64-linux", "aarch64-linux", "aarch64-macos"])
+}

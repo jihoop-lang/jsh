@@ -1,0 +1,17 @@
+// Registered by config.jhp. Change the calling shell's directory.
+import "jsh.jhp" as jsh
+import std.task { context }
+import std.text { contains }
+import std.io { put }
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    let ctx = context(argc, argv)
+    let root = jsh.projects(ctx)
+    let name: str = if ctx.args.len == 0 { "" } else { ctx.args[0] }
+    if ctx.args.len > 1 || contains(name, "/") || name == ".." || name == "." {
+        put(2, "usage: jp [project]\n")
+        return 2
+    }
+    jsh.chdir(format(ctx.mem, f"{root}/{name}"))
+    0
+}

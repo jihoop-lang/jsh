@@ -1,0 +1,67 @@
+import std.task { Context, run, write, output, read }
+import std.text { contains }
+import std.testing { expect, expect_equal }
+import "../testing/shell.jhp" { shell, binaries, files, exists }
+
+fn prepare(ctx: *Context, exe: str) {
+    shell(ctx, exe)
+    write(ctx, "keep", "unchanged")
+    run(ctx, ["ln", "-s", "keep", "keep-link"])
+    run(ctx, ["ln", "keep", "keep-hard"])
+}
+
+fn plan(ctx: *Context, exe: str, line: str) -> str {
+    let result = output(ctx, [exe, "--plan", line])
+    expect_equal(result.code, 0)
+    expect_equal(result.stderr, "")
+    expect_equal(read(ctx, "keep"), "unchanged")
+    result.stdout
+}
+
+// Mark an output that aliases an input through dots, symlinks or hard links.
+pub fn test_aliases(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        for name in ["keep", "./keep", "keep-link", "keep-hard"] {
+            let report = plan(ctx, exe, format(ctx.mem, f"cat <keep | sort >{name}"))
+            expect(contains(report, format(ctx.mem, f"overwrite '{name}' [also input]")))
+        }
+    }
+}
+
+// Avoid false warnings for appends, here strings and different files.
+pub fn test_distinct(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        for line in ["sort <keep >>keep", "echo keep >keep", "cat <keep >other",
+            "cat </dev/null >/dev/null", "sort <<<'keep' >keep"] {
+            expect(!contains(plan(ctx, exe, str(line)), "[also"))
+        }
+    }
+}
+
+// Detect argument aliases and combined redirections.
+pub fn test_arguments(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        expect(contains(plan(ctx, exe, "cat ./keep | sort > keep"), "[also an argument]"))
+        expect(contains(plan(ctx, exe, "cat &>keep <keep-link"), "[also input]"))
+    }
+}
+
+// Preview globs and deferred substitutions without running or overwriting files.
+pub fn test_effects(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        files(ctx)
+        let report = plan(ctx, exe, "echo a/*.txt $(touch nested) | cat >keep && touch planned")
+        plan(ctx, exe, "for f in x; do touch nested; done")
+        expect(contains(plan(ctx, exe, `echo hi >"$(touch nested)"`), "deferred target"))
+        for part in ["'a/x.txt'", "'a/z.txt'", "overwrite 'keep'", "Deferred", "if successful", "/cat"] {
+            expect(contains(report, str(part)))
+        }
+        for path in ["nested", "should-not-exist", "skipped", "planned", "state"] {
+            expect(!exists(ctx, str(path)))
+        }
+    }
+}

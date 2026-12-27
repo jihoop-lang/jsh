@@ -1,0 +1,22 @@
+import std.task { Context, write, read, run }
+import "shell.jhp" { exists }
+import "../site/pages.jhp" as pages
+
+// All selected publication cases inspect a single fresh preview.
+pub fn preview(ctx: *Context) -> str {
+    let marker = format(ctx.mem, f"{ctx.work}/site-ready")
+    if !exists(ctx, marker) {
+        pages.build(ctx)
+        write(ctx, marker, "ok")
+    }
+    pages.dist()
+}
+
+pub fn verify(ctx: *Context) {
+    let marker = format(ctx.mem, f"{ctx.work}/site-verified")
+    if !exists(ctx, marker) {
+        let site = preview(ctx)
+        run(ctx, [pages.folio(), "verify", "site/folio.toml", "--out", site, "--strict"])
+        write(ctx, marker, "ok")
+    }
+}

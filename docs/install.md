@@ -3,19 +3,28 @@
 jsh 0.3.0 runs as a standalone executable on Linux (x86-64 and AArch64) and macOS (Apple Silicon).
 External programs such as `ls`, `tr` and `git` come from your `PATH`.
 
-To run or check `.jhps` files, put `jihoop-script` on `PATH` or set `JIHOOP_SCRIPT` to its absolute path. The interactive shell works without it.
+Jsh runs independently as an interactive shell. To run or check `.jhp` files
+and load startup settings, put `jihoop` on `PATH` or set `JIHOOP` to its
+absolute path.
 
-## Install with jpm
+## Install with Jihoop
 
-[Install jpm](https://jihoop-lang.github.io/jpm/) and make sure Git and jpm are on your `PATH`. Start a new shell without changing your login shell.
+Put Git and a recent Jihoop build on `PATH`. The `jsh` catalog entry
+requires [the latest download](https://jihoop-lang.github.io/jihoop/#install)
+or a build from [the `main` branch](https://github.com/jihoop-lang/jihoop/tree/main).
+The `v0.19.0` tag predates the catalog. Start a new session without changing
+your login shell.
 
 ```sh
-jpm install jsh
+jihoop install jsh
+export PATH="$HOME/.local/bin:$PATH"
 jsh
 ```
 
-To pin the release, run `jpm install jsh --tag v0.3.0 --binary` and verify that
-`jsh --version` prints `jsh 0.3.0`. Use `--source` to build from the tagged source.
+To specify the repository directly, use
+`jihoop install https://github.com/jihoop-lang/jsh.git` in the first line.
+
+Verify the installed executable with `jihoop tool path jsh` and `jsh --version`.
 
 ## Try a private session
 
@@ -66,70 +75,71 @@ Use `jsh` by name if that directory is in `PATH`. To remove it, delete the execu
 
 ## Build from source
 
-Install [jbuild 0.3.0](https://github.com/jihoop-lang/jbuild) and [Jihoop 0.19.0](https://github.com/jihoop-lang/jihoop). The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline.
-For the greeting and tests, install Jihoop Script 0.5.0. The tests use its `check_image` helper to verify the executable formats.
+Fetch the pinned TUI sources once. Further builds can run offline.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
 cd jsh
-jbuild build
+jihoop fetch
+jihoop build --offline
 ./out/jsh --version
-jbuild run -- examples/greet.jhps Ada "Grace Hopper"
-jbuild test platforms
+jihoop run --offline -- examples/greet.jhp Ada "Grace Hopper"
+jihoop test --offline platforms
 ```
 
-The `platforms` group inspects all three executables and runs shell commands on the host.
-On Linux, `jbuild test terminal/jobs terminal/read-wait` also checks terminal handoff, interruption and resumption. These tests fetch the pinned tui pseudo-terminal library with Git.
-To cross-compile for Apple Silicon, run `jihoop build --offline -O3 --target aarch64-macos -o out/jsh-aarch64-macos`.
-
-The example prints two greetings. `Grace Hopper` stays one argument. Use `jbuild run -- --private` to build and start jsh from the caller’s directory.
+The example keeps `Grace Hopper` together as one argument. The `platforms`
+group inspects all three executables and runs shell commands on the host.
+On Linux, `jihoop test terminal/jobs terminal/read_wait` also checks terminal
+handoff and job control. For Apple Silicon, build directly with
+`jihoop build --project --offline -O3 --target aarch64-macos -o out/jsh-aarch64-macos`.
 
 ## Configure the prompt session
 
-Interactive startup reads `$XDG_CONFIG_HOME/jsh/config.jhps` or `~/.config/jsh/config.jhps` if the base is unset or relative. Install a Jihoop Script build with `@std/jsh.jhps` for this example.
+Place [jsh.jhp](https://github.com/jihoop-lang/jsh/blob/main/examples/jsh.jhp) beside `config.jhp` in
+`$XDG_CONFIG_HOME/jsh` or `~/.config/jsh` if the base is unset or relative.
+Only use trusted files. The interactive shell runs this Jihoop code at startup.
 
-```jhps
-import "@std/jsh.jhps" as jsh
+```jihoop
+import "jsh.jhp" as jsh
 jsh.alias("ll", "ls -lah")
 jsh.bind_alt("g", "git status -sb")
 ```
 
-Use `source ~/.config/jsh/config.jhps` to reload the default file. Start `jsh --no-config` to bypass it. Command strings, script files and redirected input skip it automatically. See the [sample configuration](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhps) and [history settings](history.md).
+Use `source ~/.config/jsh/config.jhp` to reload the default file. Start `jsh --no-config` to bypass it. Command strings, script files and redirected input skip it automatically. See the [sample configuration](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhp) and [history settings](history.md).
 
 ## Use as a login shell
 
-Try `jsh -l --private` first. Login mode prepends `$JPM_PREFIX/bin` (default `~/.local/bin`) if the directory exists and is missing from `PATH`. An empty login path starts with `/usr/local/bin:/usr/bin:/bin`. Even outside login mode, when `JIHOOP_SCRIPT` is unset, jsh checks the jpm bin directory after searching `PATH`.
+Try `jsh -l --private` first. Login mode prepends `$JIHOOP_PREFIX/bin` (default `~/.local/bin`) if the directory exists and is missing from `PATH`. An empty login path starts with `/usr/local/bin:/usr/bin:/bin`. Even outside login mode, when `JIHOOP` is unset, jsh checks the Jihoop bin directory after searching `PATH`.
 
-At login jsh reads [profile.jhps](https://github.com/jihoop-lang/jsh/blob/main/examples/profile.jhps) from the same directory as `config.jhps`. Interactive sessions then read `config.jhps`. Startup files receive empty standard input. A failing file is skipped. Bash startup files do not run. Check environment variables and commands needed for desktop or remote sessions before switching.
+At login jsh reads [profile.jhp](https://github.com/jihoop-lang/jsh/blob/main/examples/profile.jhp) from the same directory as `config.jhp`. Interactive sessions then read `config.jhp`. Startup files receive empty standard input. A failing file is skipped. Bash startup files do not run. Check environment variables and commands needed for desktop or remote sessions before switching.
 
 The example profile prepends existing `~/.elan/bin`, `~/.cargo/bin` and
 `~/bin` directories only when missing from `PATH`. Edit that list to opt in
 to any other tool directories. Existing entries keep their order.
 
-The login installer lives in the source checkout. If `jpm path jsh` reports
-that only a binary is installed, run `jpm update jsh --source` first.
+Run the installer from your source checkout after `jihoop build`.
+
 Run these commands as your regular user. The [installer](https://github.com/jihoop-lang/jsh/blob/main/install-login) uses sudo to copy the binary and register it in `/etc/shells`. It leaves your account unchanged.
 
 ```sh
-"$(jpm path jsh)/install-login"
+./install-login out/jsh
 /usr/local/bin/jsh -l --private
 ```
 
-Exit the test shell, keep your existing terminal open and run `chsh -s /usr/local/bin/jsh` to switch at next login. Use `chsh -s /bin/bash` to restore Bash if that was your previous shell. After updating with jpm, rerun the installer with `--update` to refresh the separate system copy.
+Exit the test shell, keep your existing terminal open and run `chsh -s /usr/local/bin/jsh` to switch at next login. Use `chsh -s /bin/bash` to restore Bash if that was your previous shell. After rebuilding jsh, rerun the installer with `--update` to refresh the separate system copy.
 
 ## Compatibility
 
 Run existing bash, zsh and fish scripts with their original interpreter. jsh has its own expansion rules and function syntax. It does not read other shells’ startup files or implement the full POSIX shell language. Keep it as an additional shell while you try it.
 
-## Jihoop Script tools
+## Install a Jihoop filter
 
-With Jihoop Script installed, try a word counter.
+From the checkout, install the [word counter](https://github.com/jihoop-lang/jsh/blob/main/examples/count.jhp) and try it in a pipeline.
 
 ```sh
-jpm install jtop
-jsh --plan 'echo red blue red | jtop 1'
-jsh -c 'echo red blue red | jtop 1'
+jihoop install examples/count.jhp --name count-words
+jsh --plan 'echo red blue red | count-words'
+jsh -c 'echo red blue red | count-words'
 ```
 
-The last command prints `red 2`. Use `jsh file.jhps` to run
-a source file directly. Press Tab after `jihoop-script rep` to complete `repl`.
+The last command prints `3`. Use `jsh examples/count.jhp` to run the source directly.

@@ -1,0 +1,545 @@
+import std.task { Context, set_env, unset_env, run, write, replace_file, read, capture }
+import std.text { contains, lines, trim, repeat }
+import std.testing { expect, expect_equal, fail }
+import std.time { millis, sleep_ms }
+import std.input { parse_int, Ok, Err }
+import "../testing/shell.jhp" { binaries, exists }
+import "../testing/terminal.jhp" *
+import "@tui/testing/terminal.jhp" as tty
+import "@tui/testing/pty.jhp" as pty
+
+fn first(text: str) -> str {
+    for line in lines(text) { return line }
+    ""
+}
+
+// Read one piped command before stdin closes.
+pub fn test_streaming(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = setup(ctx, exe)
+        let child = tty.open(ctx, [exe], home, tty.Pipes, 0, 0)
+        tty.send(ctx.mem, child.writer, "echo streaming\n")
+        expect_equal(tty.until(child.frames, "\n"), "streaming\n")
+        tty.close_input(child)
+        tty.finish(child)
+    }
+}
+
+// Apply aliases, key bindings, custom completions and inline suggestions.
+pub fn test_config(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        expect(contains(s.initial, "Ctrl-G"))
+        sends(s, "hello", "from-config\n")
+        sends(s, "\x1bg", "bound\n")
+        sends(s, "echo cust\t", "custom-choice\n")
+        sends(s, "echo value --cus\t", "value --custom-flag\n")
+        sends(s, "echo apple", "apple\n")
+        frame(s, "echo app", "apple")
+        sends(s, "\x1b[C", "apple\n")
+        sends(s, "\x1b[A", "apple\n")
+        quit(s, 0)
+    }
+}
+
+// Edit Korean, combining marks and emoji with undo and yank.
+pub fn test_editing(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        sends(s, "echo 한글!\x1b[D\x7f국", "한국!\n")
+        sends(s, "echo é\x7fA", "A\n")
+        sends(s, "echo 🧑‍💻\x7fok", "ok\n")
+        sends(s, "cho editing\x01e\x05!", "editing!\n")
+        sends(s, "echo cut\x17\x19", "cut\n")
+        sends(s, "echo abc\x7f\x1f", "abc\n")
+        quit(s, 0)
+    }
+}
+
+// Quote filenames safely and cycle matches in both directions.
+pub fn test_files(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        sends(s, "cat 한\t", "safe\n")
+        expect(!exists(ctx, "bad"))
+        let matches = frame(s, "cat shar\t", "shared-2")
+        expect(contains(matches, "cat shared-") && contains(matches, "shared-1"))
+        sends(s, "\t\t", "second\n")
+        sends(s, "cat shar\t\x1b[Z", "second\n")
+        sends(s, "echo shar\t\x1b\x1b[F", "shar\n")
+        sends(s, "echo $DEM\t", "inherited\n")
+        quit(s, 0)
+    }
+}
+
+// Complete built-in project, package and tool commands without invoking them.
+pub fn test_tools(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let app = ".local/share/jihoop-tools/apps/linter"
+        run(ctx, ["mkdir", "-p", app])
+        write(ctx, ".local/share/jihoop-tools/apps/linter/receipt", "fixture")
+        let s = start(ctx, [exe])
+        for pair in [["jihoop te", "jihoop test"], ["jihoop rep", "jihoop repl"],
+            ["jihoop ins", "jihoop install"], ["jihoop bu", "jihoop build"],
+            ["jihoop -C project te", "jihoop -C project test"], ["jihoop ci --lis", "jihoop ci --list"],
+            ["jihoop tool ru", "jihoop tool run"], ["jihoop tool info lin", "jihoop tool info linter"],
+            ["jihoop deps li", "jihoop deps list"]] {
+            let prefix = str(pair[0])
+            frame(s, format(ctx.mem, f"{prefix}\t"), str(pair[1]))
+            expect(contains(cancel(s), "[130]"))
+        }
+        quit(s, 130)
+    }
+}
+
+// Complete lessons, proof checks, tasks and an offline migration without launching Jihoop.
+pub fn test_jihoop(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        write(ctx, "jihoop", "#!/bin/sh\necho executed >ran\n")
+        run(ctx, ["chmod", "700", "jihoop"])
+        let s = start(ctx, [exe])
+        for pair in [
+            ["jihoop hel", "jihoop help "],
+            ["jihoop help ru", "jihoop help run "],
+            ["jihoop help --ko cub", "jihoop help --ko cubical "],
+            ["jihoop -h mig", "jihoop -h migrate "],
+            ["jihoop lea", "jihoop learn "],
+            ["jihoop ch", "jihoop check "],
+            ["jihoop check --goal-a", "jihoop check --goal-at "],
+            ["jihoop check --k", "jihoop check --ko "],
+            ["jihoop test --sh", "jihoop test --show "],
+            ["jihoop test --ti", "jihoop test --timeout-ms "],
+            ["jihoop tool --pre", "jihoop tool --prefix "],
+            ["jihoop learn challenge 3 --tr", "jihoop learn challenge 3 --try "],
+            ["jihoop learn --k", "jihoop learn --ko "],
+            ["jihoop learn --ko ch", "jihoop learn --ko challenge "],
+            ["jihoop learn --en challenge 2 --tr", "jihoop learn --en challenge 2 --try "],
+            ["jihoop learn 1 --sou", "jihoop learn 1 --source "],
+            ["./jihoop ev", "./jihoop eval "],
+            ["jihoop eval --ty", "jihoop eval --type "],
+            ["jihoop rep", "jihoop repl "],
+            ["jihoop run -e", "jihoop run -e "],
+            ["jihoop run --ru", "jihoop run --runtime-errors "],
+            ["jihoop build --runt", "jihoop build --runtime-errors "],
+            ["jihoop check --goals", "jihoop check --goals "],
+            ["jihoop doc --ko cub", "jihoop doc --ko cubical "],
+            ["jihoop doc tes", "jihoop doc testing "],
+            ["jihoop mig", "jihoop migrate "],
+            ["jihoop migrate --wr", "jihoop migrate --write "],
+            ["jihoop fmt --ch", "jihoop fmt --check "],
+            ["jihoop ls", "jihoop lsp "],
+        ] {
+            let prefix = str(pair[0])
+            let expected = str(pair[1])
+            let text = frame(s, format(ctx.mem, f"{prefix}\t"), expected)
+            expect(contains(first(text), expected))
+            cancel(s)
+        }
+        let prompt_text = frame(s, "jihoop learn 1 --try ", "--try ")
+        expect(!contains(prompt_text, "  Tab  "))
+        cancel(s)
+        quit(s, 130)
+        expect(!exists(ctx, "ran"))
+    }
+}
+
+// Warn about overwrites without running substitutions or changing input files.
+pub fn test_preview(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        frame(s, "echo $(touch nested) >keep\x07", "overwrite")
+        expect_equal(read(ctx, "keep"), "original")
+        expect(!exists(ctx, "nested"))
+        expect(contains(cancel(s), "[130]"))
+        frame(s, "sort <keep >./keep\x07", "[also input]")
+        cancel(s)
+        expect_equal(read(ctx, "keep"), "original")
+        execute(s, "true")
+        quit(s, 0)
+    }
+}
+
+// Search history, delay pasted commands and continue incomplete input.
+pub fn test_paste(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        sends(s, "echo apple", "apple\n")
+        frame(s, "\x12appl", "echo apple")
+        frame(s, "\r", "echo apple")
+        sends(s, "", "apple\n")
+        keys(s, "\x1b[200~echo pasted\r\ntouch after")
+        frame(s, "\x1b[201~", "touch after")
+        expect(!exists(ctx, "after"))
+        sends(s, "", "pasted\n")
+        expect(exists(ctx, "after"))
+        frame(s, "echo 'one\r", "unclosed single quote")
+        sends(s, "two'", "one\ntwo\n")
+        frame(s, "echo first |\r", "expected a command")
+        sends(s, "tr a-z A-Z", "FIRST\n")
+        quit(s, 0)
+    }
+}
+
+// Complete a newly defined function and search only failed commands.
+pub fn test_functions(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        sends(s, " echo private", "private\n")
+        sends(s, "fn jsh_greet { echo hi $1; }; jsh_greet world", "hi world\n")
+        sends(s, "jsh_gree\tuser", "hi user\n")
+        execute(s, "false")
+        let failed = execute(s, "history --failed").output
+        expect(contains(failed, "false") && !contains(failed, "echo private"))
+        quit(s, 0)
+    }
+}
+
+// Complete loose and packed Git branches and filter suggestions by directory.
+pub fn test_context(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = setup(ctx, exe)
+        let s = start(ctx, [exe])
+        expect(contains(sends(s, "cd project", ""), "feature/input"))
+        for name in ["feature/input", "packed"] {
+            let branch = str(name)
+            let start = branch[..3]
+            frame(s, format(ctx.mem, f"git switch {start}\t"), format(ctx.mem, f"git switch {branch}"))
+            cancel(s)
+        }
+        sends(s, "echo fresh", "fresh\n")
+        execute(s, "\x1bu")
+        sends(s, "echo fresh-global", "fresh-global\n")
+        sends(s, "\x1bc", format(ctx.mem, f"{home}/project\n"))
+        frame(s, "echo fre", "fresh")
+        sends(s, "\x06", "fresh\n")
+        let here = execute(s, "history --here").output
+        expect(contains(here, "echo fresh") && !contains(here, "echo fresh-global"))
+        quit(s, 0)
+    }
+}
+
+// Resize a wide line and inspect failed stages in local history.
+pub fn test_pipeline(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        expect(contains(sends(s, "cd project", ""), "feature/input"))
+        sends(s, "echo fresh", "fresh\n")
+        dimensions(s, 25, 6)
+        let wide = repeat(ctx.mem, "이", 50)
+        sends(s, format(ctx.mem, f"echo {wide}"), format(ctx.mem, f"{wide}\n"))
+        dimensions(s, 88, 18)
+        expect(contains(sends(s, "false | true", ""), "[1|0]"))
+        let why = execute(s, "why").output
+        expect(contains(why, "false  exit 1") && contains(why, "true  exit 0"))
+        expect(contains(execute(s, "history --failed --here").output, "[1|0]"))
+        let filtered = frame(s, "\x12\x13\x1bh", "[here] [failed]")
+        expect(contains(filtered, "false | true") && !contains(filtered, "echo fresh"))
+        frame(s, "\x1b", "❯")
+        execute(s, "true")
+        quit(s, 0)
+    }
+}
+
+// Return control to the prompt after stop, resume or Ctrl-C.
+pub fn test_jobs(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        expect(contains(sends(s, "cd project", ""), "feature/input"))
+        expect(contains(foreground(s, "sleep 30 | cat", "\x03").screen, "130"))
+        expect(contains(foreground(s, "sleep 30", "\x1a").output, "stopped"))
+        expect(contains(execute(s, "jobs").output, "stopped"))
+        expect(contains(execute(s, "bg %1").output, "running"))
+        expect(contains(foreground(s, "fg %1", "\x03").screen, "130"))
+        expect(contains(execute(s, "sh ../pause").output, "stopped"))
+        sends(s, "fg", "restored\n")
+        for code in ["read value", "while true; do read value; done", "while true; do true; done"] {
+            keys(s, format(ctx.mem, f"echo waiting; {code}\r"))
+            closed(s)
+            until(s, "waiting\r\n")
+            sleep_ms(25)
+            keys(s, "\x03")
+            expect(contains(prompt(s).screen, "130"))
+        }
+        execute(s, "true")
+        quit(s, 0)
+    }
+}
+
+// Complete reads at EOF and interrupt wait without terminating its background job.
+pub fn test_read_wait(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--no-config", "--private"])
+        sends(s, "read v <<< '한 글'; echo $v", "한 글\n")
+        sends(s, "read line < keep; echo $? $line", "1 original\n")
+        expect(contains(execute(s, "sleep 30 &").output, "running"))
+        keys(s, "echo waiting; wait %1\r")
+        closed(s)
+        until(s, "waiting\r\n")
+        sleep_ms(30)
+        keys(s, "\x03")
+        expect(contains(prompt(s).screen, "[130]"))
+        expect(contains(execute(s, "jobs").output, "running"))
+        expect(contains(foreground(s, "fg %1", "\x03").screen, "130"))
+        execute(s, "true")
+        quit(s, 0)
+    }
+}
+
+// Retain a partially edited command when a background job exits.
+pub fn test_draft(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        expect(contains(execute(s, "sleep 0.15 &").output, "running"))
+        frame(s, "echo draft", "echo draft")
+        until(s, "done 0")
+        expect(contains(draw(s), "echo draft"))
+        sends(s, "", "draft\n")
+        execute(s, "wait")
+        execute(s, "true")
+        quit(s, 0)
+    }
+}
+
+// Suggest options and path arguments without probing user executables.
+pub fn test_options(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        write(ctx, "argtool", "#!/bin/sh\necho called >> calls\n")
+        run(ctx, ["chmod", "700", "argtool"])
+        set_env(ctx, "JSH_GIT_STATUS", "0")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        execute(s, "alias gc='git commit'")
+        execute(s, "./argtool run --local-option=value")
+        for row in [
+            ["git commit ", "--amend", "--ame"],
+            ["gc --ame", "--amend", ""],
+            ["echo ok | git log --onel", "--oneline", ""],
+            ["jihoop build --target ", "aarch64", "aa"],
+            ["jihoop build --target ma", "macos", ""],
+            ["jihoop build --target wi", "windows", ""],
+            ["jihoop test --gr", "--groups", ""],
+            ["jihoop ci --target aa", "aarch64", ""],
+            ["./out/jsh --pri", "--private", ""],
+            ["tar ", "-xf", "-xf"],
+            ["tar -cz", "-czf", "f"],
+            ["tar xz", "xzf", "f"],
+            ["tar --extr", "--extract", ""],
+            ["codex ", "exec", "ex\t"],
+            ["codex --mod", "--model", ""],
+            ["codex exec --js", "--json", ""],
+            ["codex resume ", "--last", "--las"],
+            ["codex mcp ", "list", "li"],
+            ["codex --sandbox wo", "workspace-write", ""],
+            ["codex --sandbox=rea", "read-only", ""],
+            ["ls --color=al", "always", ""],
+            ["ls -l --hum", "--human-readable", ""],
+            ["./argtool run --loc", "--local-option", ""],
+        ] {
+            let hint = str(row[1])
+            let completed = str(row[2])
+            expect(contains(frame(s, str(row[0]), hint), "Tab"))
+            let wanted = format(ctx.mem, f"{hint} ")
+            let line = frame(s, format(ctx.mem, f"{completed}\t"), wanted)
+            expect(contains(first(line), wanted))
+            cancel(s)
+        }
+        frame(s, "ls --col\t", "ls --color=")
+        frame(s, "au\t", "ls --color=auto ")
+        cancel(s)
+        for prefix in ["ls ", "ls -la ", "tar -xf ", "tar czf "] {
+            expect(!contains(frame(s, str(prefix), str(prefix)), "  Tab  "))
+            let paths = frame(s, "\t", "argtool")
+            expect(!contains(paths, "option") && !contains(paths, "--all"))
+            cancel(s)
+        }
+        for prefix in ["jihoop -C ", "tar -C ", "tar --directory=", "codex --cd ", "codex --add-dir="] {
+            frame(s, format(ctx.mem, f"{prefix}proj\t"), format(ctx.mem, f"{prefix}project/"))
+            cancel(s)
+        }
+        expect_equal(read(ctx, "calls"), "called\n")
+        expect(!contains(frame(s, "ls -- --hum\t", "No match"), "--human-readable"))
+        cancel(s)
+        frame(s, "jihoop build -o \t", "argtool")
+        cancel(s)
+        keys(s, "exit 0\r")
+        finish(s, 0)
+    }
+}
+
+// Page through completions, search and previews at narrow sizes.
+pub fn test_pages(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        for i in 0..9 { write(ctx, format(ctx.mem, f"pick-{i}"), format(ctx.mem, f"{i}\n")) }
+        run(ctx, ["mkdir", "-p", "directory-with-a-long-name/한글/src"])
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        frame(s, "cat pick-\t", "9  PgUp/PgDn")
+        let page = frame(s, "\x1b[6~", "7/9")
+        expect(contains(page, "cat pick-6") && contains(page, "pick-8") && !contains(page, "pick-0"))
+        frame(s, "\x1b[5~", "1/9")
+        sends(s, "", "0\n")
+        sends(s, "echo pick-\t\x1b[6~\x1b\x1b[F", "pick-\n")
+        for i in 0..9 { sends(s, format(ctx.mem, f"echo 후보{i}"), format(ctx.mem, f"후보{i}\n")) }
+        frame(s, "\x12후보 extra\x17", "1/9")
+        frame(s, "\x1b[6~", "7/9")
+        frame(s, "\x1b[Z", "6/9")
+        frame(s, "\r", "echo 후보3")
+        sends(s, "", "후보3\n")
+        dimensions(s, 25, 6)
+        frame(s, "\x12\x13\x1bh", "find @ ! ")
+        frame(s, "\x1b", "❯")
+        dimensions(s, 48, 2)
+        frame(s, "echo first | echo last\x07", "1  builtin echo 'first'")
+        frame(s, "\x1b[6~", "2  builtin echo 'last'")
+        frame(s, "\x1b[5~", "1  builtin echo 'first'")
+        cancel(s)
+        dimensions(s, 48, 6)
+        expect(contains(sends(s, "cd directory-with-a-long-name/한글/src", ""), "…/한글/src"))
+        quit(s, 0)
+    }
+}
+
+// Persist pipeline status and public commands in a mode 0600 history file.
+pub fn test_history(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        sends(s, "echo apple", "apple\n")
+        sends(s, " echo private", "private\n")
+        frame(s, "echo $(touch nested) >keep\x07", "overwrite")
+        expect_equal(read(ctx, "keep"), "original")
+        expect(!exists(ctx, "nested"))
+        expect(contains(cancel(s), "[130]"))
+        expect(contains(sends(s, "false | true", ""), "[1|0]"))
+        quit(s, 0)
+        let history = "state/jsh/history"
+        expect_equal(capture(ctx, ["stat", "-c", "%a", history]), "600\n")
+        let data = read(ctx, history)
+        expect(!contains(data, "echo private") && !contains(data, "touch nested") && contains(data, "echo apple"))
+        let t = start(ctx, [exe, "--no-config"])
+        frame(t, "echo app", "apple")
+        sends(t, "\x06", "apple\n")
+        expect(contains(execute(t, "hello").output, "command not found"))
+        expect(contains(execute(t, "history --failed").output, "[1|0]"))
+        keys(t, "exit 4\r")
+        finish(t, 4)
+    }
+}
+
+// Keep private edits in memory and restore the terminal on SIGTERM.
+pub fn test_private(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe])
+        sends(s, "echo apple", "apple\n")
+        quit(s, 0)
+        let before = read(ctx, "state/jsh/history")
+        let t = start(ctx, [exe, "--private"])
+        sends(t, "echo not-recorded", "not-recorded\n")
+        sends(t, "\x1b[A", "not-recorded\n")
+        expect_equal(pty.send_signal(t.child.pid, 15), 0)
+        finish(t, 143)
+        expect_equal(read(ctx, "state/jsh/history"), before)
+    }
+}
+
+// Use memory-only history when the configured file is a symbolic link.
+pub fn test_symlink(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = setup(ctx, exe)
+        run(ctx, ["ln", "-s", "keep", "unsafe"])
+        set_env(ctx, "JSH_HISTORY", format(ctx.mem, f"{home}/unsafe"))
+        let s = start(ctx, [exe])
+        expect(contains(execute(s, "echo safe").output, "memory-only"))
+        quit(s, 0)
+        expect_equal(read(ctx, "keep"), "original")
+    }
+}
+
+fn wait_probe(ctx: *Context) -> i64 {
+    let deadline = millis() + 2000
+    while millis() < deadline {
+        if exists(ctx, "probe") {
+            match parse_int(trim(read(ctx, "probe"))) {
+                Ok(pid) => { return pid }
+                Err(_) => {}
+            }
+        }
+        sleep_ms(5)
+    }
+    fail("missing Git request")
+    0
+}
+
+// Refresh a prompt during typing and cancel outdated Git workers.
+pub fn test_git(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = setup(ctx, exe)
+        // Hold back the status response until the shell has accepted the draft.
+        run(ctx, ["mkdir", "tools"])
+        write(ctx, "tools/git", `#!/bin/sh
+echo $$ > "$HOME/probe"
+while [ ! -f "$HOME/reply" ]; do sleep 0.01; done
+printf '# branch.head feature/input\0# branch.ab +3 -2\0'
+printf '1 MM file\0u UU conflict\0? line\nbreak\0'
+`)
+        run(ctx, ["chmod", "700", "tools/git"])
+        set_env(ctx, "PATH", format(ctx.mem, f"{home}/tools:/usr/bin:/bin"))
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        expect(contains(execute(s, "cd project").screen, "feature/input"))
+        wait_probe(ctx)
+        frame(s, "echo typing", "echo typing")
+        write(ctx, "reply", "ok")
+        expect(contains(frame(s, "", "!1 +1 ~1 ?1 ↑3 ↓2"), "echo typing"))
+        run(ctx, ["unlink", "reply"])
+        run(ctx, ["unlink", "probe"])
+        sends(s, "", "typing\n")
+        let worker = wait_probe(ctx)
+        execute(s, "cd ..")
+        expect(pty.send_signal(worker, 0) != 0)
+        run(ctx, ["unlink", "probe"])
+        execute(s, "export JSH_GIT_STATUS=0")
+        expect(contains(execute(s, "cd project").screen, "feature/input"))
+        sends(s, "jobs", "")
+        quit(s, 0)
+        expect(!exists(ctx, "probe"))
+    }
+}
+
+// Apply a login profile before interactive config and recover from a failed profile.
+pub fn test_profile(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        run(ctx, ["mkdir", "-p", ".local/bin"])
+        run(ctx, ["ln", "-s", ctx.compiler, ".local/bin/jihoop"])
+        unset_env(ctx, "JIHOOP")
+        write(ctx, "config/jsh/profile.jhp", `println("export\tDEMO\tprofile")`)
+        replace_file(ctx, "config/jsh/config.jhp", `import std.task { context, getenv }
+fn main(argc: i64, argv: **u8) {
+    let value = getenv(context(argc, argv), "DEMO")
+    println(f"export\tDEMO\t{value}-config")
+}`)
+        let login = start(ctx, [exe, "--private", "--login"])
+        sends(login, "echo $DEMO", "profile-config\n")
+        quit(login, 0)
+        let normal = start(ctx, [exe, "--private"])
+        sends(normal, "echo $DEMO", "inherited-config\n")
+        quit(normal, 0)
+        replace_file(ctx, "config/jsh/profile.jhp", "import std.io { exit }\nexit(3)\n")
+        let failed = start(ctx, [exe, "--private", "-l"])
+        sends(failed, "echo $DEMO", "inherited-config\n")
+        quit(failed, 0)
+    }
+}

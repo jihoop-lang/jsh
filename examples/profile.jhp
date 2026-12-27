@@ -1,0 +1,27 @@
+// ~/.config/jsh/profile.jhp runs once at login, before config.jhp.
+import "jsh.jhp" as jsh
+import std.task { context, getenv }
+import std.text { starts_with, split, join }
+import std.vec
+
+fn present(path: str, dir: str) -> bool {
+    for item in split(path, ":") { if dir == item { return true } }
+    false
+}
+
+fn main(argc: i64, argv: **u8) {
+    let ctx = context(argc, argv)
+    let home = getenv(ctx, "HOME")
+    let path = getenv(ctx, "PATH")
+    let extra = vec.new(str, ctx.mem)
+    for suffix in [".elan/bin", ".cargo/bin", "bin"] {
+        let dir = format(ctx.mem, f"{home}/{suffix}")
+        if starts_with(home, "/") && jsh.is_dir(ctx, dir) && !present(path, dir) {
+            vec.push(extra, dir)
+        }
+    }
+    if extra.len > 0 {
+        vec.push(extra, path)
+        jsh.export_var("PATH", join(ctx.mem, vec.view(extra), ":"))
+    }
+}

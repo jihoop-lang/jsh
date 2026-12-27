@@ -1,0 +1,16 @@
+import std.package *
+
+pub fn project() = Package {
+    name: "jsh",
+    version: "0.3.0",
+    entry: "src/main.jhp",
+}
+
+pub fn dependencies() = [
+    git("tui", "https://github.com/jihoop-lang/tui.git", branch("main")),
+]
+
+pub fn resources() = [
+    file("LICENSE", "LICENSE"),
+    tree("examples", "examples"),
+]

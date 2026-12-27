@@ -1,0 +1,63 @@
+import std.task { Context }
+import std.testing { exact, includes }
+import "../testing/shell.jhp" { sample, Plain }
+
+// Transfer 200000 lines without blocking.
+pub fn test_volume(ctx: *Context) {
+    sample(ctx, Plain, "awk 'BEGIN {for(i=1;i<=200000;i++) print i}' | cat | wc -l | tr -d ' '", "", 0,
+        "200000\n", exact(""))
+}
+
+// Expose SIGPIPE and the final stage status.
+pub fn test_sigpipe(ctx: *Context) {
+    sample(ctx, Plain, "yes | head -n 1; echo $PIPESTATUS", "", 0,
+        "y\n141 0\n", exact(""))
+}
+
+// Report pipeline statuses with and without pipefail.
+pub fn test_pipefail(ctx: *Context) {
+    sample(ctx, Plain, "false | true; echo $? $PIPESTATUS; set -o pipefail; false | true; echo $? $PIPESTATUS", "", 0,
+        "0 1 0\n1 1 0\n", exact(""))
+}
+
+// Choose the last failing stage with pipefail.
+pub fn test_rightmost(ctx: *Context) {
+    sample(ctx, Plain, "set -o pipefail; sh -c 'exit 9' | sh -c 'exit 5' | true", "", 5,
+        "", exact(""))
+}
+
+// Map SIGTERM to shell status 143.
+pub fn test_signal(ctx: *Context) {
+    sample(ctx, Plain, "sh -c 'kill -TERM $$'", "", 143,
+        "", exact(""))
+}
+
+// Wait for the last background process.
+pub fn test_wait(ctx: *Context) {
+    sample(ctx, Plain, "sleep 0.01 & wait $!; echo $?", "", 0,
+        "0\n", exact(""))
+}
+
+// Wait for a numbered job and preserve its status.
+pub fn test_job(ctx: *Context) {
+    sample(ctx, Plain, "sh -c 'exit 32' & wait %1", "", 32,
+        "", exact(""))
+}
+
+// Reap multiple background jobs.
+pub fn test_drain(ctx: *Context) {
+    sample(ctx, Plain, "true & false & wait; jobs", "", 0,
+        "", exact(""))
+}
+
+// Diagnose a missing job.
+pub fn test_absent(ctx: *Context) {
+    sample(ctx, Plain, "wait %999", "", 127,
+        "", includes("no such job"))
+}
+
+// Require a controlling terminal for fg.
+pub fn test_terminal(ctx: *Context) {
+    sample(ctx, Plain, "fg", "", 1,
+        "", includes("controlling terminal"))
+}

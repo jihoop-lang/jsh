@@ -1,0 +1,12 @@
+import std.task { Context, set_env, run }
+import "../testing/site.jhp" { preview }
+import "../site/pages.jhp" as pages
+
+// Browse both languages and audit keyboard and screen reader access.
+pub fn test_pages(ctx: *Context) {
+    let dist = preview(ctx)
+    set_env(ctx, "FOLIO_PORT", "0")
+    run(ctx, ["cp", "-R", dist, format(ctx.mem, f"{ctx.tmp}/jsh")])
+    ctx.timeout_ms = 180000
+    run(ctx, [pages.folio(), "serve", ctx.tmp, "--", "node", "tests/browser.cjs"])
+}

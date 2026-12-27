@@ -1,0 +1,24 @@
+import "site/pages.jhp" as pages
+import std.build { Context, project, jihoop }
+import std.vec
+
+// Build the shell for the selected target.
+pub fn build(ctx: *Context) { project(ctx) }
+
+// Leave both shell variants in out for interactive comparisons.
+pub fn binaries(ctx: *Context) {
+    jihoop(ctx, ["build", "--project", "--offline", "-O0"])
+    jihoop(ctx, ["build", "--project", "--offline", "-O3", "-o", "out/jsh-optimized"])
+}
+
+// Measure startup and first interactive output on Linux.
+pub fn bench(ctx: *Context) {
+    binaries(ctx)
+    let cmd = vec.new(str, ctx.mem)
+    vec.append(cmd, ["run", "--offline", "-O3", "testing/bench.jhp", "--"])
+    vec.append(cmd, ctx.args)
+    jihoop(ctx, vec.view(cmd))
+}
+
+// Build the bilingual site. Pages CI also bundles checked downloads.
+pub fn site(ctx: *Context) { pages.build(ctx) }

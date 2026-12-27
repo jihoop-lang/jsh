@@ -11,9 +11,9 @@ case ${1-} in
     --update) update=yes; shift ;;
 esac
 if [ "$#" -gt 1 ]; then usage >&2; exit 2; fi
-binary=${1:-${JPM_PREFIX:-$HOME/.local}/bin/jsh}
+binary=${1:-${JIHOOP_PREFIX:-$HOME/.local}/bin/jsh}
 if [ ! -f "$binary" ] || [ ! -x "$binary" ]; then
-    echo "Missing executable: $binary. Install jsh with jpm first." >&2
+    echo "Missing executable: $binary. Build jsh with jihoop build first." >&2
     exit 1
 fi
 case "$binary" in /*) ;; *) binary=$PWD/$binary ;; esac

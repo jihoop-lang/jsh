@@ -1,0 +1,62 @@
+// Keep local previews linked to published downloads. In Pages CI the
+// three optimized executables and their checksums travel with the manual.
+import std.build { Context, mkdir, run, jihoop, read, publish_file, capture, set_env, getenv }
+import std.testing { expect }
+import std.text { trim, starts_with }
+import std.string { to_c }
+import libjihoop.platform { os_file_info }
+import "../project.jhp" as manifest
+
+pub fn dist() -> str { "out/site/dist" }
+pub fn folio() -> str { "out/site/folio" }
+
+fn exists(ctx: *Context, path: str) -> bool {
+    os_file_info(to_c(ctx.mem, path), false).status == 0
+}
+
+fn source(ctx: *Context) -> str {
+    let configured = getenv(ctx, "FOLIO_DIR")
+    if configured != "" { return configured }
+    if exists(ctx, "../folio/src/main.jhp") { return "../folio" }
+    "../../folio"
+}
+
+fn downloads(ctx: *Context, work: str, root: str) {
+    let mem = ctx.mem
+    let dest = format(mem, f"{root}/downloads")
+    mkdir(ctx, dest)
+    var sums: str = ""
+    for arch in ["aarch64-linux", "aarch64-macos", "x86_64-linux"] {
+        let stage = format(mem, f"{work}/{arch}")
+        jihoop(ctx, ["stage", "--offline", "--target", arch, "--dest", stage])
+        let name = format(mem, f"jsh-{arch}")
+        let exe = format(mem, f"{dest}/{name}")
+        publish_file(ctx, exe, read(ctx, format(mem, f"{stage}/bin/jsh")))
+        let line = capture(ctx, ["sha256sum", exe])
+        expect(line.len >= 65)
+        let hash = str(line[..64])
+        sums = format(mem, f"{sums}{hash}  {name}\n")
+    }
+    let path = format(mem, f"{dest}/SHA256SUMS")
+    publish_file(ctx, path, sums)
+}
+
+pub fn build(ctx: *Context) {
+    set_env(ctx, "LC_ALL", "C")
+    let mem = ctx.mem
+    let root = source(ctx)
+    let version = manifest.project().version
+    mkdir(ctx, "out/site")
+    jihoop(ctx, ["build", "--offline", "-O0", format(mem, f"{root}/src/main.jhp"), "-o", folio()])
+    let work = trim(capture(ctx, ["mktemp", "-d", "out/site/build.XXXXXXXX"]))
+    expect(starts_with(work, "out/site/build.") && work.len == 23)
+    let next = format(mem, f"{work}/dist")
+    run(ctx, [folio(), "build", "site/folio.toml", "--runtime", format(mem, f"{root}/runtime"), "--out", next, "--release", version])
+    publish_file(ctx, format(mem, f"{next}/LICENSE.txt"), read(ctx, "LICENSE"))
+    if getenv(ctx, "GITHUB_ACTIONS") == "true" { downloads(ctx, work, next) }
+    let dest = dist()
+    if exists(ctx, dest) { run(ctx, ["mv", dest, format(mem, f"{work}/old")]) }
+    run(ctx, ["mv", next, dest])
+    run(ctx, ["rm", "-rf", "--", work])
+    println(f"Built {dest} for jsh {version}")
+}

@@ -1,0 +1,117 @@
+import std.task { Context }
+import std.testing { exact, includes }
+import "../testing/shell.jhp" { sample, Syntax }
+
+// Unclosed single quote.
+pub fn test_single(ctx: *Context) {
+    sample(ctx, Syntax, "'", "", 2,
+        "", includes("syntax"))
+}
+
+// Unclosed double quote.
+pub fn test_double(ctx: *Context) {
+    sample(ctx, Syntax, `"`, "", 2,
+        "", includes("syntax"))
+}
+
+// Trailing escape.
+pub fn test_escape(ctx: *Context) {
+    sample(ctx, Syntax, `echo \`, "", 2,
+        "", includes("syntax"))
+}
+
+// Missing pipeline stage.
+pub fn test_pipe(ctx: *Context) {
+    sample(ctx, Syntax, "echo hi |", "", 2,
+        "", includes("syntax"))
+}
+
+// Missing command before AND.
+pub fn test_and(ctx: *Context) {
+    sample(ctx, Syntax, "&& echo hi", "", 2,
+        "", includes("syntax"))
+}
+
+// Redirection without a filename.
+pub fn test_output(ctx: *Context) {
+    sample(ctx, Syntax, "echo >", "", 2,
+        "", includes("syntax"))
+}
+
+// Unclosed parameter expansion.
+pub fn test_variable(ctx: *Context) {
+    sample(ctx, Syntax, "echo ${bad", "", 2,
+        "", includes("syntax"))
+}
+
+// Unclosed command substitution.
+pub fn test_command(ctx: *Context) {
+    sample(ctx, Syntax, "echo $(echo", "", 2,
+        "", includes("syntax"))
+}
+
+// Unexpected closing parenthesis.
+pub fn test_paren(ctx: *Context) {
+    sample(ctx, Syntax, "echo x)", "", 2,
+        "", includes("syntax"))
+}
+
+// Repeated command separator.
+pub fn test_separator(ctx: *Context) {
+    sample(ctx, Syntax, "echo ;; bad", "", 2,
+        "", includes("syntax"))
+}
+
+// Unsupported here document.
+pub fn test_heredoc(ctx: *Context) {
+    sample(ctx, Syntax, "echo <<EOF", "", 2,
+        "", includes("syntax"))
+}
+
+// Unsupported descriptor number.
+pub fn test_fd(ctx: *Context) {
+    sample(ctx, Syntax, "echo 8>file", "", 2,
+        "", includes("syntax"))
+}
+
+// Invalid descriptor duplication.
+pub fn test_duplicate(ctx: *Context) {
+    sample(ctx, Syntax, "echo 2>&3", "", 2,
+        "", includes("syntax"))
+}
+
+// Unsupported backtick substitution.
+pub fn test_backticks(ctx: *Context) {
+    sample(ctx, Syntax, "echo `pwd`", "", 2,
+        "", includes("syntax"))
+}
+
+// Missing fi.
+pub fn test_if(ctx: *Context) {
+    sample(ctx, Syntax, "if true; then :", "", 2,
+        "", includes("syntax"))
+}
+
+// Invalid loop variable.
+pub fn test_name(ctx: *Context) {
+    sample(ctx, Syntax, "for 9 in a; do :; done", "", 2,
+        "", includes("syntax"))
+}
+
+// Missing done.
+pub fn test_while(ctx: *Context) {
+    sample(ctx, Syntax, "while false; do :", "", 2,
+        "", includes("syntax"))
+}
+
+// Unexpected done.
+pub fn test_done(ctx: *Context) {
+    sample(ctx, Syntax, "done", "", 2,
+        "", includes("syntax"))
+}
+
+// Missing function brace.
+pub fn test_function(ctx: *Context) {
+    sample(ctx, Syntax, "fn a { echo ok", "", 2,
+        "", includes("syntax"))
+}

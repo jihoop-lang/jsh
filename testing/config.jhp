@@ -1,0 +1,10 @@
+import std.task { Context, read, write }
+
+pub fn example(ctx: *Context, name: str) -> str {
+    read(ctx, format(ctx.mem, f"{ctx.root}/examples/{name}.jhp"))
+}
+
+// Exercise the published filter under a filename containing spaces.
+pub fn filter(ctx: *Context) {
+    write(ctx, "count words.jhp", example(ctx, "count"))
+}

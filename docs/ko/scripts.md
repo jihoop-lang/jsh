@@ -1,32 +1,32 @@
 # 스크립트 작성
 
-## Jihoop Script로 인자 받기
+## Jihoop로 인자 받기
 
-`jihoop-script`를 `PATH`에 추가하거나 `JIHOOP_SCRIPT`에 실행 파일의 절대 경로를 지정하세요. 다음 [예제](https://github.com/jihoop-lang/jsh/blob/main/examples/greet.jhps)를 `greet.jhps`로 저장하세요.
+`jihoop`를 `PATH`에 추가하거나 `JIHOOP`에 실행 파일의 절대 경로를 지정하세요. 다음 [예제](https://github.com/jihoop-lang/jsh/blob/main/examples/greet.jhp)를 `greet.jhp`로 저장하세요.
 
-```jhps
+```jihoop
 #!/usr/bin/env jsh
-fn greet(name) {
-    println("Hello, {name}!")
-}
+import std.task { context }
 
-if len(args) == 0 {
-    greet("world")
-} else {
-    for name in args { greet(name) }
+fn greet(name: str) { println(f"Hello, {name}!") }
+
+fn main(argc: i64, argv: **u8) {
+    let ctx = context(argc, argv)
+    if ctx.args.len == 0 { greet("world") }
+    for name in ctx.args { greet(name) }
 }
 ```
 
 ```sh
-jsh -n greet.jhps
-jsh greet.jhps Ada "Grace Hopper"
+jsh -n greet.jhp
+jsh greet.jhp Ada "Grace Hopper"
 ```
 
-첫 명령은 실행 없이 검사합니다. 둘째 명령은 `args`에 두 이름을 전달합니다. `Grace Hopper`는 한 인자입니다. 표준 입력은 스크립트가 읽을 수 있고 종료 코드는 호출한 쪽에 그대로 전달됩니다.
+첫 명령은 실행 없이 검사합니다. 둘째 명령은 `ctx.args`에 두 이름을 전달합니다. `Grace Hopper`는 한 인자입니다. 표준 입력은 스크립트가 읽을 수 있고 종료 코드는 호출한 쪽에 그대로 전달됩니다.
 
 ## 셸 문법을 사용하는 경우
 
-셸 문법은 대화형 입력, `-c`와 표준 입력에 사용합니다. 파일은 Jihoop Script로 작성하세요. 기존 셸 코드는 문법을 변환해야 합니다. 파일 이름만 바꿔서는 실행할 수 없습니다.
+셸 문법은 대화형 입력, `-c`와 표준 입력에 사용합니다. 파일은 Jihoop로 작성하세요. 기존 셸 코드는 문법을 변환해야 합니다. 파일 이름만 바꿔서는 실행할 수 없습니다.
 
 ```jsh
 fn greet {
@@ -103,13 +103,20 @@ lines notes.md || echo "Could not count lines" >&2
 
 `&&` 다음의 파이프라인은 앞 명령이 성공할 때, `||` 다음은 실패할 때 실행됩니다. 함수에서 돌아갈 때는 `return`, 스크립트를 종료할 때는 `exit`을 씁니다. [파이프라인](pipelines.md) 앞 단계의 실패도 전체 실패로 처리하려면 `set -o pipefail`을 켜세요.
 
-`source ./settings.jhps ARG`는 신뢰하는 설정 스크립트를 별도 프로세스에서 실행합니다. `args`로 인자를 받습니다. 표준 출력은 설정 전용이며, 메시지에는 `eprintln`을 사용하세요. 종료 코드가 0이고 출력 전체가 유효해야 현재 셸에 반영됩니다. 파일 쓰기 같은 외부 동작은 되돌리지 않습니다.
+`source ./settings.jhp ARG`는 신뢰하는 설정 파일을 별도 프로세스에서
+실행합니다. `context(argc, argv).args`로 인자를 읽고 알림은 `std.io.put(2, ...)`로
+보내세요. 표준 출력은 설정 전용입니다. 종료 코드가 0이고 출력 전체가 유효해야
+현재 셸에 반영합니다. 파일 쓰기 같은 외부 동작은 실패해도 유지됩니다.
 
-```jhps
-import "@std/jsh.jhps" as jsh
+```jihoop
+import "jsh.jhp" as jsh
 jsh.export_var("EDITOR", "vi")
-jsh.bind_alt("t", "jbuild test")
+jsh.bind_alt("t", "jihoop test")
 jsh.pipefail(true)
 ```
 
-`jsh.chdir(path)`로 작업 디렉터리를 한 번 바꿀 수 있습니다. `jsh.command("jp", absolute_path)`는 절대 경로의 설정 스크립트를 명령으로 등록합니다. [설정](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhps)과 [jp](https://github.com/jihoop-lang/jsh/blob/main/examples/jp.jhps)를 설정 디렉터리에 함께 복사하면 `jp jsh`로 프로젝트에 이동할 수 있습니다. 기본 프로젝트 경로는 `~/jihoop-project`이고 `JIHOOP_PROJECTS`로 바꿀 수 있습니다.
+한 번의 호출에서 `jsh.chdir(path)`로 한 번만 이동하세요. `jsh.command("jp", path)`로
+절대 경로의 파일을 명령으로 등록합니다. [jsh.jhp](https://github.com/jihoop-lang/jsh/blob/main/examples/jsh.jhp),
+[config.jhp](https://github.com/jihoop-lang/jsh/blob/main/examples/config.jhp), [jp.jhp](https://github.com/jihoop-lang/jsh/blob/main/examples/jp.jhp)를
+설정 디렉터리에 복사하고 `jp jsh`를 입력해 보세요. 기본 경로 `~/jihoop-project`는
+`JIHOOP_PROJECTS`로 바꿀 수 있습니다.

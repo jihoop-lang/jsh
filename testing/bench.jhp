@@ -1,0 +1,176 @@
+// Interleaved startup measurements with an empty HOME and no user rc.
+import "@tui/testing/terminal.jhp" as tty
+import "@tui/testing/pty.jhp" as pty
+import std.arena { arena, release, buffer }
+import std.input { parse_int, Ok, Err }
+import std.process { resolve }
+import std.slice { swap, clone }
+import std.sort { by }
+import std.string { to_c, append, view }
+import std.task { Context, context, getenv, set_env, clear_env, output, capture, run, cd }
+import std.testing { expect, expect_equal, fail }
+import std.text { contains, lines, starts_with, trim, repeat }
+import std.time { monotonic_ns }
+import std.vec
+
+struct Shell { name: str, words: []str, samples: *vec.Vec(i64) }
+struct Workload { label: str, source: str, expected: str }
+
+fn count(text: str) -> i64 {
+    match parse_int(text) {
+        Ok(n) => n
+        Err(_) => { fail("expected an integer for --runs"); 0 }
+    }
+}
+
+fn register(ctx: *Context, shells: *vec.Vec(Shell), name: str, words: []str) {
+    let path = to_c(ctx.mem, getenv(ctx, "PATH"))
+    let exe = resolve(ctx.mem, to_c(ctx.mem, ctx.root), path, to_c(ctx.mem, words[0]))
+    if exe == null {
+        if name == "jsh" { fail("build the optimized jsh before running benchmarks") }
+        return
+    }
+    let args = clone(str, ctx.mem, words)
+    args[0] = str(exe)
+    vec.push(shells, Shell { name, words: args, samples: vec.new(i64, ctx.mem) })
+}
+
+fn shuffle(order: [var]i64, seed: *i64) {
+    var n = order.len
+    while n > 1 {
+        *seed = 48271 * *seed % 2147483647
+        swap(order, n - 1, *seed % n)
+        n -= 1
+    }
+}
+
+// Start the clock after preparing the PTY and stop before child cleanup.
+// Quotes ensure that an echoed keystroke cannot count as command output.
+fn interactive(ctx: *Context, words: []str) -> i64 {
+    let c = tty.open(ctx, words, getenv(ctx, "HOME"), tty.Controlling, 80, 24)
+    tty.close_slave(c)
+    let data = buffer(ctx.mem)
+    var chunk = zeroed([4096]u8)
+    var sent = false
+    var ready = false
+    while monotonic_ns() - c.started_ns < 2000000000 {
+        let n = tty.read_fd(c.master, &chunk[0], 4096, 2000)
+        if n <= 0 { break }
+        if sent {
+            append(data, chunk[..n])
+            if contains(str(view(data)), "JSHBENCH\r\n") { ready = true; break }
+        } else if (pty.modes(c.master, 1) & (2 << 32)) == 0 {
+            tty.send(ctx.mem, c.writer, "echo JSH\"BENCH\"\r")
+            sent = true
+        }
+    }
+    let elapsed = monotonic_ns() - c.started_ns
+    tty.close(c)
+    if !ready { fail(format(ctx.mem, f"{words[0]} did not reach interactive echo")) }
+    elapsed
+}
+
+fn measure(ctx: *Context, words: []str, job: Workload) -> i64 {
+    if job.source == "" { return interactive(ctx, words) }
+    let cmd = vec.new(str, ctx.mem)
+    vec.append(cmd, words)
+    vec.append(cmd, ["-c", job.source])
+    let start = monotonic_ns()
+    let result = output(ctx, vec.view(cmd))
+    let elapsed = monotonic_ns() - start
+    expect_equal(result.code, 0)
+    expect_equal(result.stdout, job.expected)
+    expect_equal(result.stderr, "")
+    elapsed
+}
+
+fn ms(ctx: *Context, ns: i64) -> str {
+    let us = (ns + 500) / 1000
+    let fraction = format(ctx.mem, 1000 + us % 1000)
+    let digits = str(fraction[1..])
+    let whole = us / 1000
+    format(ctx.mem, f"{whole}.{digits}")
+}
+
+fn benchmark(ctx: *Context, runs: i64, use_tty: bool) {
+    let shells = vec.new(Shell, ctx.mem)
+    register(ctx, shells, "jsh", ["out/jsh-optimized", "--no-config", "--private"])
+    register(ctx, shells, "zsh", ["zsh", "-f"])
+    register(ctx, shells, "fish", ["fish", "-N"])
+    register(ctx, shells, "bash", ["bash", "--noprofile", "--norc"])
+    let order = vec.new(i64, ctx.mem)
+    for i, shell in vec.view(shells) {
+        vec.push(order, i)
+        for line in lines(capture(ctx, [shell.words[0], "--version"])) { println(line); break }
+    }
+    var seed = 42
+    let builtins = repeat(ctx.mem, "true; ", 200)
+    let jobs = [
+        Workload { label: "echo", source: "echo ready", expected: "ready\n" },
+        Workload { label: "200 builtins", source: format(ctx.mem, f"{builtins}echo done"), expected: "done\n" },
+        Workload { label: "pipeline", source: "echo shell | tr a-z A-Z | cat", expected: "SHELL\n" },
+        Workload { label: "interactive echo (launch to output)", source: "", expected: "" },
+    ]
+    println(f"{runs} runs per case, wall time in ms including process startup")
+    for job in jobs {
+        if !use_tty && job.source == "" { continue }
+        for pass in 0..runs + 5 {
+            shuffle(vec.view(order), &seed)
+            for i in vec.view(order) {
+                let shell = vec.view(shells)[i]
+                var sample = *ctx
+                sample.mem = arena()
+                let ns = measure(&sample, shell.words, job)
+                release(sample.mem)
+                if pass >= 5 { vec.push(shell.samples, ns) }
+            }
+        }
+        println(job.label)
+        for shell in vec.view(shells) {
+            let times = vec.view(shell.samples)
+            by(times, fn(a, b) => a < b)
+            let median = ms(ctx, (times[(runs - 1) / 2] + times[runs / 2]) / 2)
+            let p95 = ms(ctx, times[(95 * runs - 1) / 100])
+            println(f"  {shell.name}  median {median}  p95 {p95}")
+            vec.clear(shell.samples)
+        }
+    }
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    let ctx = context(argc, argv)
+    var runs = 101
+    var use_tty = true
+    var pos = 0
+    while pos < ctx.args.len {
+        let flag = ctx.args[pos]
+        if flag == "--no-tty" { use_tty = false }
+        else if flag == "--runs" && pos + 1 < ctx.args.len {
+            pos += 1
+            runs = count(ctx.args[pos])
+        } else if starts_with(flag, "--runs=") { runs = count(str(flag[7..])) }
+        else if flag == "-h" || flag == "--help" {
+            println("usage: jihoop build bench -- [--runs N] [--no-tty]")
+            return 0
+        } else { fail(format(ctx.mem, f"unknown or incomplete option {flag}")) }
+        pos += 1
+    }
+    if runs < 5 || runs > 1000000 { fail("use between 5 and 1000000 runs") }
+    let path = getenv(ctx, "PATH")
+    let prefix = format(ctx.mem, f"{ctx.root}/out/bench.")
+    let home = trim(capture(ctx, ["mktemp", "-d", format(ctx.mem, f"{prefix}XXXXXXXX")]))
+    expect(starts_with(home, prefix) && home.len == prefix.len + 8)
+    clear_env(ctx)
+    set_env(ctx, "HOME", home)
+    set_env(ctx, "PATH", path)
+    set_env(ctx, "LC_ALL", "C")
+    set_env(ctx, "TERM", "xterm-256color")
+    set_env(ctx, "HISTFILE", "/dev/null")
+    set_env(ctx, "fish_history", "")
+    ctx.timeout_ms = 5000
+    cd(ctx, home)
+    benchmark(ctx, runs, use_tty)
+    cd(ctx, ctx.root)
+    run(ctx, ["rm", "-rf", "--", home])
+    0
+}

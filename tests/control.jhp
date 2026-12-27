@@ -1,0 +1,105 @@
+import std.task { Context }
+import std.testing { exact, includes }
+import "../testing/shell.jhp" { sample, Plain }
+
+// Select the first successful condition.
+pub fn test_elif(ctx: *Context) {
+    sample(ctx, Plain, "if false; then echo no; elif true; then echo yes; else echo no; fi", "", 0,
+        "yes\n", exact(""))
+}
+
+// Return success when no branch runs.
+pub fn test_skip(ctx: *Context) {
+    sample(ctx, Plain, "if false; then touch skipped; fi; echo $?", "", 0,
+        "0\n", exact(""))
+}
+
+// Run a conditional inside a substitution.
+pub fn test_nested(ctx: *Context) {
+    sample(ctx, Plain, "echo $(if true; then echo nested; fi)", "", 0,
+        "nested\n", exact(""))
+}
+
+// Skip an iteration inside a conditional.
+pub fn test_continue(ctx: *Context) {
+    sample(ctx, Plain, `for i in a b c; do if [ "$i" = b ]; then continue; fi; echo "$i"; done`, "", 0,
+        "a\nc\n", exact(""))
+}
+
+// Break only the innermost loop.
+pub fn test_break_inner(ctx: *Context) {
+    sample(ctx, Plain, "for i in 1 2; do for j in x y; do echo $i$j; break; done; done", "", 0,
+        "1x\n2x\n", exact(""))
+}
+
+// Read a line per iteration.
+pub fn test_read(ctx: *Context) {
+    sample(ctx, Plain, "while read line; do echo line=$line; done", "ab\ncd\n", 0,
+        "line=ab\nline=cd\n", exact(""))
+}
+
+// Preserve loop variables through redirected input and output.
+pub fn test_redirected(ctx: *Context) {
+    sample(ctx, Plain, `printf 'a\nb\n' >input; n=0; while read x; do n=$((n+1)); echo $n-$x; done <input >output; cat output; echo count=$n`, "", 0,
+        "1-a\n2-b\ncount=2\n", exact(""))
+}
+
+// Redirect a compound command and restore stdout.
+pub fn test_block(ctx: *Context) {
+    sample(ctx, Plain, "if true; then echo body; fi >output; echo after; cat output", "", 0,
+        "after\nbody\n", exact(""))
+}
+
+// Restore descriptors on a failed compound redirection.
+pub fn test_failed(ctx: *Context) {
+    sample(ctx, Plain, "if true; then echo body; fi <missing; echo restored", "", 0,
+        "restored\n", includes("no such file"))
+}
+
+// Repeat until the marker file appears.
+pub fn test_until(ctx: *Context) {
+    sample(ctx, Plain, "until [ -f marker ]; do echo once; touch marker; done", "", 0,
+        "once\n", exact(""))
+}
+
+// Continue after breaking out of a loop.
+pub fn test_break(ctx: *Context) {
+    sample(ctx, Plain, "while true; do break; done; echo done", "", 0,
+        "done\n", exact(""))
+}
+
+// Require a surrounding loop for break.
+pub fn test_outside(ctx: *Context) {
+    sample(ctx, Plain, "break", "", 1,
+        "", includes("loop"))
+}
+
+// Pass a spaced argument and return before the final command.
+pub fn test_function(ctx: *Context) {
+    sample(ctx, Plain, `fn greet { echo "$1"; return 7; echo no; }; greet "a b"; echo $?`, "", 0,
+        "a b\n7\n", exact(""))
+}
+
+// Iterate over positional parameters in a pipeline.
+pub fn test_arguments(ctx: *Context) {
+    sample(ctx, Plain, "fn items { for v; do echo $v; done; }; items one two | wc -l | tr -d ' '", "", 0,
+        "2\n", exact(""))
+}
+
+// Bound recursive function calls.
+pub fn test_recursion(ctx: *Context) {
+    sample(ctx, Plain, "fn forever { forever; }; forever", "", 1,
+        "", includes("nesting"))
+}
+
+// Prevent a function from replacing a builtin.
+pub fn test_builtin(ctx: *Context) {
+    sample(ctx, Plain, "fn echo { true; }", "", 1,
+        "", includes("redefine"))
+}
+
+// Reject return outside a function.
+pub fn test_return(ctx: *Context) {
+    sample(ctx, Plain, "return", "", 1,
+        "", includes("function"))
+}

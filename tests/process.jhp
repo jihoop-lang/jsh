@@ -1,0 +1,98 @@
+import std.task { Context, run, write, output }
+import std.testing { expect, expect_equal, expect_command, exact, includes }
+import std.text { contains, ends_with }
+import "../testing/shell.jhp" { binaries, shell }
+
+// Expand only unquoted home prefixes.
+pub fn test_tilde(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = shell(ctx, exe)
+        expect_command(ctx, [exe, "-c", `echo ~ ~/a '~' "~"; x=~/b; echo $x`], 0,
+            exact(format(ctx.mem, f"{home} {home}/a ~ ~\n{home}/b\n")), exact(""))
+    }
+}
+
+// Explain each stage of a pipeline and its final status.
+pub fn test_status(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        let result = output(ctx, [exe, "-c", "false | true; why"])
+        expect_equal(result.code, 0)
+        expect_equal(result.stderr, "")
+        for part in ["false  exit 1", "true  exit 0", "status 0"] { expect(contains(result.stdout, str(part))) }
+    }
+}
+
+// Keep cd and read in pipeline children from changing the parent.
+pub fn test_child(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = shell(ctx, exe)
+        expect_command(ctx, [exe, "-c", "cd / | cat; pwd; echo ok | read value; echo X$value"],
+            0, exact(format(ctx.mem, f"{home}\nX\n")), exact(""))
+    }
+}
+
+// Preserve job and pipeline status with pipefail enabled or disabled.
+pub fn test_background(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        for expected, option in ["+o", "-o"] {
+            let code = format(ctx.mem, f"set {option} pipefail; false | true & jobs >jobs.txt; until grep -q 'done ' jobs.txt; do jobs >jobs.txt; done; cat jobs.txt; wait $!; echo $? $PIPESTATUS")
+            let result = output(ctx, [exe, "-c", code])
+            expect_equal(result.code, 0)
+            expect_equal(result.stderr, "")
+            expect(contains(result.stdout, format(ctx.mem, f"done {expected} [1|0]")))
+            expect(ends_with(result.stdout, format(ctx.mem, f"{expected} 1 0\n")))
+        }
+    }
+}
+
+// Track the current, previous and home directory.
+pub fn test_directories(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = shell(ctx, exe)
+        expect_command(ctx, [exe, "-c", "cd /; pwd; cd -; echo $PWD $OLDPWD; cd; pwd"], 0,
+            exact(format(ctx.mem, f"/\n{home}\n{home} /\n{home}\n")), exact(""))
+    }
+}
+
+// Distinguish a non-executable file from a missing command.
+pub fn test_permission(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        write(ctx, "file", "data")
+        expect_command(ctx, [exe, "-c", "./file"], 126, exact(""), includes("permission denied"))
+    }
+}
+
+// Resolve a relative PATH and an empty PATH component after cd.
+pub fn test_path(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        run(ctx, ["mkdir", "bin"])
+        write(ctx, "bin/custom", "#!/bin/sh\nprintf \"%s\\n\" \"$1\"\n")
+        run(ctx, ["chmod", "700", "bin/custom"])
+        expect_command(ctx, [exe, "-c", "PATH=bin custom 'one arg'; PATH=bin; custom other"], 0, exact("one arg\nother\n"), exact(""))
+        expect_command(ctx, [exe, "-c", "cd bin; PATH=:/usr/bin; custom ok"], 0, exact("ok\n"), exact(""))
+    }
+}
+
+// Require .jhp files for execution, checking and sourcing.
+pub fn test_extension(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        write(ctx, "sample.jsh", "#!/usr/bin/env jsh\nx=inside\necho \"$0\" \"$1\"\n")
+        expect_command(ctx, [exe, "sample.jsh", "arg"], 2, exact(""), includes(".jhp"))
+        expect_command(ctx, [exe, "-n", "sample.jsh"], 2, exact(""), includes(".jhp"))
+        expect_command(ctx, [exe, "-c", "source sample.jsh"], 1, exact(""), includes(".jhp"))
+    }
+}
+
+// Create and enter a directory with spaces and return.
+pub fn test_mkcd(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = shell(ctx, exe)
+        expect_command(ctx, [exe, "-c", "mkcd 'two words'; pwd; cd -"], 0,
+            exact(format(ctx.mem, f"{home}/two words\n{home}\n")), exact(""))
+    }
+}

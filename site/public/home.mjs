@@ -13,7 +13,7 @@ if (ko) {
   for (const el of document.querySelectorAll('[data-ko]')) el.textContent = el.dataset.ko
   for (const el of document.querySelectorAll('[data-ko-label]')) el.setAttribute('aria-label', el.dataset.koLabel)
   for (const a of document.links) a.setAttribute('href', a.getAttribute('href').replace(/^(?:\.\/)?docs\//, 'docs/ko/'))
-  $('.guide').href += '?lang=ko'
+  $('.guide').search = '?lang=ko'
   $('#language').lang = 'en'
   $('#language').href = '?lang=en'
 }
