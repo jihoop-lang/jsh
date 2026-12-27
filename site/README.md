@@ -9,7 +9,7 @@ hierarchy and runnable examples so the language switch can follow the reader.
 ## Local build
 
 Use a Linux or Apple Silicon macOS host with [Jihoop 0.19.0](https://github.com/jihoop-lang/jihoop),
-jbuild 0.2.1, Jihoop Script 0.5.0
+jbuild 0.3.0, Jihoop Script 0.5.0
 and a [Folio](https://github.com/jihoop-lang/folio) source checkout. The
 [workflow](../.github/workflows/pages.yml) records the exact revisions.
 Set `JIHOOP` to the compiler path and `FOLIO_DIR` to the Folio checkout or

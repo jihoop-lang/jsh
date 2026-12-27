@@ -37,7 +37,9 @@ a source file directly. Press Tab after `jihoop-script rep` to complete `repl`.
 With Jihoop 0.19 installed, type `jihoop lea` and press **Tab**. Try
 `jihoop learn --list` to pick a lesson or `jihoop eval '6 * 7'` to see
 the answer. Tab shows [options and manual topics](docs/editor.md#program-arguments)
-without launching the compiler.
+without launching the compiler. With the jpm 0.3.0 bundle you can type
+`jpm learn` and `jpm run .` instead. Complete `jbuild ch` to check the
+current project before running it.
 
 ## Project shortcuts
 
@@ -79,7 +81,7 @@ with jbuild. To install the 0.3.0 binary, run `jpm install jsh --tag v0.3.0 --bi
 
 Download a [standalone binary and checksums](https://jihoop-lang.github.io/jsh/#install)
 for Linux (x86-64 or AArch64) or macOS (Apple Silicon).
-To build from source, use Jihoop 0.19.0 and jbuild 0.2.1. The build driver
+To build from source, use Jihoop 0.19.0 and jbuild 0.3.0. The build driver
 uses `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop` or `jihoop` on `PATH`.
 The following setup uses the Linux seed. On macOS, put both tools on `PATH`
 and start with the jsh checkout.

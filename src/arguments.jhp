@@ -59,6 +59,8 @@ pub fn flags(cmd: *u8, sub: *u8) -> *u8 {
     if equal(cmd, "jbuild") {
         if equal(sub, "test") { return "--list --groups --show --json --filter --all --verbose" }
         if equal(sub, "build") { return "--list -o -O0 -O3 --offline --target" }
+        if equal(sub, "check") { return "--offline --target --lib --ko --goals -O0 -O3" }
+        if equal(sub, "stage") { return "--dest --entry --name --offline" }
         if equal(sub, "run") { return "--list -O0 -O3 --offline" }
         return "-C --help --version"
     }

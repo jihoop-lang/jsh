@@ -66,7 +66,7 @@ install -m 755 ./jsh "$HOME/.local/bin/jsh"
 
 ## 소스에서 빌드하기
 
-[jbuild 0.2.1](https://github.com/jihoop-lang/jbuild)과 [Jihoop 0.19.0](https://github.com/jihoop-lang/jihoop)을 설치하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다.
+[jbuild 0.3.0](https://github.com/jihoop-lang/jbuild)과 [Jihoop 0.19.0](https://github.com/jihoop-lang/jihoop)을 설치하세요. 빌드 스크립트는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다. 빌드는 오프라인으로 진행합니다.
 인사 예제와 테스트를 실행하려면 Jihoop Script 0.5.0을 설치하세요. 테스트는 여기에 포함된 `check_image`로 실행 파일 형식을 검사합니다.
 
 ```sh

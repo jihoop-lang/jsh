@@ -333,9 +333,9 @@ fn subcommands(m: *Menu, cmd: *u8, q: *u8) {
     } else if equal(cmd, "jihoop-script") {
         options(m, q, "build check doc emit-core lsp repl run search --version --help", "jihoop-script")
     } else if equal(cmd, "jbuild") {
-        options(m, q, "build run test", "jbuild")
+        options(m, q, "build check run test stage release", "jbuild")
     } else if equal(cmd, "jpm") {
-        options(m, q, "deps doctor info init install list path remove run search sync tui update", "jpm")
+        options(m, q, "deps doctor info init install learn list path remove run search sync tui update", "jpm")
     } else if equal(cmd, "cargo") {
         options(m, q, "add bench build check clean clippy doc fetch fmt init install new remove run test update", "cargo")
     } else if equal(cmd, "npm") {
@@ -504,7 +504,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     }
     // The optional language precedes the lesson track. Leave the
     // user's answer untouched after --try, including shell metacharacters.
-    if equal(cmd, "jihoop") && equal(sub, "learn") {
+    if (equal(cmd, "jihoop") || equal(cmd, "jpm")) && equal(sub, "learn") {
         if count == 2 { ordered(m, q, "--ko --en", "language", 9100) }
         if count == 2 || (count == 3 && (equal(prev, "--ko") || equal(prev, "--en"))) {
             ordered(m, q, "challenge", "track", 9400)
@@ -562,6 +562,9 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         if n > 0 && (count == 1 || list[0] == '-') { candidate(m, substring(a, list, n), "config", q) }
         if list[n] == 0 { break }
         list = list + n + 1
+    }
+    if count == 2 && equal(cmd, "jpm") && equal(sub, "run") {
+        candidate(m, ".", "current project", q)
     }
     if count == 2 && equal(cmd, "jpm") && equal(sub, "deps") {
         options(m, q, "add fetch list remove update", "dependency")

@@ -37,6 +37,9 @@ Jihoop 0.19를 설치했다면 `jihoop lea` 뒤에서 **Tab**을 누르세요.
 `jihoop learn --ko --list`로 연습 문제를 고르거나 `jihoop eval '6 * 7'`로
 계산해 보세요. 탭 완성은 컴파일러를 실행하지 않고도
 [옵션과 설명서 항목](docs/ko/editor.md#프로그램-인자-완성)을 보여 줍니다.
+jpm 0.3.0 설치 묶음을 쓴다면 `jpm learn`과 `jpm run .`을 쓰세요.
+`jbuild ch` 뒤에서 Tab을 누르면 실행 전에 프로젝트를 검사하는
+`jbuild check`가 완성됩니다.
 
 ## 프로젝트 셸로 사용하기
 
@@ -77,7 +80,7 @@ jsh -c 'false | true; why'
 0.3.0 바이너리를 설치하려면 `jpm install jsh --tag v0.3.0 --binary`를 실행하세요.
 
 Linux(x86-64, AArch64) 또는 macOS(Apple Silicon)용 [실행 파일과 체크섬](https://jihoop-lang.github.io/jsh/?lang=ko#install)을 내려받을 수 있습니다.
-소스에서 빌드하려면 Jihoop 0.19.0과 jbuild 0.2.1을 사용하세요.
+소스에서 빌드하려면 Jihoop 0.19.0과 jbuild 0.3.0을 사용하세요.
 빌드 도구는 `$JIHOOP`, `../jihoop/out/jihoop`, `../../jihoop/out/jihoop`, `PATH`의 `jihoop` 순서로 컴파일러를 찾습니다.
 아래 예제는 Linux용 시드를 사용합니다. macOS에서는 두 도구를 `PATH`에 추가하고
 jsh 저장소를 복제하는 단계부터 시작하세요.

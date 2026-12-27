@@ -79,6 +79,13 @@ group terminal "Interactive editing, history, job control and login" {
             session(fn(initial) {
                 for prefix, expected in [
                     ["jihoop lea", "jihoop learn "],
+                    ["jbuild ch", "jbuild check "],
+                    ["jbuild check --go", "jbuild check --goals "],
+                    ["jbuild check --k", "jbuild check --ko "],
+                    ["jpm lea", "jpm learn "],
+                    ["jpm learn --k", "jpm learn --ko "],
+                    ["jpm learn --ko ch", "jpm learn --ko challenge "],
+                    ["jpm learn challenge 3 --tr", "jpm learn challenge 3 --try "],
                     ["jihoop learn --k", "jihoop learn --ko "],
                     ["jihoop learn --ko ch", "jihoop learn --ko challenge "],
                     ["jihoop learn --en challenge 2 --tr", "jihoop learn --en challenge 2 --try "],

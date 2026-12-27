@@ -66,7 +66,7 @@ Use `jsh` by name if that directory is in `PATH`. To remove it, delete the execu
 
 ## Build from source
 
-Install [jbuild 0.2.1](https://github.com/jihoop-lang/jbuild) and [Jihoop 0.19.0](https://github.com/jihoop-lang/jihoop). The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline.
+Install [jbuild 0.3.0](https://github.com/jihoop-lang/jbuild) and [Jihoop 0.19.0](https://github.com/jihoop-lang/jihoop). The driver looks for `$JIHOOP`, then `../jihoop/out/jihoop`, then `../../jihoop/out/jihoop`, then `jihoop` on `PATH`. The build runs offline.
 For the greeting and tests, install Jihoop Script 0.5.0. The tests use its `check_image` helper to verify the executable formats.
 
 ```sh

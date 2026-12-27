@@ -30,6 +30,10 @@
 | `codex resume --las` | `--last` |
 | `git commit --ame` | `--amend` |
 | `jihoop lea` | `learn` |
+| `jpm lea` | `learn` |
+| `jpm learn --ko ch` | `challenge` |
+| `jbuild ch` | `check` |
+| `jbuild check --go` | `--goals` |
 | `jihoop learn --ko ch` | `challenge` |
 | `jihoop learn 1 --sou` | `--source` |
 | `jihoop doc --ko cub` | `cubical` |
