@@ -64,9 +64,11 @@
 `jihoop -C project run src/ma`에서 Tab을 누르면 `project/src` 안에서 파일을 찾아 `src/main.jhp`처럼 입력합니다. `>log` 같은 리다이렉션은 셸의 현재 디렉터리를 기준으로 완성합니다. `alias jc='jihoop -C project'`처럼 별칭을 써도 마찬가지입니다. `jihoop add demo path `, `jihoop update demo --local `, `jihoop fetch --local demo ` 뒤에서는 디렉터리만 제안합니다.
 
 목록에는 Jihoop 0.20.1 이후 개발 버전에 추가된 옵션도 있습니다.
-예를 들어 `jihoop build -g`와 `jihoop cc -g`는 리눅스 실행 파일에 디버그
-정보를 추가합니다. `jihoop build --help`처럼 각 명령의 도움말에서 설치된
-컴파일러의 옵션을 확인하세요. `test --report-json` 뒤에서는 새 파일 이름을
+`jihoop build -g`와 `jihoop cc -g`는 리눅스 실행 파일과 WASI 모듈에 함수
+이름과 소스 줄 정보를 추가합니다. `jihoop build -g --target wa` 뒤에서
+**Tab**을 누르면 `wasm32`로 완성됩니다. `jihoop build --help`나
+`jihoop cc --help`로 설치된 컴파일러의 옵션을 확인하세요.
+`test --report-json` 뒤에서는 새 파일 이름을
 입력할 수 있도록 디렉터리만 제안합니다. `test --failed-from` 뒤에서는
 기존 결과 파일 이름을 완성합니다. `--` 뒤에서는 일반 파일도 다시 완성합니다.
 
