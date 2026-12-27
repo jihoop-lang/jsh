@@ -198,7 +198,9 @@ fn commands(m: *Menu, sh: *Shell, q: *u8) {
     }
 }
 
-fn paths(m: *Menu, sh: *Shell, q: *u8, root: *u8, dirs: bool, executables: bool) {
+type PathFilter = AnyPath | DirectoryPath | CommandPath | EntryPath
+
+fn paths(m: *Menu, sh: *Shell, q: *u8, root: *u8, filter: PathFilter) {
     let a = m.a
     let leaf = files.basename(q)
     let prefix = substring(a, q, length(q) - length(leaf))
@@ -221,8 +223,16 @@ fn paths(m: *Menu, sh: *Shell, q: *u8, root: *u8, dirs: bool, executables: bool)
         let rank = score(name, leaf)
         if rank == 0 || (m.prefix && rank < 8000) { continue }
         let path = files.child(a, base, name)
-        let dir = sys.kind(path) == sys.DIRECTORY
-        if !dir && (dirs || (executables && !sys.executable(path))) { continue }
+        let kind = sys.inspect(path, filter != EntryPath)
+        let dir = kind == sys.DIRECTORY
+        let accept = match filter {
+            AnyPath => true,
+            DirectoryPath => dir,
+            CommandPath => dir || sys.executable(path),
+            EntryPath => (dir && !equal(name, ".git") && !equal(name, ".jihoop")) ||
+                (kind == sys.REGULAR && files.is_script(name)),
+        }
+        if !accept { continue }
         let label = join(a, name, if dir { "/" } else { "" })
         let value = escape(a, join(a, prefix, label), tilde)
         if value != null { offer(m, label, value, if dir { "directory" } else { "file" }, rank, dir) }
@@ -402,7 +412,35 @@ struct Invocation {
     name: *u8, cmd: *u8, sub: *u8, action: *u8
     prev: *u8, before: *u8, count: i64, positional: bool
     project: *u8, prefix: *u8
-    env_prefix: *syn.Word, env_home: *syn.Word
+    env_prefix: *syn.Word, env_home: *syn.Word, source: *syn.Word
+}
+
+// --entry is a project member, relative to the install source or the
+// current project for stage. A URL or package alias needs the compiler.
+fn entry_paths(m: *Menu, sh: *Shell, v: *Invocation, q: *u8) {
+    if q[0] == '/' || starts(q, "~/") { return }
+    var root = v.project
+    if v.source != null {
+        let dir = directory_text(sh, m.a, v.source)
+        if dir[0] == 0 || dir[0] == '@' || starts(dir, "https://") || starts(dir, "file:///") { return }
+        if root != null && root[0] == 0 && dir[0] != '/' { return }
+        root = if root == null { dir } else { join_path(m.a, root, dir) }
+    } else if !equal(v.sub, "stage") { return }
+    if root != null && root[0] == 0 { return }
+    // Jihoop accepts a link to the project itself, but not linked members.
+    var base = if root == null { "." } else { root }
+    var part = q
+    while part[0] != 0 {
+        let n = find(part, '/')
+        if part[n] == 0 { break }
+        if n == 0 || starts(part, "../") || starts(part, ".git/") || starts(part, ".jihoop/") { return }
+        if n != 1 || part[0] != '.' {
+            base = files.child(m.a, base, substring(m.a, part, n))
+            if sys.inspect(base, false) != sys.DIRECTORY { return }
+        }
+        part = part + n + 1
+    }
+    paths(m, sh, q, root, EntryPath)
 }
 
 // Feed alias words and typed words through the same argument positions.
@@ -447,6 +485,8 @@ fn argument(sh: *Shell, a: *Arena, v: *Invocation, w: *syn.Word, aliases: bool) 
         return
     }
     if v.count > 0 && equal(w.raw, "--") { v.positional = true }
+    if equal(v.cmd, "jihoop") && ((v.count == 2 && equal(v.sub, "install")) ||
+        (v.count == 3 && equal(v.sub, "tool") && equal(v.action, "install"))) { v.source = w }
     v.before = v.prev
     v.prev = w.raw
     v.count += 1
@@ -505,7 +545,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     let s = parsed.s
     m.original = s
     var v = Invocation { name: "", cmd: "", sub: "", action: "", prev: "", before: "",
-        count: 0, positional: false, project: null, prefix: null, env_prefix: null, env_home: null }
+        count: 0, positional: false, project: null, prefix: null, env_prefix: null, env_home: null, source: null }
     var pipe = parsed.first
     var target = false
     var q = ""
@@ -553,12 +593,12 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     let action = v.action
     let prev = v.prev
     if target || v.positional {
-        if !passive { paths(m, sh, q, if target { null } else { v.project }, false, false) }
+        if !passive { paths(m, sh, q, if target { null } else { v.project }, AnyPath) }
         return m
     }
     if count == 0 || equal(cmd, "type") || equal(cmd, "which") {
         if passive { return m }
-        if q[find(q, '/')] != 0 { paths(m, sh, q, null, false, true) }
+        if q[find(q, '/')] != 0 { paths(m, sh, q, null, CommandPath) }
         else { commands(m, sh, q) }
         return m
     }
@@ -604,6 +644,10 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         options(m, q, "tag branch rev", "revision")
         return m
     }
+    if jihoop && equal(prev, "--entry") {
+        if !passive { entry_paths(m, sh, &v, q) }
+        return m
+    }
     let dirs = args.directory(cmd, prev) || (jihoop && args.dependency_directory(sub, count, prev, v.before))
     if dirs || args.file(cmd, prev) {
         if passive { return m }
@@ -617,7 +661,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
             if base[0] != '/' { return m }
             q = join_path(a, base, q)
         }
-        paths(m, sh, q, v.project, dirs, false)
+        paths(m, sh, q, v.project, if dirs { DirectoryPath } else { AnyPath })
         return m
     }
     if codex && (equal(prev, "--model") || equal(prev, "-m") || equal(prev, "--profile") ||
@@ -632,7 +676,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         let key = substring(a, q, n - 1)
         if args.directory(cmd, key) || args.file(cmd, key) {
             m.start += n
-            if !passive { paths(m, sh, q + n, null, args.directory(cmd, key), false) }
+            if !passive { paths(m, sh, q + n, null, if args.directory(cmd, key) { DirectoryPath } else { AnyPath }) }
             return m
         }
         let choices = args.values(cmd, if equal(key, "--color") && !codex { "--color=" } else { key })
@@ -669,7 +713,9 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     }
     var named = m.count > 0
     if q[0] == '-' || (q[0] == 0 && !ls && (!tar || count == 1)) {
-        let flags = if tool { args.tool_flags(action, prev, count, v.prefix != null) } else { args.flags(cmd, sub) }
+        let flags = if tool { args.tool_flags(action, prev, count, v.prefix != null) }
+        else if jihoop && equal(sub, "install") && count == 2 { "--help" }
+        else { args.flags(cmd, sub) }
         if jihoop && count == 1 && v.project == null { ordered(m, q, "-C", "option", 9100) }
         if tool && v.prefix == null && count <= 3 { options(m, q, "--help", "option") }
         if codex && (equal(sub, "resume") || equal(sub, "fork")) {
@@ -703,7 +749,8 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         (count == 2 && (equal(sub, "deps") || equal(sub, "ar")))) { return m }
     if m.count > before { named = true }
     if m.count == 0 || (q[0] != '-' && (q[0] != 0 || !named)) {
-        paths(m, sh, q, v.project, equal(cmd, "cd") || (jihoop && equal(sub, "init")), false)
+        let directory = equal(cmd, "cd") || (jihoop && equal(sub, "init"))
+        paths(m, sh, q, v.project, if directory { DirectoryPath } else { AnyPath })
     }
     m
 }

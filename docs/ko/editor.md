@@ -57,6 +57,8 @@
 
 `jihoop -C project run src/ma`에서 Tab을 누르면 `project/src` 안에서 파일을 찾아 `src/main.jhp`처럼 입력합니다. `>log` 같은 리다이렉션은 셸의 현재 디렉터리를 기준으로 완성합니다. `alias jc='jihoop -C project'`처럼 별칭을 써도 마찬가지입니다. `jihoop add demo path `, `jihoop update demo --local `, `jihoop fetch --local demo ` 뒤에서는 디렉터리만 제안합니다.
 
+로컬 프로젝트 안의 프로그램을 고를 때는 `jihoop install ./project --entry src/ma` 뒤에서 Tab을 눌러 보세요. `./project`를 기준으로 디렉터리와 `.jhp` 파일을 제안합니다. `jihoop stage --entry`에서는 현재 프로젝트를 기준으로 찾습니다. Git URL이나 `@별칭`으로 설치할 때는 진입 파일 경로를 직접 입력하세요.
+
 `jihoop tool --prefix ~/tools run ` 뒤에서 Tab을 누르면 `~/tools`에 설치한 도구 이름을 완성합니다. `--prefix`를 생략하면 `JIHOOP_PREFIX`나 `$HOME/.local`을 사용합니다. 명령 앞에 `JIHOOP_PREFIX`를 지정할 수도 있습니다. `--prefix` 뒤에 상대 경로를 입력하면 Tab으로 절대 경로를 완성합니다. 명령 치환을 실행해야 경로를 알 수 있는 경우에는 조회를 건너뜁니다.
 
 `ls `나 `ls -la ` 뒤에서 **Tab**을 누르면 경로를 고릅니다. 옵션은 `ls -`나 `ls --`처럼 하이픈부터 입력하세요. `ls --col` 뒤에서 **Tab**을 누르면 `--color=`까지 채우고 값을 제안합니다.

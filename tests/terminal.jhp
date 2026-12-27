@@ -161,6 +161,53 @@ pub fn test_project_paths(ctx: *Context) {
     }
 }
 
+// Complete --entry inside the selected source, preserving relative paths and later arguments.
+pub fn test_entry_paths(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        run(ctx, ["mkdir", "-p", "src", "project/src", "project/tool box/src"])
+        write(ctx, "src/main-shell.jhp", "")
+        write(ctx, "project/src/main-one.jhp", "")
+        write(ctx, "project/src/main-two.jhp", "")
+        write(ctx, "project/src/manual.txt", "")
+        write(ctx, "project/tool box/src/main app.jhp", "")
+        run(ctx, ["ln", "-s", "project", "local"])
+        run(ctx, ["ln", "-s", "src", "project/link"])
+        run(ctx, ["ln", "-s", "main-one.jhp", "project/src/map.jhp"])
+        let s = start(ctx, [exe])
+        let menu = frame(s, "jihoop install ./project --entry src/ma\t", "main-two.jhp")
+        expect(contains(menu, "jihoop install ./project --entry src/main-"))
+        expect(!contains(menu, "main-shell") && !contains(menu, "manual.txt") && !contains(menu, "map.jhp"))
+        frame(s, "\t", "jihoop install ./project --entry src/main-one.jhp ")
+        let restored = frame(s, "\x1b\x1b[F", "jihoop install ./project --entry src/ma")
+        expect(!contains(first(restored), "src/main-"))
+        cancel(s)
+        execute(s, "alias pack='jihoop -C project tool install \"tool box\"'")
+        for pair in [
+            ["jihoop stage --entry src/ma", "jihoop stage --entry src/main-shell.jhp "],
+            ["jihoop -C project install . --entry src/main-t", "--entry src/main-two.jhp "],
+            ["jihoop install ./local --entry src/main-t", "--entry src/main-two.jhp "],
+            ["jihoop tool install ./project --name x --entry src/main-o", "--entry src/main-one.jhp "],
+            ["pack --entry src/ma", "pack --entry src/main\\ app.jhp "],
+        ] {
+            let prefix = str(pair[0])
+            frame(s, format(ctx.mem, f"{prefix}\t"), str(pair[1]))
+            cancel(s)
+        }
+        frame(s, "pack --entry src/ma --offline\x1bb\x1b[D\t", "pack --entry src/main\\ app.jhp --offline")
+        cancel(s)
+        for prefix in ["jihoop install --ent", "jihoop install @lib --entry src/ma",
+            "jihoop install https://example.test/pkg.git --entry src/ma",
+            "jihoop install $(touch bad) --entry src/ma", "jihoop install ./project --entry ../src/ma",
+            "jihoop install ./project --entry link/main-o"] {
+            frame(s, format(ctx.mem, f"{prefix}\t"), "No match")
+            cancel(s)
+        }
+        quit(s, 130)
+        expect(!exists(ctx, "bad"))
+    }
+}
+
 // Offer directories for local sources, including more than one fetch override.
 pub fn test_dependency_paths(ctx: *Context) {
     for exe in binaries(ctx) {

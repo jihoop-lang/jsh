@@ -28,7 +28,7 @@ pub fn dependency_directory(sub: *u8, count: i64, prev: *u8, before: *u8) -> boo
 
 pub fn file(cmd: *u8, key: *u8) -> bool {
     if equal(cmd, "jihoop") {
-        return equal(key, "-o") || equal(key, "--write") || equal(key, "--entry") ||
+        return equal(key, "-o") || equal(key, "--write") ||
             equal(key, "--core-proof") || equal(key, "--bv-proof") || equal(key, "--cubical-proof") ||
             equal(key, "--cubical-goals") || equal(key, "--vc-proof") || equal(key, "--vc-core") ||
             equal(key, "--proof") || equal(key, "--heap-proof")

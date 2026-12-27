@@ -57,6 +57,8 @@ Type `git commit ` including the space to see up to six suggestions below the li
 
 With `jihoop -C project run src/ma`, Tab looks in `project/src` and inserts a path such as `src/main.jhp`. Redirections like `>log` still use the shell's working directory. This also works through `alias jc='jihoop -C project'`. After `jihoop add demo path `, `jihoop update demo --local ` or `jihoop fetch --local demo `, Tab offers directories only.
 
+Try `jihoop install ./project --entry src/ma` to choose a program inside a local project. Tab offers directories and `.jhp` files relative to `./project`. For `jihoop stage --entry`, the current project supplies the files. For a Git URL or an `@alias`, type the entry path yourself.
+
 For `jihoop tool --prefix ~/tools run `, Tab reads installed names under `~/tools`. Without `--prefix`, it uses `JIHOOP_PREFIX` or `$HOME/.local`. You can set `JIHOOP_PREFIX` on the command line. Tab expands relative prefix paths to absolute paths for Jihoop. It skips lookups that would require running a command substitution.
 
 Press **Tab** after `ls ` or `ls -la ` to choose a path. Start an option with `ls -` or `ls --`. Pressing **Tab** after `ls --col` completes `--color=` and suggests values.
