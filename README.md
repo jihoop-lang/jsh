@@ -14,11 +14,11 @@ launcher are part of jsh. Shell input goes directly to the jsh evaluator.
 
 The interactive shell runs on its own. In jsh 0.4.0, scripts and startup
 settings are typed Jihoop programs. To run or check `.jhp` files, put
-Jihoop 0.20.0 or later on `PATH` or set `JIHOOP` to its absolute path.
+Jihoop 0.20.1 or later on `PATH` or set `JIHOOP` to its absolute path.
 
 ## Install with Jihoop
 
-Put Git and [Jihoop 0.20.0 or later](https://jihoop-lang.github.io/jihoop/#install)
+Put Git and [Jihoop 0.20.1 or later](https://jihoop-lang.github.io/jihoop/#install)
 on `PATH` to install or build jsh. The following commands open a new
 session without changing your login shell.
 

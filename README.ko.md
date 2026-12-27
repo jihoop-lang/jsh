@@ -12,12 +12,12 @@ Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패�
 입력 편집, 명령 해석과 프로세스 실행을 jsh가 직접 처리합니다.
 
 대화형 셸은 단독으로 실행할 수 있습니다. jsh 0.4.0에서는 스크립트와 시작 설정을
-Jihoop 코드로 작성합니다. `.jhp` 파일을 실행하거나 검사하려면 Jihoop 0.20.0 이상을
+Jihoop 코드로 작성합니다. `.jhp` 파일을 실행하거나 검사하려면 Jihoop 0.20.1 이상을
 `PATH`에 추가하거나 `JIHOOP`에 실행 파일의 절대 경로를 지정하세요.
 
 ## Jihoop으로 설치하기
 
-jsh를 설치하거나 빌드하려면 Git과 [Jihoop 0.20.0 이상](https://jihoop-lang.github.io/jihoop/#install)을
+jsh를 설치하거나 빌드하려면 Git과 [Jihoop 0.20.1 이상](https://jihoop-lang.github.io/jihoop/#install)을
 `PATH`에 추가하세요. 다음 명령은 로그인 셸을 유지하면서 새 세션을 엽니다.
 
 ```sh
