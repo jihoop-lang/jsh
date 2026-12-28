@@ -2,8 +2,8 @@
 
 The [manual](https://jihoop-lang.github.io/jsh/) is published with Linux and
 macOS executables. When adding a chapter, edit the [English](../docs/README.md)
-and [Korean](../docs/ko/README.md) indexes together. Keep filenames,
-heading levels and runnable examples in sync across translations.
+and [Korean](../docs/ko/README.md) indexes. Use matching filenames for the
+language switch.
 
 ## Local build
 

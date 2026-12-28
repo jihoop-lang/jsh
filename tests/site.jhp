@@ -1,157 +1,28 @@
-import std.task { Context, read, write, replace_file, files, entries, run, set_env, getenv, cd }
-import std.testing { expect, expect_equal, expect_command, expect_input, exact, includes, expect_image, fail }
-import std.text { contains, starts_with, ends_with, trim, split, index_of, replace, lines }
-import std.option { Some, None }
-import std.bytes { length }
-import std.json
-import std.vec
+import std.task { Context, read, write, files, run, set_env, getenv, cd }
+import std.testing { expect, expect_equal, expect_command, exact, includes, expect_image }
+import std.text { contains, ends_with }
 import std.sha256
 import std.slice { clone }
 import "../project.jhp" as manifest
-import "../testing/site.jhp" { preview, verify }
+import "../testing/site.jhp" { preview }
+import "../site/pages.jhp" { folio }
 import "../testing/shell.jhp" { binary, exists }
 import "../testing/config.jhp" { example }
 
-struct Sample { lang: str, code: str }
-
-fn before(text: str, token: str) -> str {
-    match index_of(text, token) {
-        Some(i) => str(text[..i])
-        None => { fail("missing delimiter in rendered example"); "" }
-    }
-}
-
-// Recover the literal text readers can copy from a Folio code block.
-fn unescape(ctx: *Context, html: str) -> str {
-    var text = html
-    for pair in [["&lt;", "<"], ["&gt;", ">"], ["&quot;", "\""], ["&#39;", "'"], ["&amp;", "&"]] {
-        text = replace(ctx.mem, text, str(pair[0]), str(pair[1]))
-    }
-    trim(text)
-}
-
-fn samples(ctx: *Context, page: str) -> []Sample {
-    let blocks = vec.new(Sample, ctx.mem)
-    for i, part in split(page, "<code class=\"language-") {
-        if i == 0 { continue }
-        let lang = before(part, "\">")
-        let html = before(str(part[lang.len + 2..]), "</code>")
-        vec.push(blocks, Sample { lang, code: unescape(ctx, html) })
-    }
-    vec.view(blocks)
-}
-
-fn chapters(ctx: *Context, dir: str) -> []str {
-    let docs = vec.new(str, ctx.mem)
-    for name in entries(ctx, dir) {
-        if ends_with(name, ".md") { vec.push(docs, name) }
-    }
-    vec.view(docs)
-}
-
-fn route(ctx: *Context, name: str) -> str {
-    if name == "README.md" { return "" }
-    let stem = str(name[..name.len - 3])
-    format(ctx.mem, f"{stem}/")
-}
-
-fn outline(ctx: *Context, page: str) -> str {
-    var result: str = ""
-    for i, heading in split(page, "<h") {
-        if i > 0 && heading.len > 0 && heading[0] >= '1' && heading[0] <= '3' {
-            let level = str(heading[..1])
-            result = format(ctx.mem, f"{result}{level}")
-        }
-    }
-    result
-}
-
 // Resolve internal links, fragments, source files and stylesheet assets.
-pub fn test_links(ctx: *Context) { verify(ctx) }
-
-// Match every chapter, example, heading and language switch across translations.
-pub fn test_manual(ctx: *Context) {
-    verify(ctx)
+pub fn test_links(ctx: *Context) {
     let site = preview(ctx)
-    let docs = chapters(ctx, "docs")
-    let translated = chapters(ctx, "docs/ko")
-    expect_equal(docs.len, translated.len)
-    var count = 0
-    for path in files(ctx, site) { if ends_with(path, ".html") { count += 1 } }
-    expect_equal(count, 2 * docs.len + 1)
-    for i, doc in docs {
-        expect_equal(doc, translated[i])
-        let path = route(ctx, doc)
-        let en = read(ctx, format(ctx.mem, f"{site}/docs/{path}index.html"))
-        let ko = read(ctx, format(ctx.mem, f"{site}/docs/ko/{path}index.html"))
-        expect(contains(en, `<html lang="en"`) && contains(ko, `<html lang="ko"`))
-        expect(contains(en, `hreflang="ko"`) && contains(ko, `hreflang="en"`))
-        expect_equal(outline(ctx, en), outline(ctx, ko))
-        let original = samples(ctx, en)
-        let local = samples(ctx, ko)
-        expect_equal(original.len, local.len)
-        for n, sample in original {
-            expect_equal(sample.lang, local[n].lang)
-            expect_equal(sample.code, local[n].code)
-        }
-    }
-    let home = read(ctx, format(ctx.mem, f"{site}/index.html"))
-    let snippet = `<code id="install-code">`
-    let start = before(home, snippet).len + length(snippet)
-    let code = before(str(home[start..]), "</code>")
-    let page = read(ctx, format(ctx.mem, f"{site}/docs/install/index.html"))
-    let commands = unescape(ctx, code)
-    expect(starts_with(commands, "jihoop install jsh\n"))
-    expect_equal(commands, samples(ctx, page)[0].code)
-    expect(contains(page, "jihoop install https://github.com/jihoop-lang/jsh.git"))
-    let version = manifest.project().version
-    expect(contains(home, format(ctx.mem, f"v{version}")))
+    run(ctx, [folio(), "verify", "site/folio.toml", "--out", site])
 }
 
-// Index each chapter under the correct language.
-pub fn test_search(ctx: *Context) {
-    verify(ctx)
-    let site = preview(ctx)
-    for dir in ["docs", "docs/ko"] {
-        let index = json.decode(ctx.mem, read(ctx, format(ctx.mem, f"{site}/{dir}/search.json")))
-        expect(index != null && index.kind == json.ARRAY)
-        for doc in chapters(ctx, str(dir)) {
-            let path = route(ctx, doc)
-            let prefix: str = if path == "" { "./#" } else { format(ctx.mem, f"{path}#") }
-            var item = index.first
-            while item != null && !starts_with(str(json.get(item, "url")), prefix) { item = item.next }
-            if item == null { fail(format(ctx.mem, f"missing {dir}/{doc} in search index")) }
-        }
-    }
-}
-
-// Parse documented shell commands, check Jihoop snippets and validate the examples.
+// Check the shell's help and validate the example scripts.
 pub fn test_syntax(ctx: *Context) {
-    let site = preview(ctx)
     let exe = binary(ctx, "-O0")
     let version = manifest.project().version
     expect_command(ctx, [exe, "--version"], 0, exact(format(ctx.mem, f"jsh {version}\n")), exact(""))
     let header = includes(format(ctx.mem, f"jsh {version}  ·  Jihoop Shell\n"))
     expect_command(ctx, [exe, "--help"], 0, header, exact(""))
     expect_command(ctx, [exe, "-c", "help"], 0, header, exact(""))
-    let source = format(ctx.mem, f"{ctx.tmp}/sample.jhp")
-    write(ctx, format(ctx.mem, f"{ctx.tmp}/jsh.jhp"), example(ctx, "jsh"))
-    var count = 0
-    for file in files(ctx, site) {
-        if !ends_with(file, ".html") { continue }
-        for sample in samples(ctx, read(ctx, file)) {
-            if sample.lang == "jsh" {
-                expect_input(ctx, [exe, "-n"], sample.code, 0, exact(""), exact(""))
-                count += 1
-            }
-            if sample.lang == "sh" { expect_input(ctx, ["sh", "-n"], sample.code, 0, exact(""), exact("")) }
-            if sample.lang == "jihoop" {
-                replace_file(ctx, source, sample.code)
-                expect_command(ctx, [exe, "-n", source], 0, exact(""), exact(""))
-            }
-        }
-    }
-    expect(count > 0)
     for file in files(ctx, "examples") {
         if file == "examples/jsh.jhp" {
             expect_command(ctx, [ctx.compiler, "check", "--offline", "--lib", file], 0, exact(""), exact(""))

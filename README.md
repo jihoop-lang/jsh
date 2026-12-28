@@ -4,7 +4,7 @@
 
 [Website](https://jihoop-lang.github.io/jsh/) ·
 [Manual](https://jihoop-lang.github.io/jsh/docs/) ·
-[한국어](README.ko.md) ·
+[Korean](README.ko.md) ·
 [Linux and macOS downloads](https://jihoop-lang.github.io/jsh/#install)
 
 jsh 0.5.0 is an experimental native shell for Linux and macOS written in [jihoop](https://github.com/jihoop-lang/jihoop).

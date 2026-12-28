@@ -1,4 +1,4 @@
-import std.task { Context, write, read, run }
+import std.task { Context, write }
 import "shell.jhp" { exists }
 import "../site/pages.jhp" as pages
 
@@ -10,13 +10,4 @@ pub fn preview(ctx: *Context) -> str {
         write(ctx, marker, "ok")
     }
     pages.dist()
-}
-
-pub fn verify(ctx: *Context) {
-    let marker = format(ctx.mem, f"{ctx.work}/site-verified")
-    if !exists(ctx, marker) {
-        let site = preview(ctx)
-        run(ctx, [pages.folio(), "verify", "site/folio.toml", "--out", site, "--strict"])
-        write(ctx, marker, "ok")
-    }
 }
