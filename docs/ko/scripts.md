@@ -2,7 +2,7 @@
 
 ## Jihoop으로 인자 받기
 
-[Jihoop 0.20.1 이상](https://jihoop-lang.github.io/jihoop/#install)을 `PATH`에 추가하거나
+[Jihoop 0.21.0 이상](https://jihoop-lang.github.io/jihoop/#install)을 `PATH`에 추가하거나
 `JIHOOP`에 실행 파일의 절대 경로를 지정하세요. 다음
 [예제](https://github.com/jihoop-lang/jsh/blob/main/examples/greet.jhp)를 `greet.jhp`로 저장하세요.
 
