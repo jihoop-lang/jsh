@@ -1,5 +1,6 @@
 // ~/.config/jsh/config.jhp
 import "jsh.jhp" as jsh
+import std.arena { release }
 import std.task { context, getenv, entries }
 import std.text { starts_with }
 import std.bytes { ascii_space }
@@ -35,4 +36,5 @@ fn main(argc: i64, argv: **u8) {
         }
         jsh.complete("jp", vec.view(names))
     }
+    release(ctx.mem)
 }

@@ -8,6 +8,7 @@ Put [Jihoop 0.21.0 or later](https://jihoop-lang.github.io/jihoop/#install) on
 
 ```jihoop
 #!/usr/bin/env jsh
+import std.arena { release }
 import std.task { context }
 
 fn greet(name: str) { println(f"Hello, {name}!") }
@@ -16,6 +17,7 @@ fn main(argc: i64, argv: **u8) {
     let ctx = context(argc, argv)
     if ctx.args.len == 0 { greet("world") }
     for name in ctx.args { greet(name) }
+    release(ctx.mem)
 }
 ```
 
@@ -106,9 +108,10 @@ lines notes.md || echo "Could not count lines" >&2
 `&&` runs the next pipeline on success and `||` runs it on failure. Use `return` inside a function, and `exit` to leave the script. Use `set -o pipefail` when an earlier failed [pipeline stage](pipelines.md) must fail the whole pipeline.
 
 `source ./settings.jhp ARG` runs trusted settings in a child process.
-Use `context(argc, argv).args` for arguments and `std.io.put(2, ...)` for
-messages. Reserve stdout for settings records. Jsh applies a valid batch
-only after a successful exit. Changes to files persist even on failure.
+Read arguments from `ctx.args` and release `ctx.mem` as in the greeting
+example. Send messages with `std.io.put(2, ...)`. Reserve stdout for settings
+records. Jsh applies a valid batch only after a successful exit. Changes to
+files persist even on failure.
 
 ```jihoop
 import "jsh.jhp" as jsh

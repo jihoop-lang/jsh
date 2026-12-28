@@ -1,9 +1,9 @@
 # Install and run
 
-jsh 0.5.0 runs as a standalone executable on Linux (x86-64 and AArch64) and macOS (Apple Silicon).
+jsh 0.5.1 runs as a standalone executable on Linux (x86-64 and AArch64) and macOS (Apple Silicon).
 External programs such as `ls`, `tr` and `git` come from your `PATH`.
 
-The interactive shell runs on its own. In jsh 0.5.0, scripts and startup
+The interactive shell runs on its own. Scripts and startup
 settings are typed Jihoop programs. To run or check `.jhp` files, put
 Jihoop 0.21.0 or later on `PATH` or set `JIHOOP` to its absolute path.
 

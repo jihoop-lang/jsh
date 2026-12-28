@@ -1,4 +1,5 @@
 #!/usr/bin/env jsh
+import std.arena { release }
 import std.task { context }
 
 fn greet(name: str) { println(f"Hello, {name}!") }
@@ -7,4 +8,5 @@ fn main(argc: i64, argv: **u8) {
     let ctx = context(argc, argv)
     if ctx.args.len == 0 { greet("world") }
     for name in ctx.args { greet(name) }
+    release(ctx.mem)
 }

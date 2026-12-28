@@ -137,8 +137,7 @@ fn benchmark(ctx: *Context, runs: i64, use_tty: bool) {
     }
 }
 
-fn main(argc: i64, argv: **u8) -> i64 {
-    let ctx = context(argc, argv)
+fn command(ctx: *Context) -> i64 {
     var runs = 101
     var use_tty = true
     var pos = 0
@@ -173,4 +172,11 @@ fn main(argc: i64, argv: **u8) -> i64 {
     cd(ctx, ctx.root)
     run(ctx, ["rm", "-rf", "--", home])
     0
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    let ctx = context(argc, argv)
+    let status = command(ctx)
+    release(ctx.mem)
+    status
 }

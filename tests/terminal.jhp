@@ -731,9 +731,12 @@ pub fn test_profile(ctx: *Context) {
         unset_env(ctx, "JIHOOP")
         write(ctx, "config/jsh/profile.jhp", `println("export\tDEMO\tprofile")`)
         replace_file(ctx, "config/jsh/config.jhp", `import std.task { context, getenv }
+import std.arena { release }
 fn main(argc: i64, argv: **u8) {
-    let value = getenv(context(argc, argv), "DEMO")
+    let ctx = context(argc, argv)
+    let value = getenv(ctx, "DEMO")
     println(f"export\tDEMO\t{value}-config")
+    release(ctx.mem)
 }`)
         let login = start(ctx, [exe, "--private", "--login"])
         sends(login, "echo $DEMO", "profile-config\n")

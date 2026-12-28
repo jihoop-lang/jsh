@@ -80,7 +80,12 @@ pub fn test_check(ctx: *Context) {
     for exe in binaries(ctx) {
         setup(ctx, exe)
         write(ctx, "config/jsh/profile.jhp", `import std.task { context, write }
-fn main(argc: i64, argv: **u8) { write(context(argc, argv), "profile-ran", "yes") }`)
+import std.arena { release }
+fn main(argc: i64, argv: **u8) {
+    let ctx = context(argc, argv)
+    write(ctx, "profile-ran", "yes")
+    release(ctx.mem)
+}`)
         expect_command(ctx, [exe, "-l", "--plan", "echo ok"], 0, AnyOutput, exact(""))
         expect_command(ctx, [exe, "-l", "-n", "-c", "true"], 0, exact(""), exact(""))
         expect_command(ctx, [exe, "-l", "-n", "count words.jhp"], 0, exact(""), exact(""))

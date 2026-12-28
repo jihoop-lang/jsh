@@ -58,18 +58,18 @@ fn startup(sh: *Shell, a: *Arena, file: *u8) {
     if sys.kind(path) == sys.REGULAR { runtime.startup(sh, path) }
 }
 
-fn interactive(sh: *Shell, a: *Arena, config: bool) -> i64 {
-    if config { startup(sh, a, "jsh/config.jhp") }
-    history.load(a, &sh.history, &sh.vars, sh.private)
-    let scratch = arena()
+fn compact(sh: *Shell) {
+    for m in [&sh.vars, &sh.aliases, &sh.functions, &sh.completions, &sh.bindings, &sh.scripts] {
+        env.compact(m)
+    }
+}
+
+fn interactive(sh: *Shell, scratch: *Arena, config: bool) -> i64 {
+    if config { startup(sh, sh.mem, "jsh/config.jhp") }
+    history.load(sh.mem, &sh.history, &sh.vars, sh.private)
     while !sh.exiting {
         reset_arena(scratch)
-        env.compact(&sh.vars)
-        env.compact(&sh.aliases)
-        env.compact(&sh.functions)
-        env.compact(&sh.completions)
-        env.compact(&sh.bindings)
-        env.compact(&sh.scripts)
+        compact(sh)
         sh.cancelled = false
         jobs.listing(sh, scratch, 2, true)
         var e = zeroed(history.Entry)
@@ -86,17 +86,15 @@ fn interactive(sh: *Shell, a: *Arena, config: bool) -> i64 {
         e.dest = sys.cwd(scratch)
         if !sh.exiting { history.record(scratch, &sh.history, &e) }
     }
-    jobs.close(sh)
     sh.status
 }
 
 // Do not wait for a pipe writer to close stdin, or consume a line that
 // belongs to 'read' or the next external program. Hold incomplete
 // quotes, compound commands and continued pipelines until they parse.
-fn stream(sh: *Shell) -> i64 {
-    let input = arena()
-    let scratch = arena()
-    let b = buffer(input)
+fn stream(sh: *Shell, scratch: *Arena) -> i64 {
+    // The pending input must survive parser resets for incomplete commands.
+    let b = buffer(sh.mem)
     var lines = 0
     var start = 0
     while !sh.exiting {
@@ -127,21 +125,13 @@ fn stream(sh: *Shell) -> i64 {
         if p.error != null || count == 0 { break }
         start = lines
         b.len = 0
-        env.compact(&sh.vars)
-        env.compact(&sh.aliases)
-        env.compact(&sh.functions)
-        env.compact(&sh.completions)
-        env.compact(&sh.bindings)
-        env.compact(&sh.scripts)
+        compact(sh)
     }
     sh.status
 }
 
-fn main(argc: i64, argv: **u8) -> i64 {
-    if !sys.standard_streams() { return 1 }
-    let a = arena()
-    let sh = alloc_one(Shell, a)
-    sh.mem = a
+fn run(sh: *Shell, argc: i64, argv: **u8) -> i64 {
+    let a = sh.mem
     sh.pid = os_id()
     sh.tty = -1
     sh.argv = argv
@@ -193,8 +183,12 @@ fn main(argc: i64, argv: **u8) -> i64 {
     if !file { jobs.setup(sh) }
     if login && config && !plan && !check { startup(sh, a, "jsh/profile.jhp") }
     if file { return runtime.run_script(sh, check, sh.argc, sh.argv) }
-    if sh.interactive { return interactive(sh, a, config) }
-    if text == null && !check && (script == null || equal(script, "-")) { return stream(sh) }
+    if text == null && !check {
+        let scratch = arena()
+        let status = if sh.interactive { interactive(sh, scratch, config) } else { stream(sh, scratch) }
+        release(scratch)
+        return status
+    }
     if text == null {
         text = sys.read_all(a, 0, 8388608)
         if text == null { complain("input", "expected text up to 8 MiB without NUL bytes"); return 2 }
@@ -204,4 +198,32 @@ fn main(argc: i64, argv: **u8) -> i64 {
     if plan { print(runtime.preview(sh, parsed)); return 0 }
     if check { return 0 }
     runtime.run(sh, parsed)
+}
+
+// Each live settings map owns its storage independently of the input line.
+fn release_map(m: *env.Map) {
+    if m.a != null { release(m.a) }
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    if !sys.standard_streams() { return 1 }
+    let a = arena()
+    let sh = alloc_one(Shell, a)
+    sh.mem = a
+    let status = run(sh, argc, argv)
+    jobs.close(sh)
+    release_map(&sh.vars)
+    release_map(&sh.aliases)
+    release_map(&sh.functions)
+    release_map(&sh.completions)
+    release_map(&sh.bindings)
+    release_map(&sh.scripts)
+    if sh.history.a != null { release(sh.history.a) }
+    var s = sh.free
+    while s != null {
+        release(s.a)
+        s = s.next
+    }
+    release(a)
+    status
 }

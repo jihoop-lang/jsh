@@ -8,6 +8,7 @@
 
 ```jihoop
 #!/usr/bin/env jsh
+import std.arena { release }
 import std.task { context }
 
 fn greet(name: str) { println(f"Hello, {name}!") }
@@ -16,6 +17,7 @@ fn main(argc: i64, argv: **u8) {
     let ctx = context(argc, argv)
     if ctx.args.len == 0 { greet("world") }
     for name in ctx.args { greet(name) }
+    release(ctx.mem)
 }
 ```
 
@@ -106,9 +108,10 @@ lines notes.md || echo "Could not count lines" >&2
 `&&` 다음의 파이프라인은 앞 명령이 성공할 때, `||` 다음은 실패할 때 실행됩니다. 함수에서 돌아갈 때는 `return`, 스크립트를 종료할 때는 `exit`을 씁니다. [파이프라인](pipelines.md) 앞 단계의 실패도 전체 실패로 처리하려면 `set -o pipefail`을 켜세요.
 
 `source ./settings.jhp ARG`는 신뢰하는 설정 파일을 별도 프로세스에서
-실행합니다. `context(argc, argv).args`로 인자를 읽고 알림은 `std.io.put(2, ...)`로
-보내세요. 표준 출력은 설정 전용입니다. 종료 코드가 0이고 출력 전체가 유효해야
-현재 셸에 반영합니다. 파일 쓰기 같은 외부 동작은 실패해도 유지됩니다.
+실행합니다. 인사 예제처럼 `ctx.args`에서 인자를 읽고 `ctx.mem`을 해제하세요.
+알림은 `std.io.put(2, ...)`로 보내세요. 표준 출력은 설정 전용입니다.
+종료 코드가 0이고 출력 전체가 유효해야 현재 셸에 반영합니다.
+파일 쓰기 같은 외부 동작은 실패해도 유지됩니다.
 
 ```jihoop
 import "jsh.jhp" as jsh

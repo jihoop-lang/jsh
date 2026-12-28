@@ -112,15 +112,15 @@ fn invoke(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
 // redirect or when a sourced file exits the shell.
 fn in_shell(sh: *Shell, a: *Arena, p: *Plan, c: *Call) -> i64 {
     if c.red == null { return invoke(sh, a, p, c) }
-    let saved = alloc_array(i64, a, 3)
+    var saved = zeroed([3]i64)
     var i = 0
-    while i < 3 {
+    while i < saved.len {
         saved[i] = sys.duplicate(i)
         if saved[i] < 0 { break }
         i += 1
     }
     var rc = 1
-    if i == 3 { rc = invoke(sh, a, p, c) }
+    if i == saved.len { rc = invoke(sh, a, p, c) }
     else { complain("redirect", "cannot save descriptors"); }
     while i > 0 {
         i -= 1

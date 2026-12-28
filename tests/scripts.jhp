@@ -25,9 +25,12 @@ pub fn test_args(ctx: *Context) {
     for exe in binaries(ctx) {
         prepare(ctx, exe)
         write(ctx, "-args.jhp", `#!/usr/bin/env jsh
+import std.arena { release }
 import std.task { context }
 fn main(argc: i64, argv: **u8) -> i64 {
-    for arg in context(argc, argv).args { println(arg) }
+    let ctx = context(argc, argv)
+    for arg in ctx.args { println(arg) }
+    release(ctx.mem)
     37
 }`)
         expect_command(ctx, [exe, "--check", "--", "-args.jhp"], 0, exact(""), exact(""))
@@ -50,12 +53,15 @@ fn commands(ctx: *Context, exe: str) {
     prepare(ctx, exe)
     run(ctx, ["mkdir", "bin"])
     write(ctx, "setup.jhp", `import "jsh.jhp" as jsh
+import std.arena { release }
 import std.task { context }
 fn main(argc: i64, argv: **u8) {
+    let ctx = context(argc, argv)
     jsh.alias("hello", "echo hi")
-    jsh.export_var("VALUE", context(argc, argv).args[0])
+    jsh.export_var("VALUE", ctx.args[0])
     jsh.chdir("bin")
     jsh.pipefail(true)
+    release(ctx.mem)
 }`)
 }
 
@@ -74,12 +80,13 @@ pub fn test_register(ctx: *Context) {
     for exe in binaries(ctx) {
         commands(ctx, exe)
         write(ctx, "register.jhp", `import "jsh.jhp" as jsh
-import std.task { context }
+import std.arena { arena, release }
 import std.path { cwd }
-fn main(argc: i64, argv: **u8) {
-    let mem = context(argc, argv).mem
+fn main() {
+    let mem = arena()
     let here = str(cwd(mem))
     jsh.command("setup", format(mem, f"{here}/setup.jhp"))
+    release(mem)
 }`)
         let name = "source register.jhp; setup 'two words'; echo $VALUE; pwd"
         let home = getenv(ctx, "HOME")

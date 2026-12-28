@@ -1,5 +1,6 @@
 import std.task { Context }
 import std.testing { expect, expect_input, exact, includes }
+import std.text { repeat }
 import "../testing/shell.jhp" { binaries, shell, exists }
 import "../project.jhp" as manifest
 
@@ -82,6 +83,16 @@ pub fn test_final(ctx: *Context) {
         shell(ctx, exe)
         expect_input(ctx, [exe, "-"], "echo no-newline", 0,
             exact("no-newline\n"), exact(""))
+    }
+}
+
+// Keep the replacement value after compaction and stop at exit with a pending job report.
+pub fn test_stream_exit(ctx: *Context) {
+    let large = repeat(ctx.mem, "x", 262144)
+    let input = format(ctx.mem, f"alias say=echo\nvalue={large}\nvalue=kept\nsay $value\ntrue &\nexit 23\necho skipped\n")
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        expect_input(ctx, [exe, "-"], input, 23, exact("kept\n"), exact(""))
     }
 }
 

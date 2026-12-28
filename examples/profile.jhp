@@ -1,5 +1,6 @@
 // ~/.config/jsh/profile.jhp runs once at login, before config.jhp.
 import "jsh.jhp" as jsh
+import std.arena { release }
 import std.task { context, getenv }
 import std.text { starts_with, split, join }
 import std.vec
@@ -24,4 +25,5 @@ fn main(argc: i64, argv: **u8) {
         vec.push(extra, path)
         jsh.export_var("PATH", join(ctx.mem, vec.view(extra), ":"))
     }
+    release(ctx.mem)
 }

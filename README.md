@@ -7,12 +7,12 @@
 [Korean](README.ko.md) ·
 [Linux and macOS downloads](https://jihoop-lang.github.io/jsh/#install)
 
-jsh 0.5.0 is an experimental native shell for Linux and macOS written in [jihoop](https://github.com/jihoop-lang/jihoop).
+jsh 0.5.1 is an experimental native shell for Linux and macOS written in [jihoop](https://github.com/jihoop-lang/jihoop).
 Inspect a command before pressing Enter, see which pipeline stage failed,
 and find a command you ran in this directory. The editor, parser and process
 launcher are part of jsh. Shell input goes directly to the jsh evaluator.
 
-The interactive shell runs on its own. In jsh 0.5.0, scripts and startup
+The interactive shell runs on its own. Scripts and startup
 settings are typed Jihoop programs. To run or check `.jhp` files, put
 Jihoop 0.21.0 or later on `PATH` or set `JIHOOP` to its absolute path.
 

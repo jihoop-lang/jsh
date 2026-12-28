@@ -322,17 +322,19 @@ pub fn wait_all(sh: *Shell) -> i64 {
 }
 
 pub fn close(sh: *Shell) {
-    if sh.tty < 0 { return }
-    poll(sh)
-    var j = sh.jobs
-    while j != null {
-        if !finished(j) && j.pgid > 0 {
+    // Drop every job report, but only hang up jobs from a controlling tty.
+    if sh.tty >= 0 { poll(sh) }
+    while sh.jobs != null {
+        let j = sh.jobs
+        sh.jobs = j.next
+        if sh.tty >= 0 && !finished(j) && j.pgid > 0 {
             sys.signal(-j.pgid, 1)
             sys.signal(-j.pgid, sys.SIGCONT)
         }
-        j = j.next
+        release(j.a)
     }
-    os_close(sh.tty);
+    if sh.last != null { release(sh.last.a); sh.last = null }
+    if sh.tty >= 0 { os_close(sh.tty); sh.tty = -1 }
 }
 
 pub fn explain(sh: *Shell, a: *Arena) -> i64 {

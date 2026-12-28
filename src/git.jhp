@@ -20,7 +20,7 @@ fn worker(sh: *Shell, watch: *sys.Watch, output: i64) {
     jobs.child_mode(sh)
     let dev = sys.null_stream()
     if dev < 0 || os_dup(dev, 0) < 0 || os_dup(dev, 2) < 0 || os_dup(output, 1) < 0 { exit(1) }
-    let a = arena()
+    let a = sh.mem
     let dirs = files.split_path(a, variable(sh, "PATH"))
     var i = 0
     while i < dirs.n {
