@@ -2,7 +2,7 @@ import "common.jhp" *
 import "system.jhp" as sys
 pub import std.path { base as basename, dir as parent }
 import std.directory { open_dir, next_file, close_dir }
-import "@tui/src/unicode.jhp" as uni
+import tui as uni
 
 pub fn child(a: *Arena, dir: *u8, name: *u8) -> *u8 {
     let n = length(dir)

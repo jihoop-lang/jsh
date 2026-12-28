@@ -9,7 +9,7 @@ import std.directory { open_dir, next_file, close_dir }
 import std.path { join as join_path }
 import "syntax.jhp" as syn
 import "runtime.jhp" as rt
-import "@tui/src/unicode.jhp" as uni
+import tui as uni
 
 const LIMIT = 96
 

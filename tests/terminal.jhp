@@ -51,6 +51,7 @@ pub fn test_editing(ctx: *Context) {
         sends(s, "echo 한글!\x1b[D\x7f국", "한국!\n")
         sends(s, "echo é\x7fA", "A\n")
         sends(s, "echo 🧑‍💻\x7fok", "ok\n")
+        sends(s, "echo 👩‍⚕️\x7fok", "ok\n")
         sends(s, "cho editing\x01e\x05!", "editing!\n")
         sends(s, "echo cut\x17\x19", "cut\n")
         sends(s, "echo abc\x7f\x1f", "abc\n")

@@ -8,7 +8,7 @@ import "terminal.jhp" as term
 import "syntax.jhp" as syn
 import "runtime.jhp" as rt
 import "complete.jhp" as complete
-import "@tui/src/unicode.jhp" as uni
+import tui as uni
 
 pub struct Editor {
     sh: *Shell, tty: term.Terminal, frame: *Arena, choices: *Arena

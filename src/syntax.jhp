@@ -2,7 +2,7 @@
 // short-circuited pipeline or preview must never run a substitution.
 import "common.jhp" *
 import "arithmetic.jhp" as arithmetic
-import "@tui/src/unicode.jhp" as uni
+import tui as uni
 
 pub const PLAIN = 1
 pub const LITERAL = 2

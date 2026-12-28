@@ -1,20 +1,19 @@
 import std.task { Context, set_env, run, read, write, replace_file, capture, output }
 import std.testing { expect, expect_equal, expect_command, exact }
 import std.bytes { length }
-import "@tui/src/input.jhp" as input
-import "@tui/src/unicode.jhp" as uni
+import tui
 import "../testing/shell.jhp" { binary }
 
 // Verify the input and Unicode behavior the editor relies on from its pinned tui.
 pub fn test_vendor() {
-    var d = zeroed(input.Decoder)
-    var key = zeroed(input.Key)
-    expect_equal(input.decode(&d, "\x1b[D", 2, false, &key), 0)
-    expect_equal(input.decode(&d, "\x1b[D", 3, false, &key), 3)
-    expect_equal(key.code, input.LEFT)
+    var d = zeroed(tui.Decoder)
+    var key = zeroed(tui.Key)
+    expect_equal(tui.decode(&d, "\x1b[D", 2, false, &key), 0)
+    expect_equal(tui.decode(&d, "\x1b[D", 3, false, &key), 3)
+    expect_equal(key.code, tui.LEFT)
     let cluster = "🧑‍💻"
-    expect_equal(uni.previous(cluster, length(cluster)), 0)
-    expect_equal(uni.width(cluster, length(cluster)), 2)
+    expect_equal(tui.previous(cluster, length(cluster)), 0)
+    expect_equal(tui.width(cluster, length(cluster)), 2)
 }
 
 // Register once, start a login shell and preserve unrelated commands in DESTDIR.

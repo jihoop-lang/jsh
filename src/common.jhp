@@ -3,7 +3,7 @@ pub import std.bytes *
 pub import std.io *
 pub import libjihoop.platform *
 import libjihoop.target { MACOS }
-import "@tui/src/unicode.jhp" as uni
+import tui as uni
 
 pub import std.arena {
     append_string as add, int_string as decimal, append_int as number
