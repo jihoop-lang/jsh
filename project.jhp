@@ -7,7 +7,7 @@ pub fn project() = Package {
 }
 
 pub fn dependencies() = [
-    git("tui", "https://github.com/jihoop-lang/tui.git", rev("20a31306c26d2175284b5b1edf0750dbb9e00dd4")),
+    git("tui", "https://github.com/jihoop-lang/tui.git", rev("28a38bbd28bb2349eed81beaa384337575b04f58")),
 ]
 
 pub fn resources() = [
