@@ -3,7 +3,6 @@ import "state.jhp" *
 import "env.jhp" as env
 import "history.jhp" as hist
 import "files.jhp" as files
-import "system.jhp" as sys
 import "terminal.jhp" as term
 import "syntax.jhp" as syn
 import "runtime.jhp" as rt
@@ -54,30 +53,6 @@ pub fn shorten(a: *Arena, path: *u8, home: *u8) -> *u8 {
         if tail[0] == '/' || tail[0] == 0 { return join(a, "~", tail) }
     }
     path
-}
-
-// Show HEAD immediately while Git computes the full status.
-pub fn branch(a: *Arena, dir: *u8) -> *u8 {
-    var base = dir
-    while base[0] == '/' {
-        let repo = files.child(a, base, ".git")
-        if sys.kind(repo) == sys.REGULAR { return "git" }
-        let path = files.child(a, repo, "HEAD")
-        if sys.kind(path) == sys.REGULAR {
-            let fd = sys.open_record(path, false)
-            if fd < 0 { return "" }
-            let data = sys.read_all(a, fd, 1024)
-            os_close(fd)
-            if data == null { return "" }
-            data[find(data, '\n')] = 0
-            if starts(data, "ref: refs/heads/") { return data + 16 }
-            if length(data) >= 8 { return substring(a, data, 8) }
-            return ""
-        }
-        if equal(base, "/") { break }
-        base = files.parent(a, base)
-    }
-    ""
 }
 
 fn glyph(b: *Buffer, text: *u8, g: uni.Glyph) {

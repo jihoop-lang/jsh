@@ -412,6 +412,139 @@ pub fn test_functions(ctx: *Context) {
     }
 }
 
+// A linked worktree can sit inside a completely unrelated checkout.
+fn worktrees(ctx: *Context, exe: str) {
+    let home = setup(ctx, exe)
+    set_env(ctx, "JSH_GIT_STATUS", "0")
+    run(ctx, ["mkdir", "-p", "project/linked tree/sub", "project/review", "shared dir/refs/heads/topic",
+        "shared dir/worktrees/link", "shared dir/worktrees/review", "tools"])
+    write(ctx, "tools/git", "#!/bin/sh\necho called >\"$HOME/probe\"\n")
+    run(ctx, ["chmod", "700", "tools/git"])
+    set_env(ctx, "PATH", format(ctx.mem, f"{home}/tools:/usr/bin:/bin"))
+    write(ctx, "project/linked tree/.git", "gitdir: ../../shared dir/worktrees/link\r\n")
+    write(ctx, "shared dir/worktrees/link/HEAD", "ref: refs/heads/topic/하늘\n")
+    write(ctx, "shared dir/worktrees/link/commondir", "../..\n")
+    write(ctx, "project/review/.git", format(ctx.mem, f"gitdir: {home}/shared dir/worktrees/review\n"))
+    write(ctx, "shared dir/worktrees/review/HEAD", "abcdef0123456789abcdef0123456789abcdef01\n")
+    write(ctx, "shared dir/worktrees/review/commondir", format(ctx.mem, f"{home}/shared dir\n"))
+    write(ctx, "shared dir/refs/heads/topic/하늘", "abc")
+    write(ctx, "shared dir/refs/heads/inflight.lock", "")
+    write(ctx, "shared dir/packed-refs", "abc refs/heads/packed/shared\nabc refs/tags/ignored\n")
+}
+
+// Read the worktree's HEAD immediately and complete loose and packed shared branches.
+pub fn test_worktree(ctx: *Context) {
+    for exe in binaries(ctx) {
+        worktrees(ctx, exe)
+        write(ctx, "project/linked tree/sub/topic-file", "")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        expect(contains(sends(s, "cd 'project/linked tree/sub'", ""), "topic/하늘"))
+        for pair in [
+            ["git switch top", "git switch topic/하늘 "],
+            ["git checkout pac", "git checkout packed/shared "],
+            ["git checkout --detach top", "git checkout --detach topic/하늘 "],
+            ["git checkout -- top", "git checkout -- topic-file "],
+            ["git switch -c new pac", "git switch -c new packed/shared "],
+            ["git switch -C new pac", "git switch -C new packed/shared "],
+            ["git worktree ad", "git worktree add "],
+            ["git worktree add ../other top", "git worktree add ../other topic/하늘 "],
+        ] {
+            let prefix = str(pair[0])
+            frame(s, format(ctx.mem, f"{prefix}\t"), str(pair[1]))
+            cancel(s)
+        }
+        for prefix in ["git merge fea", "git rebase infl", "git switch ign"] {
+            frame(s, format(ctx.mem, f"{prefix}\t"), "No match")
+            cancel(s)
+        }
+        expect(contains(sends(s, "cd ../../review", ""), "abcdef01"))
+        frame(s, "git merge top\t", "git merge topic/하늘 ")
+        cancel(s)
+        quit(s, 130)
+        expect(!exists(ctx, "probe"))
+    }
+}
+
+// Preserve complete local branches when the packed file exceeds the read budget.
+pub fn test_packed_branches(ctx: *Context) {
+    let first: str = "abc refs/heads/first-branch\r\n"
+    let cut: str = "abc refs/heads/partial"
+    let remote: str = "abc refs/remotes/origin/build\n"
+    let size = 1048576 - first.len - cut.len - 2
+    let refs = repeat(ctx.mem, remote, size / remote.len)
+    let comment = repeat(ctx.mem, "x", size % remote.len)
+    for exe in binaries(ctx) {
+        worktrees(ctx, exe)
+        replace_file(ctx, "shared dir/packed-refs", format(ctx.mem, f"{first}{refs}#{comment}\n{cut}-branch\n"))
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "cd project/review", "")
+        frame(s, "git switch fir\t", "git switch first-branch ")
+        cancel(s)
+        frame(s, "git switch par\t", "No match")
+        cancel(s)
+        quit(s, 130)
+    }
+}
+
+// Honor repeated git -C directories, aliases and symlinks without redirecting shell paths.
+pub fn test_git_directory(ctx: *Context) {
+    for exe in binaries(ctx) {
+        worktrees(ctx, exe)
+        write(ctx, "project-file", "")
+        write(ctx, "project/linear", "")
+        write(ctx, "project/linked tree/sub/unique path", "")
+        write(ctx, "project/linked tree/keep-project", "")
+        run(ctx, ["ln", "-s", "project/linked tree/sub", "shortcut"])
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, `alias gl='git -C "$HOME/project/linked tree"'`, "")
+        for pair in [
+            ["git -C proj", "git -C project/"],
+            ["git -C project -C lin", "git -C project -C linked\\ tree/"],
+            ["git -C ~/project -C 'linked tree/sub' checkout pac", "checkout packed/shared "],
+            ["git -C shortcut switch top", "switch topic/하늘 "],
+            ["gl -C '' rebase top", "rebase topic/하늘 "],
+            ["gl worktree add review pac", "gl worktree add review packed/shared "],
+            ["gl add sub/uni", "gl add sub/unique\\ path "],
+            ["gl status -- ke", "gl status -- keep-project "],
+            ["gl log >ke", "gl log >keep "],
+        ] {
+            let prefix = str(pair[0])
+            frame(s, format(ctx.mem, f"{prefix}\t"), str(pair[1]))
+            cancel(s)
+        }
+        for prefix in ["git -C $(touch bad) add ke", "git -C missing add ke"] {
+            frame(s, format(ctx.mem, f"{prefix}\t"), "No match")
+            cancel(s)
+        }
+        sends(s, "cd project", "")
+        frame(s, "git -C $(touch bad) switch fea\t", "No match")
+        cancel(s)
+        quit(s, 130)
+        expect(!exists(ctx, "probe") && !exists(ctx, "bad"))
+    }
+}
+
+// Follow a separate Git directory without commondir and stop at broken checkout markers.
+pub fn test_git_directory_file(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        set_env(ctx, "JSH_GIT_STATUS", "0")
+        run(ctx, ["mkdir", "-p", "project/inner", "project/broken", "project/.git/modules/inner/refs/heads"])
+        write(ctx, "project/inner/.git", "gitdir: ../.git/modules/inner\n")
+        write(ctx, "project/.git/modules/inner/HEAD", "ref: refs/heads/local\n")
+        write(ctx, "project/.git/modules/inner/refs/heads/local", "abc")
+        write(ctx, "project/broken/.git", "gitdir: \n")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        expect(contains(sends(s, "cd project/inner", ""), "local"))
+        frame(s, "git switch loc\t", "git switch local ")
+        cancel(s)
+        expect(!contains(sends(s, "cd ../broken", ""), "feature/input"))
+        frame(s, "git switch fea\t", "No match")
+        cancel(s)
+        quit(s, 130)
+    }
+}
+
 // Complete loose and packed Git branches and filter suggestions by directory.
 pub fn test_context(ctx: *Context) {
     for exe in binaries(ctx) {

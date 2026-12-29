@@ -1,12 +1,111 @@
-// One read-only status request per prompt. Keep only the prefix of each
-// NUL-delimited record, so even a large working tree uses bounded memory.
+// The prompt and Tab share local Git discovery. Only the optional status
+// refresh starts a Git process.
 import "common.jhp" *
 import "state.jhp" *
 import "system.jhp" as sys
 import "files.jhp" as files
 import "env.jhp" as env
 import "jobs.jhp" as jobs
+import std.path { canonical, join as join_path }
 
+// Git writes HEAD, gitdir and commondir as single lines. Preserve spaces
+// in paths and accept LF, CRLF or a missing final newline.
+fn metadata(a: *Arena, path: *u8) -> *u8 {
+    if sys.inspect(path, false) != sys.REGULAR { return null }
+    let fd = sys.open_record(path, false)
+    if fd < 0 { return null }
+    let line = sys.read_all(a, fd, 8192)
+    os_close(fd)
+    if line == null { return null }
+    var n = length(line)
+    if n > 0 && line[n - 1] == '\n' { n -= 1; line[n] = 0 }
+    if n > 0 && line[n - 1] == '\r' { n -= 1; line[n] = 0 }
+    if n == 0 || find(line, '\n') < n || find(line, '\r') < n { return null }
+    line
+}
+
+// A .git file marks a repository boundary even if its target is missing.
+// Resolve a relative pointer from the directory containing the file.
+fn directory(a: *Arena, start: *u8) -> *u8 {
+    var base = start
+    while base[0] == '/' {
+        let marker = files.child(a, base, ".git")
+        let kind = sys.kind(marker)
+        if kind == sys.DIRECTORY { return marker }
+        if kind == sys.REGULAR {
+            let line = metadata(a, marker)
+            if line == null || !starts(line, "gitdir: ") || line[8] == 0 { return null }
+            return join_path(a, base, line + 8)
+        }
+        if kind != -2 || equal(base, "/") { break }
+        base = files.parent(a, base)
+    }
+    null
+}
+
+// HEAD is private to the worktree. Show it even when the optional
+// background status command is disabled or has not responded yet.
+pub fn branch(a: *Arena, dir: *u8) -> *u8 {
+    let repo = directory(a, dir)
+    if repo == null { return "" }
+    let head = metadata(a, files.child(a, repo, "HEAD"))
+    if head == null { return "" }
+    if starts(head, "ref: refs/heads/") { return head + 16 }
+    if length(head) >= 8 { return substring(a, head, 8) }
+    ""
+}
+
+// Loose and packed branches live in the common directory. Resolve -C
+// physically before walking its parents, including when it names a link.
+pub fn reference_directory(a: *Arena, project: *u8) -> *u8 {
+    if project != null && project[0] == 0 { return null }
+    let base = if project == null { sys.cwd(a) } else { canonical(a, project) }
+    if base == null || sys.kind(base) != sys.DIRECTORY { return null }
+    let repo = directory(a, base)
+    if repo == null { return null }
+    let path = files.child(a, repo, "commondir")
+    if sys.inspect(path, false) == -2 { return repo }
+    let common = metadata(a, path)
+    if common == null { return null }
+    join_path(a, repo, common)
+}
+
+// Packed refs normally sort local heads before remotes and tags. Keep
+// complete records in the first MiB even when the rest of the file is large.
+pub fn packed_refs(a: *Arena, repo: *u8) -> *u8 {
+    let path = files.child(a, repo, "packed-refs")
+    if sys.inspect(path, false) != sys.REGULAR { return null }
+    let fd = sys.open_record(path, false)
+    if fd < 0 { return null }
+    let refs = packed_prefix(a, fd)
+    os_close(fd)
+    refs
+}
+
+const PACKED_LIMIT = 1024 * 1024
+
+fn packed_prefix(a: *Arena, fd: i64) -> *u8 {
+    let info = os_fd_info(fd)
+    if info.status != 0 || info.kind != sys.REGULAR || info.size <= 0 { return null }
+    let limit = if info.size > PACKED_LIMIT { PACKED_LIMIT } else { info.size }
+    let data = alloc(a, limit + 1)
+    var used = 0
+    while used < limit {
+        let n = os_read(fd, data + used, limit - used)
+        if n == -4 { continue }
+        if n <= 0 { return null }
+        used += n
+    }
+    if limit < info.size {
+        while used > 0 && data[used - 1] != '\n' { used -= 1 }
+    }
+    data[used] = 0
+    if length(data) != used { return null }
+    data
+}
+
+// Keep only the prefix of each NUL-delimited status record so even a
+// large working tree uses bounded memory.
 pub struct Status {
     fd: i64, chunk: *u8, record: *u8, used: i64
     branch: *u8, oid: *u8, seen: bool
