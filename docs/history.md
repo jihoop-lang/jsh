@@ -10,7 +10,9 @@ history --here git
 
 ## Search without rerunning
 
-Press **Ctrl-R** and type part of a command. Characters can be separated, so `gco` can match `git checkout`. Use **Up** and **Down** to move through matches. **Ctrl-S** toggles failed entries and **Alt-H** toggles the current directory. You can combine them.
+Press **Ctrl-R** and type part of a command. Characters can be separated, so `gco` can match `git checkout`. The search counts skipped Unicode characters. For example, `한국` ranks `한글국` ahead of `한ab국` because it skips one character instead of two. The same matching rules apply to file completion and `z`.
+
+Use **Up** and **Down** to move through matches. **Ctrl-S** toggles failed entries and **Alt-H** toggles the current directory. You can combine them.
 
 **Enter** puts the selection in the editor. Check or edit it, then press **Enter** again to run. **Esc** returns to the draft without selecting anything.
 
