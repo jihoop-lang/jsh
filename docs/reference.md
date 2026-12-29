@@ -75,6 +75,17 @@ unset tag
 
 An unquoted `*` matches zero or more characters in one path component. `?` matches one character. Use `[a-z]` for a range, `[!0-9]` for exclusion and `**/` for zero or more directories. Recursive descent skips directory symlinks. To match a hidden name, start that component with a dot. Results are sorted by bytes, duplicates removed, and unmatched patterns fail.
 
+Try `echo src/**/tests/**/*.jhp` with **Ctrl-G** to preview the files.
+If one `tests` directory contains another, each path still appears once.
+Adjacent `**/` components act like a single `**/`. A final name can match
+a symlink even when its target is missing. End the pattern with `/` to
+require a directory.
+
+One pattern can descend 64 directory levels, take 65,536 search steps
+and return 32,768 matches. A step checks a pattern component at one
+path. If a limit is reached before the search finishes, expansion fails
+and the command receives no partial list.
+
 Newlines and `;` separate commands. `&&` and `||` have equal precedence and short-circuit from the left. `|` and `|&` connect pipeline stages. `&` starts a background pipeline. A `#` at the start of a word introduces a comment. See [scripts](scripts.md) for quoting, arithmetic, functions and loops.
 
 ## Status and limits

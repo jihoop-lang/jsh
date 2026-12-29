@@ -10,6 +10,7 @@ import "history.jhp" as hist
 import "jobs.jhp" as jobs
 import "arithmetic.jhp" as arithmetic
 import "spelling.jhp" as spelling
+import std.result { Ok, Err }
 import tui as uni
 
 // Expansion can execute a nested pipeline, and source can enter the
