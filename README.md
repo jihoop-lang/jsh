@@ -88,6 +88,7 @@ jihoop build --offline
 ```
 
 - Press **Ctrl-G** while typing to inspect arguments, glob matches and file writes.
+- Cut words with **Ctrl-W**, paste them together with **Ctrl-Y** and use **Alt-Y** to cycle through earlier cuts.
 - Use **Tab** to complete a name and **Right** at the end to accept a suggestion.
 - Press **Ctrl-R** to search history. Filter by failure with **Ctrl-S** and by directory with **Alt-H**.
 - Run `jobs`, `fg`, `bg` and `wait` to manage jobs. Enter `help` for more keys.

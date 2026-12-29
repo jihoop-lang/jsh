@@ -10,9 +10,13 @@ import "runtime.jhp" as rt
 import "complete.jhp" as complete
 import tui as uni
 
+pub type EditAction = Other | Cutting | Yanking
+struct Cut { line: *Buffer, start: i64, end: i64 }
+struct Cuts { entries: [8]Cut, count: i64, index: i64, previous: EditAction, current: EditAction }
+
 pub struct Editor {
     sh: *Shell, tty: term.Terminal, frame: *Arena, choices: *Arena
-    text: *Buffer, pos: i64, kill: *Buffer, undo: *Buffer, undo_pos: i64, can_undo: bool
+    text: *Buffer, pos: i64, cuts: Cuts, undo: *Buffer, undo_pos: i64, can_undo: bool
     draft: *Buffer, draft_pos: i64, index: i64
     menu: *complete.Menu, query: *Buffer, search: bool, here: bool, failed: bool
     dir: *u8, path: *u8, branch: *u8, git_status: *u8, message: *u8, color: bool
