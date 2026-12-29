@@ -105,8 +105,9 @@ The same keys work in **Ctrl-R** history search. Use **Tab** and **Shift-Tab** t
 | Ctrl-S, Alt-H | In search, toggle failures or this directory |
 | Home, End or Ctrl-A, Ctrl-E | Move to either end |
 | Left, Right or Ctrl-B, Ctrl-F | Move by one displayed character |
-| Alt-B, Alt-F | Move by word |
-| Ctrl-W, Alt-D | Cut the word before or after the cursor |
+| Alt-B, Alt-F or Ctrl-Left, Ctrl-Right | Move by shell word |
+| Ctrl-W or Alt-Backspace | Cut back to the start of the word |
+| Alt-D | Cut forward to the end of the word |
 | Ctrl-U, Ctrl-K | Cut from the cursor to the start or end |
 | Ctrl-Y | Insert the last cut text |
 | Ctrl-_ | Switch between the last edit and the preceding text |
@@ -114,6 +115,13 @@ The same keys work in **Ctrl-R** history search. Use **Tab** and **Shift-Tab** t
 | Ctrl-C | Discard the line or interrupt the foreground job |
 | Ctrl-D | Delete at the cursor or exit on empty input |
 | Ctrl-Z | Suspend a foreground program |
+
+Try **Ctrl-W** after Tab completes `report\ one.txt`. It cuts the whole filename.
+Quotes, escaped spaces and substitutions such as `$(echo two words)` stay
+together during word edits and when **Alt-F** accepts a suggestion. Moving
+the cursor never runs a substitution. In `echo hi|cat`, **Ctrl-W** cuts
+`cat` and leaves the pipe in place. History search treats spaces in the
+query as word boundaries even inside quotes.
 
 ## Multiline input and terminals
 

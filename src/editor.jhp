@@ -81,18 +81,27 @@ fn type_text(e: *Editor, s: *u8, n: i64) {
     e.pos += n
 }
 
-fn previous_word(b: *Buffer, pos: i64) -> i64 {
-    var i = pos
+// History search is free text, so quotes have no special meaning here.
+fn query_word(b: *Buffer) -> i64 {
+    var i = b.len
     while i > 0 && space(b.data[i - 1]) { i -= 1 }
     while i > 0 && !space(b.data[i - 1]) { i -= 1 }
     i
 }
 
-fn next_word(b: *Buffer, pos: i64) -> i64 {
-    var i = pos
-    while i < b.len && space(b.data[i]) { i += 1 }
-    while i < b.len && !space(b.data[i]) { i += 1 }
-    i
+fn word_edge(e: *Editor, back: bool, suggestion: *u8) -> i64 {
+    reset_arena(e.frame)
+    let line = as_c_string(e.text)
+    let text = if suggestion == null { line } else { join(e.frame, line, suggestion) }
+    let at = syn.word_edge(e.frame, text, e.pos, back)
+    // A combining mark can attach to a space or operator. Keep the
+    // caret on the matching side of the whole displayed glyph.
+    if at > 0 && text[at] >= 128 && text[at - 1] < 128 {
+        let base = at - 1
+        let g = uni.glyph(text + base, length(text + base))
+        if g.bytes > 1 { return if back { base } else { base + g.bytes } }
+    }
+    at
 }
 
 fn forward(e: *Editor, word: bool) {
@@ -100,14 +109,9 @@ fn forward(e: *Editor, word: bool) {
     if e.pos == b.len {
         let rest = hist.suggest(&e.sh.history, as_c_string(b), e.dir)
         var n = length(rest)
-        if word {
-            var i = 0
-            while i < n && space(rest[i]) { i += 1 }
-            while i < n && !space(rest[i]) { i += 1 }
-            n = i
-        }
+        if word && n > 0 { n = word_edge(e, false, rest) - b.len }
         type_text(e, rest, n)
-    } else if word { e.pos = next_word(b, e.pos) }
+    } else if word { e.pos = word_edge(e, false, null) }
     else { e.pos += uni.glyph(b.data + e.pos, b.len - e.pos).bytes }
 }
 
@@ -223,7 +227,7 @@ fn searching(e: *Editor, k: *key.Key) {
     else if ctrl(k, 's') { e.failed = !e.failed; refresh_search(e) }
     else if alt(k, 'h') { e.here = !e.here; refresh_search(e) }
     else if ctrl(k, 'w') {
-        e.query.len = previous_word(e.query, e.query.len)
+        e.query.len = query_word(e.query)
         while e.query.len > 0 && space(e.query.data[e.query.len - 1]) { e.query.len -= 1 }
         refresh_search(e)
     } else if code == key.BACKSPACE {
@@ -339,13 +343,13 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
     else if code == key.DOWN || ctrl(k, 'n') { recall(e, 1) }
     else if code == key.HOME || ctrl(k, 'a') { e.pos = 0 }
     else if code == key.END || ctrl(k, 'e') { e.pos = b.len }
-    else if alt(k, 'b') || (code == key.LEFT && k.mods != 0) { e.pos = previous_word(b, e.pos) }
+    else if alt(k, 'b') || (code == key.LEFT && k.mods != 0) { e.pos = word_edge(e, true, null) }
     else if alt(k, 'f') || (code == key.RIGHT && k.mods != 0) { forward(e, true) }
     else if code == key.LEFT || ctrl(k, 'b') { e.pos = uni.previous(b.data, e.pos) }
     else if code == key.RIGHT || ctrl(k, 'f') { forward(e, false) }
     else if ctrl(k, 'w') || (code == key.BACKSPACE && k.mods == key.ALT) {
-        cut(e, previous_word(b, e.pos), e.pos, true)
-    } else if alt(k, 'd') { cut(e, e.pos, next_word(b, e.pos), true) }
+        cut(e, word_edge(e, true, null), e.pos, true)
+    } else if alt(k, 'd') { cut(e, e.pos, word_edge(e, false, null), true) }
     else if code == key.BACKSPACE { cut(e, uni.previous(b.data, e.pos), e.pos, false) }
     else if code == key.DELETE || ctrl(k, 'd') {
         if e.pos < b.len { cut(e, e.pos, e.pos + uni.glyph(b.data + e.pos, b.len - e.pos).bytes, false) }

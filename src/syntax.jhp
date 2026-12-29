@@ -458,6 +458,53 @@ pub fn parse(a: *Arena, s: *u8) -> *Parse {
     p
 }
 
+fn edit_word_end(a: *Arena, s: *u8, start: i64) -> i64 {
+    // Most arguments need no parser allocations. Defer to the same word
+    // reader as execution when any quoting or expansion might be involved.
+    var at = start
+    while s[at] != 0 && !needs_quote(s[at]) { at += 1 }
+    if s[at] == 0 || space(s[at]) || operator(s[at]) { return at }
+    var p = zeroed(Parse)
+    p.a = a
+    p.s = s
+    p.pos = start
+    var w = zeroed(Word)
+    word(&p, &w)
+    at = p.pos
+    // An unfinished quote consumes the rest of the draft. For an
+    // error inside a word, resume at the next separator.
+    if p.error != null {
+        while s[at] != 0 && !space(s[at]) && !operator(s[at]) { at += 1 }
+    }
+    at
+}
+
+// Walk editor words without expanding them. Start at the beginning so a
+// cursor inside a quote or substitution sees the same word in either
+// direction. Operators remain separate even without surrounding spaces.
+pub fn word_edge(a: *Arena, s: *u8, cursor: i64, back: bool) -> i64 {
+    var at = 0
+    var previous = 0
+    var comment = false
+    while s[at] != 0 {
+        if back && at >= cursor { break }
+        if space(s[at]) {
+            if s[at] == '\n' { comment = false }
+            at += 1
+            continue
+        }
+        previous = at
+        if s[at] == '#' { comment = true }
+        if comment {
+            while s[at] != 0 && !space(s[at]) { at += 1 }
+        } else if operator(s[at]) {
+            while operator(s[at]) { at += 1 }
+        } else { at = edit_word_end(a, s, at) }
+        if !back && at > cursor { break }
+    }
+    if back { previous } else { at }
+}
+
 pub fn diagnostic(p: *Parse) -> *u8 {
     var line = p.previous_lines + 1
     var start = 0

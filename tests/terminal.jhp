@@ -76,6 +76,75 @@ pub fn test_files(ctx: *Context) {
     }
 }
 
+// Cut and restore whole quoted arguments, including paths escaped by Tab.
+pub fn test_word_cut(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        write(ctx, "report one.txt", "ok")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo rep\t\x17new", "new\n")
+        sends(s, "echo old report\\ one.txt\x17next", "old next\n")
+        sends(s, "echo '한 글'\x17new \x19", "new 한 글\n")
+        sends(s, "echo \"a b\"c\x17\x1f", "a bc\n")
+        sends(s, "echo before 'partial name\x17after", "before after\n")
+        sends(s, "echo before \"partial name\x17after", "before after\n")
+        sends(s, "echo before '👩‍💻 한 글'\x1b\x7fafter", "before after\n")
+        sends(s, "echo A ́bc\x17!", "A!\n")
+        quit(s, 0)
+    }
+}
+
+// Move and cut in both directions across escaped spaces, quotes and embedded newlines.
+pub fn test_word_motion(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo before '두 단어' after\x1bb\x1bbX-", "before X-두 단어 after\n")
+        sends(s, "echo before \"quoted path\" tail\x01\x1bf\x1bf\x1bf!", "before quoted path! tail\n")
+        sends(s, "echo 'two words' ok\x01\x1bf\x1bd", "ok\n")
+        sends(s, "echo one\\ two three\x1b[1;5D\x1b[1;5DX-", "X-one two three\n")
+        sends(s, "echo 'a b' c\x01\x1b[1;5C\x1b[1;5C!", "a b! c\n")
+        sends(s, "\x1b[200~echo before '한\n글' after\x1b[201~\x1bb\x1bb\x1bdnew", "before new after\n")
+        quit(s, 0)
+    }
+}
+
+// Take a complete argument from a suggestion, including a quote already started in the draft.
+pub fn test_word_suggestion(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo file a\\ b\\ c.txt next", "file a b c.txt next\n")
+        sends(s, "echo file \x1bf", "file a b c.txt\n")
+        sends(s, "echo title '한 글 파일' tail", "title 한 글 파일 tail\n")
+        sends(s, "echo title '한\x1bf", "title 한 글 파일\n")
+        sends(s, "echo color \"deep blue\" !", "color deep blue !\n")
+        sends(s, "echo color\x1bf", "color deep blue\n")
+        sends(s, "echo query '한 글'", "query 한 글\n")
+        sends(s, "echo query latest", "query latest\n")
+        sends(s, "\x12echo query '한 missing\x17\r", "query 한 글\n")
+        quit(s, 0)
+    }
+}
+
+// Keep operators separate and inspect nested substitutions without running them.
+pub fn test_word_syntax(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo output|cat\x17cat", "output\n")
+        sends(s, "echo saved>old\\ path\x17new", "")
+        expect_equal(read(ctx, "new"), "saved\n")
+        sends(s, "echo keep $(echo $(echo marker) >probe)\x17ok", "keep ok\n")
+        expect(!exists(ctx, "probe"))
+        sends(s, "echo keep ${unset_var:-two words}\x17ok", "keep ok\n")
+        sends(s, "echo keep $((1 + 2))\x17ok", "keep ok\n")
+        sends(s, "\x1b[200~echo first # 'comment\necho next '한 글'\x1b[201~\x17ok", "first\nnext ok\n")
+        sends(s, "echo keep \x60old\x17new", "keep new\n")
+        quit(s, 0)
+    }
+}
+
 // Complete built-in project, package and tool commands without invoking them.
 pub fn test_tools(ctx: *Context) {
     for exe in binaries(ctx) {
