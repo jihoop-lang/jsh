@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/folio
-          ref: f0af27a34b651ed02f65387200f4c35fd5fdc1ec # Folio for Jihoop 0.26.0
+          ref: 1116df6cdfcc2303c5f224e62e6d4848f10b2068 # Folio 0.5.0
           path: out/folio
           persist-credentials: false
       - uses: jihoop-lang/jihoop@c324885cd4a7c24cde647176a4fc7e0cfead4eea # Jihoop 0.26.0

@@ -36,8 +36,11 @@ search, localization, themes and accessibility. Set
 
 ## Assets
 
-The pixel rabbit and the local font files are shared with the
+The pixel rabbit comes from the
 [Jihoop site](https://github.com/jihoop-lang/jihoop/tree/ab5fba7433a71079afdba776ef33422f8f03f7e3/site/public/assets).
-The rabbit is covered by Apache-2.0. Inter, Space Grotesk and JetBrains Mono
-include their own licenses in [public/assets](public/assets). The nighttime
-landscape was generated for this project with OpenAI image generation.
+The rabbit is covered by Apache-2.0. The nighttime landscape was generated
+for this project with OpenAI image generation.
+
+Folio bundles [Jihoop Gori and Gori Mono](https://github.com/jihoop-lang/fonts)
+for text and code. The published site includes their SIL Open Font License
+at `folio/gori/OFL.txt`.

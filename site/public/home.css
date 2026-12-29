@@ -31,7 +31,7 @@ pre, kbd, textarea, code { font: 1em/1.7 var(--mono); font-variant-ligatures: no
 header.wrap { width: 100%; padding-inline: max(6%, calc((100% - 74rem)/2)); background: var(--sky) }
 .bar, nav, .tools, .tools a, .brand, .button, .actions, .eyebrow, .code-bar, .guide, .code-bar button, .links, .links a, footer { display: flex; align-items: center }
 .bar { height: 5.35rem; gap: clamp(2rem, 5vw, 5rem); font-size: .96rem; font-weight: 550 }
-.brand { gap: .65rem; font: 700 2.1rem/1 var(--display); letter-spacing: -.06em }
+.brand { gap: .65rem; font: 700 2.1rem/1 var(--display); letter-spacing: -.03em }
 .brand img { image-rendering: pixelated }
 nav, .tools, footer { color: #d2d8ee }
 nav { gap: clamp(1.1rem, 2.5vw, 2.3rem) }
@@ -55,9 +55,9 @@ nav { gap: clamp(1.1rem, 2.5vw, 2.3rem) }
 .eyebrow { gap: .55rem; margin-bottom: 1.1rem; color: var(--mint); font: 600 .94rem var(--mono) }
 .eyebrow svg { stroke-width: 2.5; width: 1.35em; height: 1.35em }
 .eyebrow span { font-size: .81em; padding: .13rem .45rem; border-radius: .4rem; background: #182947 }
-h1 { font: 700 clamp(3.15rem, 5.55vw, 4.8rem)/1.01 var(--display); letter-spacing: -.07em }
+h1 { font: 700 clamp(3.15rem, 5.55vw, 4.8rem)/1.01 var(--display); letter-spacing: -.03em }
 h1 em { color: var(--mint); font-style: normal }
-:lang(ko) h1 { font-size: clamp(2.7rem, 4.55vw, 4rem); letter-spacing: -.062em; line-height: 1.17 }
+:lang(ko) h1 { font-size: clamp(2.7rem, 4.55vw, 4rem); line-height: 1.17 }
 .summary { color: #c4cde7; max-width: 37rem; margin: 1.5rem auto 1.95rem; font-size: clamp(1.02rem, 1.35vw, 1.17rem); line-height: 1.65; letter-spacing: -.012em; text-wrap: pretty }
 :lang(ko) .summary { max-width: 31rem; letter-spacing: -.03em }
 .actions { gap: .85rem }
