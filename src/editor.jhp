@@ -52,6 +52,18 @@ fn replace(e: *Editor, s: *u8, pos: i64) {
     e.pos = pos
 }
 
+// An edit can join the text on both sides of the cursor. Recheck the
+// preceding two glyphs because a trailing emoji joiner, separate in the
+// prefix, can now connect its base to the first character of the suffix.
+fn edit_cursor(b: *Buffer, pos: i64) -> i64 {
+    if pos <= 0 || pos >= b.len || b.data[pos] < 128 { return pos }
+    var i = pos
+    while i > 0 && (b.data[i] & 0xc0) == 0x80 { i -= 1 }
+    i = uni.previous(b.data, uni.previous(b.data, i))
+    while i < pos { i += uni.glyph(b.data + i, b.len - i).bytes }
+    i
+}
+
 fn cut(e: *Editor, start: i64, end: i64, save: bool) {
     if end <= start { return }
     snapshot(e)
@@ -62,7 +74,7 @@ fn cut(e: *Editor, start: i64, end: i64, save: bool) {
     }
     copy_bytes(b.data + start, b.data + end, b.len - end)
     b.len -= end - start
-    e.pos = start
+    e.pos = edit_cursor(b, start)
 }
 
 fn type_text(e: *Editor, s: *u8, n: i64) {
@@ -78,7 +90,7 @@ fn type_text(e: *Editor, s: *u8, n: i64) {
     }
     copy_bytes(b.data + e.pos, s, n)
     b.len += n
-    e.pos += n
+    e.pos = edit_cursor(b, e.pos + n)
 }
 
 fn previous_word(b: *Buffer, pos: i64) -> i64 {
@@ -152,8 +164,9 @@ fn choose(e: *Editor, delta: i64) {
     append(b, m.original, m.start)
     add(b, c.value)
     if space_after { push(b, ' ') }
-    e.pos = b.len
+    let pos = b.len
     add(b, tail)
+    e.pos = edit_cursor(b, pos)
 }
 
 fn page(e: *Editor, back: bool) {
