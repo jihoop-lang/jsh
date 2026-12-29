@@ -81,19 +81,29 @@ pub fn job_codes(j: *Job, a: *Arena, failures_only: bool) -> *u8 {
 }
 
 pub fn parameter(sh: *Shell, a: *Arena, key: *u8) -> *u8 {
+    let value = lookup_parameter(sh, a, key)
+    if value == null { "" } else { value }
+}
+
+// Keep a missing parameter distinct from a value that is present but empty.
+pub fn lookup_parameter(sh: *Shell, a: *Arena, key: *u8) -> *u8 {
     if equal(key, "?") { return decimal(a, sh.status) }
     if equal(key, "$") { return decimal(a, sh.pid) }
     if equal(key, "!") {
-        if sh.background == 0 { return "" }
+        if sh.background == 0 { return null }
         return decimal(a, sh.background)
     }
     if equal(key, "#") { return decimal(a, sh.argc - 1) }
-    if equal(key, "@") || equal(key, "*") { return words(a, sh.argv + 1, sh.argc - 1) }
+    if equal(key, "@") || equal(key, "*") {
+        if sh.argc <= 1 { return null }
+        return words(a, sh.argv + 1, sh.argc - 1)
+    }
     if equal(key, "PIPESTATUS") { return stage_codes(sh, a, false) }
     if digit(key[0]) {
         let n = natural(key)
-        if n < 0 || n >= sh.argc { return "" }
+        if n < 0 || n >= sh.argc { return null }
         return sh.argv[n]
     }
-    variable(sh, key)
+    let binding = env.lookup(&sh.vars, key)
+    if binding == null { null } else { binding.value }
 }

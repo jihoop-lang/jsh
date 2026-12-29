@@ -31,7 +31,8 @@ fn capture(p: *Plan, t: *syn.Part) -> *u8 {
 }
 
 fn variable_text(p: *Plan, t: *syn.Part) -> *u8 {
-    let value = parameter(p.sh, p.a, t.text)
+    let raw = lookup_parameter(p.sh, p.a, t.text)
+    let value = if raw == null { "" } else { raw }
     if t.kind == syn.LENGTH {
         let n = length(value)
         var i = 0
@@ -43,7 +44,9 @@ fn variable_text(p: *Plan, t: *syn.Part) -> *u8 {
         return decimal(p.a, count)
     }
     if t.fallback == null { return value }
-    if (value[0] == 0) == (t.action == '+') { return value }
+    let missing = raw == null || (t.check_empty && value[0] == 0)
+    let use_word = if t.action == '+' { !missing } else { missing }
+    if !use_word { return value }
     // An unused fallback may contain a command substitution.
     var fields = zeroed(Strings)
     expand(p, t.fallback, &fields, false)

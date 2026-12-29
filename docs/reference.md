@@ -61,6 +61,9 @@ unset tag
 | Form | Meaning |
 | --- | --- |
 | `$name` or `${name}` | Value, or an empty string if missing |
+| `${name-word}` | Substitute word only if unset |
+| `${name+word}` | Substitute word if set, even when empty |
+| `${name?message}` | Fail expansion only if unset |
 | `${name:-word}` | Substitute word if unset or empty |
 | `${name:+word}` | Substitute word only if nonempty |
 | `${name:?message}` | Fail expansion if unset or empty |
@@ -70,6 +73,22 @@ unset tag
 | `$$`, `$!` | Shell PID and last background pipeline’s final PID |
 | `$?`, `$PIPESTATUS` | Last status and space-separated pipeline codes |
 | `$(command)`, `$((expression))` | Capture output or compute an integer |
+
+Use a colon to treat an empty value as missing. For example, this prints
+`<> <fallback>` and then `<fallback> <fallback>`.
+
+```jsh
+tag=
+echo "<${tag-fallback}> <${tag:-fallback}>"
+unset tag
+echo "<${tag-fallback}> <${tag:-fallback}>"
+```
+
+An empty argument still counts as supplied, so `${1-default}` preserves
+an explicit `""`. These tests treat `$@` and `$*` as unset when there are
+no positional arguments, and `$!` as unset until a background job starts.
+jsh parses the whole expression but evaluates substitutions in a default,
+alternate or error message only when it uses that word.
 
 ## Patterns and operators
 

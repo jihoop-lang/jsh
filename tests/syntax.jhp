@@ -44,6 +44,12 @@ pub fn test_variable(ctx: *Context) {
         "", includes("syntax"))
 }
 
+// Parse even an unused alternate before allowing earlier commands to run.
+pub fn test_parameter_word(ctx: *Context) {
+    sample(ctx, Syntax, `echo ${missing+$(echo unfinished)`, "", 2,
+        "", includes("expected '}'"))
+}
+
 // Unclosed command substitution.
 pub fn test_command(ctx: *Context) {
     sample(ctx, Syntax, "echo $(echo", "", 2,
