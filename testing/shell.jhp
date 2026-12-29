@@ -2,7 +2,7 @@
 // private working directory and an empty home for each optimization.
 import std.task { Context, jihoop, run, write, clear_env, set_env, cd }
 import std.testing { expect, expect_input, Match, exact }
-import std.string { to_c }
+import std.string { from_c, to_c }
 import std.path { base }
 import libjihoop.platform { os_file_info }
 
@@ -23,7 +23,7 @@ pub fn binaries(ctx: *Context) -> [2]str {
 }
 
 pub fn shell(ctx: *Context, exe: str) -> str {
-    let name = str(base(to_c(ctx.mem, exe)))
+    let name = str(from_c(base(to_c(ctx.mem, exe))))
     let home = format(ctx.mem, f"{ctx.tmp}/{name}")
     clear_env(ctx)
     set_env(ctx, "HOME", home)

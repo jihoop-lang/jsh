@@ -45,6 +45,8 @@ Type `git commit ` including the space to see up to six suggestions below the li
 | `jihoop add demo pa` | `path` |
 | `jihoop add demo git example.git br` | `branch` |
 | `jihoop ch` | `check` |
+| `jihoop check --sta` | `--static-safety` |
+| `jihoop run --ver` | `--verified` |
 | `jihoop check --deny-trust nlin` | `nlinarith` |
 | `jihoop learn --ko ch` | `challenge` |
 | `jihoop learn 1 --sou` | `--source` |
@@ -63,7 +65,8 @@ Type `git commit ` including the space to see up to six suggestions below the li
 
 With `jihoop -C project run src/ma`, Tab looks in `project/src` and inserts a path such as `src/main.jhp`. Redirections like `>log` still use the shell's working directory. This also works through `alias jc='jihoop -C project'`. After `jihoop add demo path `, `jihoop update demo --local ` or `jihoop fetch --local demo `, Tab offers directories only.
 
-The list includes the debugging and test report options in Jihoop 0.21.0.
+Jihoop 0.26.0 checks bounds and integer division at compile time by default.
+For WebAssembly, `--static-safety` also requires a stack bound.
 With `jihoop build -g` and `jihoop cc -g`, Linux executables and WASI
 modules include function names and source lines. Type
 `jihoop build -g --target wa` and press **Tab** to complete `wasm32`.

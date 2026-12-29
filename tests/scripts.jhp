@@ -1,6 +1,6 @@
 import std.task { Context, run, write, set_env, getenv }
 import std.testing { expect, expect_command, expect_input, exact, includes }
-import std.string { to_c }
+import std.string { from_c, to_c }
 import std.path { dir }
 import "../testing/config.jhp" { example, filter }
 import "../testing/shell.jhp" { shell, binaries, exists }
@@ -39,6 +39,26 @@ fn main(argc: i64, argv: **u8) -> i64 {
     }
 }
 
+// Reject an unproved index before launching the script even when argc fits.
+pub fn test_bounds(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        write(ctx, "unproved.jhp", `fn main(argc: i64) -> i64 {
+    let values = [0, 42]
+    values[argc]
+}`)
+        expect_command(ctx, [exe, "-n", "unproved.jhp"], 1, exact(""), includes("JH1013"))
+        expect_command(ctx, [exe, "unproved.jhp"], 1, exact(""), includes("JH1013"))
+        write(ctx, "bounded.jhp", `fn main(argc: i64) -> i64 {
+    let values = [0, 42]
+    if argc < 0 || argc >= values.len { return 2 }
+    values[argc]
+}`)
+        expect_command(ctx, [exe, "bounded.jhp"], 42, exact(""), exact(""))
+        expect_command(ctx, [exe, "bounded.jhp", "extra"], 2, exact(""), exact(""))
+    }
+}
+
 // Reject a malformed script in both checking and sourcing modes.
 pub fn test_invalid(ctx: *Context) {
     for exe in binaries(ctx) {
@@ -57,8 +77,10 @@ import std.arena { release }
 import std.task { context }
 fn main(argc: i64, argv: **u8) {
     let ctx = context(argc, argv)
+    let args = ctx.args
+    if args.len != 1 { release(ctx.mem); return }
     jsh.alias("hello", "echo hi")
-    jsh.export_var("VALUE", ctx.args[0])
+    jsh.export_var("VALUE", args[0])
     jsh.chdir("bin")
     jsh.pipefail(true)
     release(ctx.mem)
@@ -82,9 +104,10 @@ pub fn test_register(ctx: *Context) {
         write(ctx, "register.jhp", `import "jsh.jhp" as jsh
 import std.arena { arena, release }
 import std.path { cwd }
+import std.string { from_c }
 fn main() {
     let mem = arena()
-    let here = str(cwd(mem))
+    let here = str(from_c(cwd(mem)))
     jsh.command("setup", format(mem, f"{here}/setup.jhp"))
     release(mem)
 }`)
@@ -114,7 +137,7 @@ pub fn test_filter(ctx: *Context) {
     for exe in binaries(ctx) {
         prepare(ctx, exe)
         set_env(ctx, "JIHOOP", "")
-        let bin = str(dir(ctx.mem, to_c(ctx.mem, ctx.compiler)))
+        let bin = str(from_c(dir(ctx.mem, to_c(ctx.mem, ctx.compiler))))
         set_env(ctx, "PATH", format(ctx.mem, f"{bin}:/usr/bin:/bin"))
         filter(ctx)
         expect_input(ctx, [exe, "count words.jhp"], "one two\nthree\n", 0, exact("2\n1\n"), exact(""))

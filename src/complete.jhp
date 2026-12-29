@@ -629,7 +629,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     if jihoop && (equal(sub, "doc") || help) && (count == 2 || (count == 3 && equal(prev, "--ko"))) {
         if help { jihoop_commands(m, q) }
         if count == 2 { ordered(m, q, "--ko", "language", 9300) }
-        ordered(m, q, "start language kernel cubical tactics api std compiler modules project packages script testing tasks tools symbolic memory heap structural separation pcc hit families w-types nested inductive c targets optimization benchmarks bootstrap releases", "manual", 9200)
+        ordered(m, q, "start language kernel cubical tactics api std compiler modules project packages script testing tasks tools safety symbolic memory heap structural separation pcc hit families w-types nested inductive c targets optimization benchmarks bootstrap releases", "manual", 9200)
         return m
     }
     if jihoop && (equal(prev, "-e") || (count == 2 && equal(sub, "-c"))) { return m }

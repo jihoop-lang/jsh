@@ -7,8 +7,9 @@ import std.io { put }
 
 fn change_project(ctx: *Context) -> i64 {
     let root = jsh.projects(ctx)
-    let name: str = if ctx.args.len == 0 { "" } else { ctx.args[0] }
-    if ctx.args.len > 1 || contains(name, "/") || name == ".." || name == "." {
+    let args = ctx.args
+    let name: str = if args.len > 0 { args[0] } else { "" }
+    if args.len > 1 || contains(name, "/") || name == ".." || name == "." {
         put(2, "usage: jp [project]\n")
         return 2
     }

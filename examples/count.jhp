@@ -2,6 +2,7 @@
 // Count words on each input line, including the final line without LF.
 import std.input { read_line, Ok, Err, EndOfInput }
 import std.arena { arena, release, reset_arena }
+import std.string { from_c }
 import std.text { words }
 
 fn main() -> i64 {
@@ -12,7 +13,7 @@ fn main() -> i64 {
         match read_line(mem) {
             Ok(line) => {
                 var n = 0
-                for part in words(str(line)) { n += 1 }
+                for part in words(str(from_c(line))) { n += 1 }
                 println(n)
             }
             Err(reason) => {

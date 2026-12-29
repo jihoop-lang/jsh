@@ -52,15 +52,23 @@ test "$actual" = "$raw" && echo restored
 // Leave every visible byte (including spaces and newlines) in place.
 fn plain(s: *Session, bytes: str) -> str {
     let b = buffer(s.ctx.mem)
-    var i = 0
-    while i < bytes.len {
-        if bytes[i] == 27 && i + 1 < bytes.len && bytes[i + 1] == '[' {
-            var j = i + 2
-            while j < bytes.len && bytes[j] >= 32 && bytes[j] <= 63 { j += 1 }
-            if j < bytes.len && bytes[j] >= 64 && bytes[j] <= 126 { i = j + 1; continue }
+    var skip = 0
+    for i, ch in bytes {
+        if i < skip { continue }
+        if ch == 27 && i + 1 < bytes.len && bytes[i + 1] == '[' {
+            let seq = bytes[i..]
+            var j = 2
+            while j < seq.len {
+                let byte = seq[j]
+                if byte < 32 || byte > 63 { break }
+                j += 1
+            }
+            if j < seq.len {
+                let final = seq[j]
+                if final >= 64 && final <= 126 { skip = i + j + 1; continue }
+            }
         }
-        if bytes[i] != '\r' { push(b, bytes[i] as i64) }
-        i += 1
+        if ch != '\r' { push(b, ch as i64) }
     }
     str(view(b))
 }
