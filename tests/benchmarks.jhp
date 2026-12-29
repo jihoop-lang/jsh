@@ -1,0 +1,51 @@
+import std.process { resolve }
+import std.string { to_c }
+import std.task { Context, capture, cd, entries, getenv, jihoop, run, set_env }
+import std.testing { expect, expect_command, expect_equal, exact, includes }
+import std.text { contains, lines, starts_with }
+import "../testing/shell.jhp" { binary }
+
+fn driver(ctx: *Context) -> str {
+    let path = format(ctx.mem, f"{ctx.tmp}/bench")
+    jihoop(ctx, ["build", "--offline", ctx.opt, "testing/bench.jhp", "-o", path])
+    path
+}
+
+// Reject missing and out-of-range sample counts before launching a shell.
+pub fn test_options(ctx: *Context) {
+    let bench = driver(ctx)
+    expect_command(ctx, [bench, "--runs"], 1, exact(""), includes("unknown or incomplete option"))
+    let range = includes("use between 5 and 1000000 runs")
+    expect_command(ctx, [bench, "--runs", "4"], 1, exact(""), range)
+    expect_command(ctx, [bench, "--runs=1000001"], 1, exact(""), range)
+    expect_command(ctx, [bench, "--no-tty", "--help"], 0, includes("jihoop build bench"), exact(""))
+}
+
+// Skip unavailable shells, report each noninteractive workload and remove the temporary home.
+pub fn test_selection(ctx: *Context) {
+    let bench = driver(ctx)
+    let shell = binary(ctx, "-O3")
+    cd(ctx, ctx.tmp)
+    run(ctx, ["mkdir", "bin", "out"])
+    run(ctx, ["ln", "-s", shell, "out/jsh-optimized"])
+    let search = to_c(ctx.mem, getenv(ctx, "PATH"))
+    let cwd = to_c(ctx.mem, ctx.tmp)
+    for tool in ["mktemp", "tr", "cat", "rm"] {
+        let exe = resolve(ctx.mem, cwd, search, to_c(ctx.mem, tool))
+        expect(exe != null)
+        run(ctx, ["ln", "-s", str(exe), format(ctx.mem, f"bin/{tool}")])
+    }
+    set_env(ctx, "PATH", format(ctx.mem, f"{ctx.tmp}/bin"))
+    set_env(ctx, "JIHOOP_ROOT", ctx.tmp)
+    let text = capture(ctx, [bench, "--runs=5", "--no-tty"])
+    expect(contains(text, "5 runs per case"))
+    expect(!contains(text, "interactive echo"))
+    var rows = 0
+    for line in lines(text) {
+        if !contains(line, "  median ") { continue }
+        expect(starts_with(line, "  jsh  median ") && contains(line, "  p95 "))
+        rows += 1
+    }
+    expect_equal(rows, 3)
+    expect_equal(entries(ctx, "out").len, 1)
+}

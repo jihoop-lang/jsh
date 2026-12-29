@@ -2,6 +2,8 @@
 pub import "package.jhp" as package
 // Linux and Apple Silicon shell binaries.
 pub import "platforms.jhp" as platforms
+// Benchmark argument validation and available shells.
+pub import "benchmarks.jhp" as benchmarks
 // Shell flags and standard input.
 pub import "cli.jhp" as cli
 // Exit status, arithmetic, parameters and quoting.

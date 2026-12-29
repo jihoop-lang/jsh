@@ -4,8 +4,8 @@ import "@tui/testing/pty.jhp" as pty
 import std.arena { arena, release, buffer }
 import std.input { parse_int, Ok, Err }
 import std.process { resolve }
-import std.slice { get, clone }
-import std.option { Some, None }
+import std.slice { swap, clone }
+import std.option { Option, Some, None }
 import std.sort { by }
 import std.string { to_c, append, view }
 import std.task { Context, context, getenv, set_env, clear_env, output, capture, run, cd }
@@ -24,30 +24,32 @@ fn count(text: str) -> i64 {
     }
 }
 
-fn register(ctx: *Context, shells: *vec.Vec(Shell), name: str, words: []str) {
+fn candidate(ctx: *Context, name: str, words: []str) -> Option(Shell) {
     let path = to_c(ctx.mem, getenv(ctx, "PATH"))
     let exe = resolve(ctx.mem, to_c(ctx.mem, ctx.root), path, to_c(ctx.mem, words[0]))
     if exe == null {
         if name == "jsh" { fail("build the optimized jsh before running benchmarks") }
-        return
+        return None
     }
     let args = clone(str, ctx.mem, words)
     args[0] = str(exe)
     for line in lines(capture(ctx, [str(exe), "--version"])) { println(line); break }
-    vec.push(shells, Shell { name, words: args, samples: vec.new(i64, ctx.mem) })
+    Some(Shell { name, words: args, samples: vec.new(i64, ctx.mem) })
 }
 
-fn shuffle(order: [var]Shell, seed: *i64) {
+fn next_seed(seed: i64) -> Fin(2147483647) {
+    let next = 48271 * (seed % 2147483647) % 2147483647
+    if next < 0 { next + 2147483647 } else { next }
+}
+
+fn shuffle(order: [var]Option(Shell), seed: i64) -> i64 {
+    var state = seed
     for taken in 1..order.len {
         let end = order.len - taken
-        *seed = 48271 * *seed % 2147483647
-        let j = *seed % (end + 1)
-        if j < 0 || j > end { fail("invalid shuffle index"); return }
-        // Keep both indices in scope until swap can use caller-proved slice bounds.
-        let old = order[end]
-        order[end] = order[j]
-        order[j] = old
+        state = next_seed(state)
+        swap(order, end, state % (end + 1))
     }
+    state
 }
 
 // Start the clock after preparing the PTY and stop before child cleanup.
@@ -98,20 +100,40 @@ fn ms(ctx: *Context, ns: i64) -> str {
     format(ctx.mem, f"{whole}.{zeros}{fraction}")
 }
 
-fn sample_at(times: []i64, index: i64) -> i64 {
-    match get(times, index) {
-        Some(value) => value
-        None => { fail("missing benchmark sample"); 0 }
-    }
+fn middle(n: i64) -> Fin(n) requires n > 0 = n / 2
+
+// The nearest rank is ceil(0.95 * n). Index from the top to avoid a product.
+fn percentile95(n: i64) -> Fin(n) requires n > 0 = n - 1 - n / 20
+
+fn trial(ctx: *Context, shell: Shell, job: Workload, pass: i64) {
+    var sample = *ctx
+    sample.mem = arena()
+    let ns = measure(&sample, shell, job)
+    release(sample.mem)
+    if pass >= 5 { vec.push(shell.samples, ns) }
+}
+
+fn report(ctx: *Context, shell: Shell, runs: i64) {
+    let times = vec.view(shell.samples)
+    let n = times.len
+    if n <= 0 || n != runs { fail("unexpected benchmark sample count") }
+    by(times, fn(a, b) => a < b)
+    let mid = middle(n)
+    let median = ms(ctx, (times[n - 1 - mid] + times[mid]) / 2)
+    let p95 = ms(ctx, times[percentile95(n)])
+    println(f"  {shell.name}  median {median}  p95 {p95}")
+    vec.clear(shell.samples)
 }
 
 fn benchmark(ctx: *Context, runs: i64, use_tty: bool) {
-    let shells = vec.new(Shell, ctx.mem)
-    register(ctx, shells, "jsh", ["out/jsh-optimized", "--no-config", "--private"])
-    register(ctx, shells, "zsh", ["zsh", "-f"])
-    register(ctx, shells, "fish", ["fish", "-N"])
-    register(ctx, shells, "bash", ["bash", "--noprofile", "--norc"])
-    let order = clone(Shell, ctx.mem, vec.view(shells))
+    // Keep one slot per candidate so the seeded order is independent of PATH.
+    let shells = [
+        candidate(ctx, "jsh", ["out/jsh-optimized", "--no-config", "--private"]),
+        candidate(ctx, "zsh", ["zsh", "-f"]),
+        candidate(ctx, "fish", ["fish", "-N"]),
+        candidate(ctx, "bash", ["bash", "--noprofile", "--norc"]),
+    ]
+    var order = shells
     var seed = 42
     let builtins = repeat(ctx.mem, "true; ", 200)
     let jobs = [
@@ -124,24 +146,14 @@ fn benchmark(ctx: *Context, runs: i64, use_tty: bool) {
     for job in jobs {
         if !use_tty && job.source == "" { continue }
         for pass in 0..runs + 5 {
-            shuffle(order, &seed)
-            for shell in order {
-                var sample = *ctx
-                sample.mem = arena()
-                let ns = measure(&sample, shell, job)
-                release(sample.mem)
-                if pass >= 5 { vec.push(shell.samples, ns) }
+            seed = shuffle(order[..], seed)
+            for entry in order {
+                match entry { Some(shell) => trial(ctx, shell, job, pass), None => {} }
             }
         }
         println(job.label)
-        for shell in vec.view(shells) {
-            let times = vec.view(shell.samples)
-            by(times, fn(a, b) => a < b)
-            expect_equal(times.len, runs)
-            let median = ms(ctx, (sample_at(times, (runs - 1) / 2) + sample_at(times, runs / 2)) / 2)
-            let p95 = ms(ctx, sample_at(times, (95 * runs - 1) / 100))
-            println(f"  {shell.name}  median {median}  p95 {p95}")
-            vec.clear(shell.samples)
+        for entry in shells {
+            match entry { Some(shell) => report(ctx, shell, runs), None => {} }
         }
     }
 }
