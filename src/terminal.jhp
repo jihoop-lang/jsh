@@ -43,10 +43,13 @@ pub fn open(t: *Terminal, a: *Arena) -> bool {
     true
 }
 
-pub fn close(t: *Terminal) {
+// Bytes already waiting here arrived before CR-to-LF conversion resumed.
+pub fn close(t: *Terminal) -> bool {
     put(2, "\x1b[?2004l\x1b[?25h")
+    let pending = ready()
     tty.restore(&t.saved)
     sys.unwatch(&t.watch)
+    pending
 }
 
 // Read only as far as the current key. Input immediately following

@@ -397,6 +397,107 @@ pub fn test_paste(ctx: *Context) {
     }
 }
 
+// A single terminal write may contain two answers and the next command.
+pub fn test_read_typeahead(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        keys(s, "read a; read -r b; echo \"$a\" >first; echo \"$b\" >second\r한 글\r별\\하나\recho next\r")
+        closed(s)
+        prompt(s)
+        closed(s)
+        expect_equal(prompt(s).output, "next\n")
+        expect_equal(read(ctx, "first"), "한 글\n")
+        expect_equal(read(ctx, "second"), "별\\하나\n")
+        keys(s, "read answer; echo \"[$answer]\"\r\r")
+        closed(s)
+        expect_equal(prompt(s).output, "[]\n")
+        // A redirection changes the input source even in an interactive shell.
+        write(ctx, "mixed", "first\rsecond\\value\n")
+        sends(s, "read -p 'Hidden? ' value <mixed; echo \"$value\" >copy", "")
+        expect_equal(read(ctx, "copy"), "first\rsecond\\value\n")
+        quit(s, 0)
+    }
+}
+
+// Prompt once on stderr, accept Korean input and return to the editor after Ctrl-C.
+pub fn test_read_prompt(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        keys(s, "read -r -p '이름? ' answer; echo \"$answer\" >answer\r")
+        closed(s)
+        until(s, "이름? ")
+        keys(s, "한 글\\둘\r")
+        prompt(s)
+        expect_equal(read(ctx, "answer"), "한 글\\둘\n")
+        keys(s, "read -p 'Again? ' -r answer 2>question; echo \"$answer\"\r둘째\r")
+        closed(s)
+        expect_equal(prompt(s).output, "둘째\n")
+        expect_equal(read(ctx, "question"), "Again? ")
+        keys(s, "read -p 'Cancel? ' answer; echo unexpected\r")
+        closed(s)
+        until(s, "Cancel? ")
+        keys(s, "\x03")
+        let interrupted = prompt(s)
+        expect(!contains(interrupted.output, "unexpected") && contains(interrupted.screen, "[130]"))
+        sends(s, "echo \"$answer\"", "둘째\n")
+        quit(s, 0)
+    }
+}
+
+// Ctrl-V can quote a literal Return after the terminal is back in line mode.
+pub fn test_read_literal(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        keys(s, "read -r -p 'Literal? ' value; echo \"$value\" >literal\r")
+        closed(s)
+        until(s, "Literal? ")
+        keys(s, "one\x16\rtwo\r")
+        prompt(s)
+        expect_equal(read(ctx, "literal"), "one\rtwo\n")
+        // A second read must not inherit the first answer's raw mode.
+        keys(s, "read one; read -r -p 'Second? ' two; echo \"$one $two\" >pair\rfirst\r")
+        closed(s)
+        until(s, "Second? ")
+        keys(s, "next\x16\rpart\r")
+        prompt(s)
+        expect_equal(read(ctx, "pair"), "first next\rpart\n")
+        quit(s, 0)
+    }
+}
+
+// A command string can ask for input without opening the interactive editor.
+pub fn test_read_command(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = setup(ctx, exe)
+        let cmd = `read -p 'Name? ' answer && echo "$answer" >answer`
+        let child = tty.open(ctx, [exe, "-c", cmd], home, tty.Terminal, 96, 24)
+        expect_equal(tty.until(child.frames, "Name? "), "Name? ")
+        tty.send(ctx.mem, child.writer, "봄 여름\r")
+        tty.finish(child)
+        expect_equal(read(ctx, "answer"), "봄 여름\n")
+    }
+}
+
+// Offer read options and variable names, leaving the prompt text alone.
+pub fn test_read_completion(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        let flags = frame(s, "read -\t", "-p")
+        expect(contains(flags, "-r"))
+        cancel(s)
+        let question = frame(s, "read -p kee\t", "read -p kee")
+        expect(!contains(question, "keep"))
+        cancel(s)
+        frame(s, "read -r -p 'ignored' DEM\t", "DEMO")
+        sends(s, "<<< 'new value'; echo \"$DEMO\"", "new value\n")
+        quit(s, 0)
+    }
+}
+
 // Complete a newly defined function and search only failed commands.
 pub fn test_functions(ctx: *Context) {
     for exe in binaries(ctx) {

@@ -368,6 +368,7 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
 
 pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
     var e = zeroed(Editor)
+    sh.typeahead = false
     if equal(variable(sh, "TERM"), "dumb") || !term.open(&e.tty, a) { return basic(a) }
     e.sh = sh
     e.frame = arena()
@@ -425,7 +426,7 @@ pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
     }
     if request != null { git.cancel(sh, request) }
     view.draw(&e, true)
-    term.close(&e.tty)
+    sh.typeahead = term.close(&e.tty)
     release(e.frame)
     release(e.choices)
     if action == EOF {

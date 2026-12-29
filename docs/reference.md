@@ -33,7 +33,7 @@ printf 'echo piped\n' | jsh
 | `type NAME...`, `which NAME...` | Resolve an alias, builtin, function or executable |
 | `alias [NAME=COMMAND]`, `unalias NAME` | List, set or remove a single-command shortcut |
 | `echo [-n] [ARG ...]` | Join arguments with spaces and optionally omit the newline |
-| `read [-r] NAME` | Read one line from standard input |
+| `read [-r] [-p PROMPT] NAME` | Read one line and optionally [prompt at a terminal](scripts.md#ask-for-input) |
 | `set`, `export [NAME[=VALUE] ...]`, `unset NAME...` | List variables, export to children, remove |
 | `set -o pipefail`, `set +o pipefail` | Enable or disable failure propagation |
 | `why` | Explain the last foreground pipeline |

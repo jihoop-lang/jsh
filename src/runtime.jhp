@@ -1,5 +1,6 @@
 import "common.jhp" *
 import std.process as proc
+import std.terminal { is_terminal, wait_input }
 import "state.jhp" *
 pub import "catalog.jhp" *
 import "syntax.jhp" as syn

@@ -606,6 +606,12 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     }
     var configured = env.get(&sh.completions, v.name)
     if configured[0] == 0 { configured = env.get(&sh.completions, cmd) }
+    if equal(cmd, "read") && configured[0] == 0 {
+        if equal(prev, "-p") { return m }
+        if q[0] == '-' || q[0] == 0 { options(m, q, "-p -r", "option") }
+        else if !passive { variables(m, sh, q, "") }
+        return m
+    }
     if count == 1 && equal(cmd, "z") {
         if !passive { recent_dirs(m, sh, q) }
         return m

@@ -18,6 +18,7 @@ fn help() {
   mkcd DIR           create and enter a directory
   why                inspect each stage of the previous pipeline
   set -o pipefail    propagate the rightmost failure (+o to undo)
+  read -p TEXT NAME  ask on stderr when reading from a terminal
   history --here     show commands from this directory
   history --failed   find failures     z NAME          jump by name
   jobs               show jobs         fg %1 / bg %1   resume a job
@@ -119,8 +120,20 @@ fn assign(sh: *Shell, a: *Arena, cmd: *u8, arg: *u8) -> i64 {
     0
 }
 
-fn read_line(sh: *Shell, a: *Arena, key: *u8) -> i64 {
+fn read_line(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
+    var prompt: *u8 = null
+    var i = 1
+    while i < n {
+        if equal(v[i], "-r") { i += 1 }
+        else if equal(v[i], "-p") && i + 1 < n {
+            prompt = v[i + 1]
+            i += 2
+        } else { break }
+    }
+    if i + 1 != n || v[i][0] == '-' { return complain("read", "expected read [-r] [-p PROMPT] NAME") }
+    let key = v[i]
     if !valid_name(key) { return complain(key, "invalid variable name") }
+    let terminal = (sh.typeahead || prompt != null) && is_terminal(0)
     let b = buffer(a)
     var code = 0
     var w = zeroed(sys.Watch)
@@ -131,8 +144,15 @@ fn read_line(sh: *Shell, a: *Arena, key: *u8) -> i64 {
         let status = sys.watch(&w)
         if status < 0 { return failure("read", status) }
     }
+    if terminal && prompt != null && !write_all(2, prompt, length(prompt)) {
+        if watched { sys.unwatch(&w) }
+        return 1
+    }
     while true {
         if watched {
+            // Once the queue empties, a later CR can be a literal typed
+            // with Ctrl-V in line mode and belongs in the answer.
+            if terminal && sh.typeahead && wait_input(0, 0) <= 0 { sh.typeahead = false }
             let sig = sys.await_signal(&w, true)
             if sig == sys.SIGCHLD { jobs.poll(sh); continue }
             if sig != 0 {
@@ -146,7 +166,12 @@ fn read_line(sh: *Shell, a: *Arena, key: *u8) -> i64 {
         let n = os_read(0, &c, 1)
         if n == -4 { continue }
         if n <= 0 { code = 1; break }
-        if c == '\n' { break }
+        // Typeahead already queued in the raw editor bypassed the line
+        // discipline's CR-to-LF conversion. Leave files and pipes alone.
+        if c == '\n' || (c == '\r' && terminal && sh.typeahead) {
+            if terminal && sh.typeahead { sh.typeahead = wait_input(0, 0) > 0 }
+            break
+        }
         if b.len == 1048576 { code = complain("read", "line exceeds 1 MiB"); break }
         if c != 0 { push(b, c) }
     }
@@ -234,11 +259,7 @@ fn builtin(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
         if n < 2 { return complain(cmd, "expected a .jhp path") }
         return source(sh, n - 1, v + 1)
     }
-    if equal(cmd, "read") {
-        if n == 2 { return read_line(sh, a, v[1]) }
-        if n == 3 && equal(v[1], "-r") { return read_line(sh, a, v[2]) }
-        return complain(cmd, "expected read [-r] NAME")
-    }
+    if equal(cmd, "read") { return read_line(sh, a, n, v) }
     if equal(cmd, "history") { return history(sh, a, n, v) }
     if equal(cmd, "jobs") { jobs.listing(sh, a, 1, false); return 0 }
     if equal(cmd, "wait") && n == 1 { return jobs.wait_all(sh) }
