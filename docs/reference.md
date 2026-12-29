@@ -68,6 +68,8 @@ unset tag
 | `${name:+word}` | Substitute word only if nonempty |
 | `${name:?message}` | Fail expansion if unset or empty |
 | `${#name}` | Number of Unicode scalar values |
+| `${name#pattern}`, `${name##pattern}` | Remove the shortest or longest matching prefix |
+| `${name%pattern}`, `${name%%pattern}` | Remove the shortest or longest matching suffix |
 | `$0`, `$1`, `${10}`, `$#` | Invocation name, arguments and argument count |
 | `"$@"`, `"$*"` | Separate arguments as a standalone word, or one space-joined value |
 | `$$`, `$!` | Shell PID and last background pipeline’s final PID |
@@ -89,6 +91,24 @@ an explicit `""`. These tests treat `$@` and `$*` as unset when there are
 no positional arguments, and `$!` as unset until a background job starts.
 jsh parses the whole expression but evaluates substitutions in a default,
 alternate or error message only when it uses that word.
+
+### Split a path or remove an extension
+
+```jsh
+path='src/한 글/archive.tar.gz'
+file=${path##*/}
+echo "${path#*/}"    # 한 글/archive.tar.gz
+echo "${path%/*}"    # src/한 글
+echo "${file%.*}"    # archive.tar
+echo "${file%%.*}"   # archive
+```
+
+These patterns match text without reading the filesystem. A `*` can
+cross slashes and match a leading dot, `?` matches one Unicode scalar
+and `[a-z]` matches a range. Quote or escape a wildcard to match it
+literally. Text inserted by a variable or command substitution is also
+literal. If the pattern misses, the original value is kept. An unset or
+empty value skips substitutions in the pattern.
 
 ## Patterns and operators
 

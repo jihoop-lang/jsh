@@ -74,11 +74,11 @@ pub fn magic(s: *u8, mask: *u8, n: i64) -> bool {
     false
 }
 
-fn advance(s: *u8, n: i64) -> i64 { uni.scalar_bytes(uni.scalar(s, n)) }
+struct Pattern { text: *u8, mask: *u8, n: i64 }
+struct Bracket { size: i64, matches: bool }
 
-// Match a bracket expression and return the first byte after it, zero
-// for a mismatch, or -1 if the '[' has no matching ']'.
-fn charset(s: *u8, m: *u8, n: i64, c: i64) -> i64 {
+// A size of zero means the opening '[' is a literal byte.
+fn charset(s: *u8, m: *u8, n: i64, c: i64) -> Bracket {
     var i = 1
     let neg = i < n && m[i] != 0 && (s[i] == '!' || s[i] == '^')
     if neg { i += 1 }
@@ -86,7 +86,7 @@ fn charset(s: *u8, m: *u8, n: i64, c: i64) -> i64 {
     var matched = false
     while i < n {
         if i != first && s[i] == ']' && m[i] != 0 {
-            return if matched != neg { i + 1 } else { 0 }
+            return Bracket { size: i + 1, matches: matched != neg }
         }
         let low = uni.scalar(s + i, n - i)
         i += uni.scalar_bytes(low)
@@ -98,36 +98,107 @@ fn charset(s: *u8, m: *u8, n: i64, c: i64) -> i64 {
         }
         if c >= low && c <= high { matched = true }
     }
-    -1
+    zeroed(Bracket)
 }
 
-fn matches(pattern: *u8, mask: *u8, n: i64, name: *u8) -> bool {
-    if name[0] == '.' && pattern[0] != '.' { return false }
-    let len = length(name)
+// For suffix removal, walk the value from the end. Reverse literal
+// pattern bytes but keep ranges and negation inside each set intact.
+fn reverse_pattern(a: *Arena, p: Pattern) -> Pattern {
+    let text = alloc(a, p.n)
+    let mask = alloc(a, p.n)
+    var i = 0
+    var sets = true
+    while i < p.n {
+        if sets && p.text[i] == '[' && p.mask[i] != 0 {
+            let set = charset(p.text + i, p.mask + i, p.n - i, 0)
+            if set.size > 0 {
+                let start = p.n - i - set.size
+                copy_bytes(text + start, p.text + i, set.size)
+                copy_bytes(mask + start, p.mask + i, set.size)
+                i += set.size
+                continue
+            }
+            // No closing bracket remains. Later '[' bytes are literal too.
+            sets = false
+        }
+        text[p.n - i - 1] = p.text[i]
+        mask[p.n - i - 1] = if p.text[i] == '[' { 0 } else { p.mask[i] }
+        i += 1
+    }
+    Pattern { text: text, mask: mask, n: p.n }
+}
+
+// A malformed byte consumes exactly one position in either direction.
+fn next_scalar(value: *u8, n: i64, used: i64, back: bool) -> i64 {
+    if !back { return uni.scalar(value + used, n - used) }
+    let end = n - used
+    var i = end - 1
+    while i > 0 && end - i < 4 && (value[i] & 192) == 128 { i -= 1 }
+    let cp = uni.scalar(value + i, end - i)
+    if uni.scalar_bytes(cp) == end - i { cp } else { -1 }
+}
+
+// Record the first or last match without testing a separate substring
+// at each boundary. Only the latest star needs to backtrack.
+fn match_size(p: Pattern, value: *u8, n: i64, back: bool, longest: bool) -> i64 {
     var i = 0
     var j = 0
     var retry = -1
     var last = 0
-    while j < len {
-        if i < n {
-            let ch = pattern[i]
-            if mask[i] != 0 {
-                if ch == '*' { i += 1; retry = i; last = j; continue }
-                if ch == '?' { i += 1; j += advance(name + j, len - j); continue }
-                if ch == '[' {
-                    let k = charset(pattern + i, mask + i, n - i, uni.scalar(name + j, len - j))
-                    if k > 0 { i += k; j += advance(name + j, len - j); continue }
-                    if k < 0 && name[j] == '[' { i += 1; j += 1; continue }
-                } else if ch == name[j] { i += 1; j += 1; continue }
-            } else if ch == name[j] { i += 1; j += 1; continue }
+    var best = -1
+    var unclosed = p.n
+    while true {
+        if i == p.n {
+            if !longest || j == n { return j }
+            best = j
+        } else if p.mask[i] != 0 && p.text[i] == '*' {
+            i += 1
+            if i == p.n { return if longest { n } else { j } }
+            retry = i
+            last = j
+            continue
+        } else if j < n {
+            let ch = p.text[i]
+            let byte = if back { value[n - 1 - j] } else { value[j] }
+            if p.mask[i] != 0 && ch == '?' {
+                j += uni.scalar_bytes(next_scalar(value, n, j, back))
+                i += 1
+                continue
+            }
+            if p.mask[i] != 0 && ch == '[' && i < unclosed {
+                let cp = next_scalar(value, n, j, back)
+                let set = charset(p.text + i, p.mask + i, p.n - i, cp)
+                if set.matches { i += set.size; j += uni.scalar_bytes(cp); continue }
+                if set.size == 0 {
+                    unclosed = i
+                    if byte == '[' { i += 1; j += 1; continue }
+                }
+            } else if ch == byte { i += 1; j += 1; continue }
         }
-        if retry < 0 || last == len { return false }
-        last += advance(name + last, len - last)
+        if retry < 0 || last == n { return best }
+        last += uni.scalar_bytes(next_scalar(value, n, last, back))
         i = retry
         j = last
     }
-    while i < n && mask[i] != 0 && pattern[i] == '*' { i += 1 }
-    i == n
+    best
+}
+
+fn matches(pattern: *u8, mask: *u8, n: i64, name: *u8) -> bool {
+    if name[0] == '.' && pattern[0] != '.' { return false }
+    let size = length(name)
+    match_size(Pattern { text: pattern, mask: mask, n: n }, name, size, false, true) == size
+}
+
+// Parameter patterns operate on a value, so slashes and leading dots
+// are ordinary characters and no files are opened.
+pub fn trim_pattern(a: *Arena, value: *u8, text: *u8, mask: *u8, suffix: bool, longest: bool) -> *u8 {
+    var p = Pattern { text: text, mask: mask, n: length(text) }
+    if p.n == 0 { return value }
+    if suffix { p = reverse_pattern(a, p) }
+    let n = length(value)
+    let cut = match_size(p, value, n, suffix, longest)
+    if cut <= 0 { return value }
+    if suffix { substring(a, value, n - cut) } else { value + cut }
 }
 
 fn sort(v: **u8, temp: **u8, n: i64) {

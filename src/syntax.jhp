@@ -32,7 +32,7 @@ pub const FUNCTION = 5
 
 pub struct Part {
     kind: i64, text: *u8, body: *Pipeline, next: *Part
-    integer: *arithmetic.Tree, fallback: *Word, action: u8, check_empty: bool
+    integer: *arithmetic.Tree, operand: *Word, action: u8, check_empty: bool, longest: bool
 }
 
 pub struct Word {
@@ -141,15 +141,17 @@ fn parameter(p: *Parse, w: *Word) {
         }
     } else { p.pos += name_end(s + start) }
     let op = if braced && s[p.pos] == ':' { p.pos + 1 } else { p.pos }
-    if braced && start != p.pos && !count && (s[op] == '-' || s[op] == '+' || s[op] == '?') {
+    let trim = op == p.pos && (s[op] == '#' || s[op] == '%')
+    if braced && start != p.pos && !count && (trim || s[op] == '-' || s[op] == '+' || s[op] == '?') {
         if p.depth >= 32 { fail(p, "parameter nesting exceeds 32"); return }
         let t = part(p, w, VARIABLE, start, p.pos)
         t.action = s[op]
         t.check_empty = op != p.pos
-        t.fallback = alloc_one(Word, p.a)
-        p.pos = op + 1
+        t.longest = trim && s[op + 1] == t.action
+        t.operand = alloc_one(Word, p.a)
+        p.pos = op + (if t.longest { 2 } else { 1 })
         p.depth += 1
-        read_word(p, t.fallback, true)
+        read_word(p, t.operand, true)
         p.depth -= 1
         if s[p.pos] != '}' { fail(p, "expected '}' after parameter"); return }
         p.pos += 1

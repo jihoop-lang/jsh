@@ -118,6 +118,18 @@ pub fn test_parameter_branches(ctx: *Context) {
     }
 }
 
+// Keep unresolved patterns visible in the plan without running their substitutions.
+pub fn test_trim_pattern(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        let plain = plan(ctx, exe, `echo "${DEMO%ted}" "${missing#$(touch skipped)}"`)
+        expect(contains(plain, "inheri") && !contains(plain, "Deferred"))
+        let pending = plan(ctx, exe, `echo "${DEMO%%$(touch selected)}"`)
+        expect(contains(pending, "${DEMO%%$(touch selected)}") && contains(pending, "Deferred"))
+        expect(!exists(ctx, "selected") && !exists(ctx, "skipped"))
+    }
+}
+
 // Preview globs and deferred substitutions without running or overwriting files.
 pub fn test_effects(ctx: *Context) {
     for exe in binaries(ctx) {

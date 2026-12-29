@@ -132,6 +132,58 @@ pub fn test_unset_required(ctx: *Context) {
         "", includes("need inherited"))
 }
 
+// Extract either end of a path without looking up directory entries.
+pub fn test_trim_paths(ctx: *Context) {
+    sample(ctx, Plain, `path='src/한 글/archive.tar.gz'
+echo "${path#*/}" "${path##*/}"
+echo "${path%/*}" "${path%%/*}"
+base=${path##*/}
+echo "${base%.*}" "${base%%.*}"`, "", 0,
+        "한 글/archive.tar.gz archive.tar.gz\nsrc/한 글 src\narchive.tar archive\n", exact(""))
+}
+
+// Choose the shortest or longest match, including overlapping occurrences.
+pub fn test_trim_overlap(ctx: *Context) {
+    sample(ctx, Plain, `v=ababa
+echo "<${v#a*a}><${v##a*a}><${v%b*a}><${v%%b*a}>"
+echo "<${v#*}><${v##*}><${v%*}><${v%%*}>"
+echo "<${v#}><${v%%}><${v##z*}><${v%*z}>"`, "", 0,
+        "<ba><><aba><a>\n<ababa><><ababa><>\n<ababa><ababa><ababa><ababa>\n", exact(""))
+}
+
+// Match Unicode scalars, ranges and negated sets in both directions.
+pub fn test_trim_unicode(ctx: *Context) {
+    sample(ctx, Plain, `v='한🌸글'
+echo "${v#?}" "${v%?}" "${v#[가-힣]?}" "${v%?[가-힣]}"
+echo "${v#[!0-9]}" "${v%[^a-z]}"
+echo "${v#한🌸}" "${v%🌸글}"
+v=.숨김/사진.png
+echo "${v#*/}" "${v%%/*}"`, "", 0,
+        "🌸글 한🌸 글 한\n🌸글 한🌸\n글 한\n사진.png .숨김\n", exact(""))
+}
+
+// Quotes, escapes and expanded values keep their literal meaning inside a pattern.
+pub fn test_trim_literals(ctx: *Context) {
+    sample(ctx, Plain, `v='*한 글?'; star='*'; q='?'
+echo "${v#\*}" "${v%'?'}" "${v#$star}" "${v%$q}"
+v='a*b'
+echo "${v##$star}" "${v%%$star}" "${v#*'*'}" "${v%'*'*}"
+v='[a]'; echo "${v#[[]}" "${v%[]]}"
+v='a]b['; echo "${v%]b[}"
+v='ab[[rest'; echo "${v#*[ab][[}"`, "", 0,
+        "한 글? *한 글 한 글? *한 글\na*b a*b b a\na] [a\na\nrest\n", exact(""))
+}
+
+// Expand patterns once, skip unused substitutions and keep the trimmed result as one field.
+pub fn test_trim_expansion(ctx: *Context) {
+    sample(ctx, Plain, `file='한 글/*.txt'; empty=
+echo "${file%${ext-.txt}}" "${file%.$(echo txt)}"
+echo "<${empty#$(touch skipped)}><${missing%$(touch skipped)}>"
+printf "<%s>\n" ${file%.*}
+echo "${missing-${file##*/}}" "${#file}"`, "", 0,
+        "한 글/* 한 글/*\n<><>\n<한 글/*>\n*.txt 9\n", exact(""))
+}
+
 // Preserve the required-variable error message.
 pub fn test_required(ctx: *Context) {
     sample(ctx, Plain, "echo ${missing:?need a value}", "", 1,
