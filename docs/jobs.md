@@ -41,6 +41,13 @@ In an interactive session, **Ctrl-C** interrupts a pending `wait` with status 13
 
 ## Terminal ownership
 
-On both Linux and macOS, an interactive pipeline has a process group. jsh hands off the terminal to the foreground group and restores its own terminal settings afterwards. A background program that reads the terminal can stop until resumed with `fg`. In scripts, background input defaults to `/dev/null` unless redirected.
+On Linux and macOS, an interactive pipeline has a process group. Each
+stage restores its signal settings before jsh gives the group the
+terminal. **Ctrl-C** and **Ctrl-Z** can then reach the whole pipeline
+even as the programs start. jsh restores its own terminal settings
+afterwards.
+
+A background program that reads the terminal can stop until resumed
+with `fg`. In scripts, background input defaults to `/dev/null` unless redirected.
 
 When an interactive session with job control closes, jsh sends SIGHUP and SIGCONT to unfinished groups. Use a dedicated process supervisor for programs that must survive terminal closure.
