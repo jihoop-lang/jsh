@@ -680,6 +680,69 @@ pub fn test_history(ctx: *Context) {
     }
 }
 
+// A search character cannot be assembled from parts of two UTF-8 scalars.
+pub fn test_unicode_history(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo 각글", "각글\n")
+        sends(s, "echo 😇💀", "😇💀\n")
+        sends(s, " history 가", "")
+        sends(s, " history 😀", "")
+        sends(s, "\x12가\recho draft", "draft\n")
+        sends(s, "\x1b[200~: raw\xffname\x1b[201~", "")
+        sends(s, "\x1b[200~ history \xfe\x1b[201~", "")
+        let raw = execute(s, "\x1b[200~ history \xff\x1b[201~").output
+        expect(contains(raw, "raw\\xffname"))
+        sends(s, "echo 한글국", "한글국\n")
+        sends(s, "echo 한ab국", "한ab국\n")
+        sends(s, "\x12한국\r", "한글국\n")
+        let found = execute(s, " history 한국").output
+        expect(contains(found, "echo 한글국") && contains(found, "echo 한ab국"))
+        quit(s, 0)
+    }
+}
+
+// A very long prefix or gap must not wrap the distance penalty to zero.
+pub fn test_match_distance(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        let prefix = repeat(ctx.mem, "x", 1022)
+        let gap = repeat(ctx.mem, "x", 2048)
+        sends(s, "echo needle", "needle\n")
+        sends(s, format(ctx.mem, f": {prefix}needle"), "")
+        sends(s, "\x12needle\r", "needle\n")
+        sends(s, "echo z-q", "z-q\n")
+        sends(s, format(ctx.mem, f": z{gap}q"), "")
+        sends(s, "\x12zq\r", "z-q\n")
+        quit(s, 0)
+    }
+}
+
+// File completion and directory jumps use the same character boundaries.
+pub fn test_unicode_matches(ctx: *Context) {
+    for exe in binaries(ctx) {
+        let home = setup(ctx, exe)
+        run(ctx, ["mkdir", "각글", "한글국", "한ab국"])
+        write(ctx, "😇💀", "")
+        write(ctx, "Report한글.txt", "")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo 가\t", "가\n")
+        sends(s, "echo 😀\t", "😀\n")
+        sends(s, "echo rp글\t", "Report한글.txt\n")
+        sends(s, "cd 각글", "")
+        sends(s, "cd ..", "")
+        expect(contains(execute(s, "z 가").output, "no matching directory"))
+        sends(s, "pwd", format(ctx.mem, f"{home}\n"))
+        sends(s, "cd 한글국", "")
+        sends(s, "cd ../한ab국", "")
+        sends(s, "cd ..", "")
+        sends(s, "z 한국", format(ctx.mem, f"{home}/한글국\n"))
+        quit(s, 0)
+    }
+}
+
 // Keep private edits in memory and restore the terminal on SIGTERM.
 pub fn test_private(ctx: *Context) {
     for exe in binaries(ctx) {
