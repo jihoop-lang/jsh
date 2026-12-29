@@ -382,6 +382,21 @@ pub fn test_jihoop(ctx: *Context) {
     }
 }
 
+// Show the same single recursive match in Ctrl-G preview and on Enter.
+pub fn test_recursive_preview(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let dirs = repeat(ctx.mem, "p/", 16)
+        let path = format(ctx.mem, f"src/{dirs}한.jhp")
+        run(ctx, ["mkdir", "-p", format(ctx.mem, f"src/{dirs}")])
+        write(ctx, path, "")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        frame(s, "echo src/**/p/**/p/**/p/**/p/**/p/**/p/**/*.jhp\x07", format(ctx.mem, f"1  builtin echo '{path}'"))
+        sends(s, "", format(ctx.mem, f"{path}\n"))
+        quit(s, 0)
+    }
+}
+
 // Warn about overwrites without running substitutions or changing input files.
 pub fn test_preview(ctx: *Context) {
     for exe in binaries(ctx) {

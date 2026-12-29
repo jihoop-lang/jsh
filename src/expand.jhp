@@ -98,11 +98,14 @@ fn expand(p: *Plan, w: *syn.Word, out: *Strings, glob: bool) {
     }
     let text = as_c_string(b)
     if glob && p.deferred == before && files.magic(text, mask.data, b.len) {
-        let matches = files.glob(a, text, mask.data)
-        if matches == null { invalid(p, text, "too many glob matches"); return }
-        if matches.n == 0 { invalid(p, text, "no matches (quote to keep literal)"); return }
-        var i = 0
-        while i < matches.n { insert(a, out, matches.v[i]); i += 1 }
+        match files.glob(a, text, mask.data) {
+            Err(error) => { invalid(p, text, error) }
+            Ok(matches) => {
+                if matches.n == 0 { invalid(p, text, "no matches (quote to keep literal)"); return }
+                var i = 0
+                while i < matches.n { insert(a, out, matches.v[i]); i += 1 }
+            }
+        }
     } else { insert(a, out, text) }
 }
 

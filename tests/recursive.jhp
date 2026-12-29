@@ -1,6 +1,7 @@
-import std.task { Context }
-import std.testing { exact }
-import "../testing/shell.jhp" { sample, Recursive }
+import std.task { Context, run, write }
+import std.testing { exact, includes, expect_command }
+import std.text { repeat }
+import "../testing/shell.jhp" { sample, Recursive, binaries, shell }
 
 // Descend into directories without following a cycle.
 pub fn test_globstar(ctx: *Context) {
@@ -12,4 +13,88 @@ pub fn test_globstar(ctx: *Context) {
 pub fn test_repeated(ctx: *Context) {
     sample(ctx, Recursive, "echo a/**/**/*.txt", "", 0,
         "a/sub/test.txt a/x.txt a/z.txt\n", exact(""))
+}
+
+fn nested(ctx: *Context, levels: i64) -> str {
+    let dirs = repeat(ctx.mem, "p/", levels)
+    let path = format(ctx.mem, f"src/{dirs}한.jhp")
+    run(ctx, ["mkdir", "-p", format(ctx.mem, f"src/{dirs}")])
+    write(ctx, path, "")
+    path
+}
+
+// Count each path once when multiple recursive components can match the same directories.
+pub fn test_overlap(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        let path = nested(ctx, 16)
+        let command: str = "echo src/**/p/**/p/**/p/**/p/**/p/**/p/**/*.jhp"
+        expect_command(ctx, [exe, "-c", command], 0, exact(format(ctx.mem, f"{path}\n")), exact(""))
+        expect_command(ctx, [exe, "--plan", command], 0,
+            exact(format(ctx.mem, f"1  builtin echo '{path}'\n")), exact(""))
+        let repeated = repeat(ctx.mem, "**/", 80)
+        expect_command(ctx, [exe, "-c", format(ctx.mem, f"echo src/{repeated}*.jhp")], 0,
+            exact(format(ctx.mem, f"{path}\n")), exact(""))
+    }
+}
+
+// Find all results when the tree is deeper than the process's open-file limit.
+pub fn test_directory_handles(ctx: *Context) {
+    let limited = `ulimit -n 10 && exec "$1" -c "$2"`
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        let path = nested(ctx, 16)
+        write(ctx, "src/top.jhp", "")
+        let result = exact(format(ctx.mem, f"{path} src/top.jhp\n"))
+        expect_command(ctx, ["sh", "-c", limited, "test", exe, "echo src/**/*.jhp"], 0, result, exact(""))
+        let dirs = repeat(ctx.mem, "*/", 16)
+        expect_command(ctx, ["sh", "-c", limited, "test", exe, format(ctx.mem, f"echo src/{dirs}*.jhp")],
+            0, exact(format(ctx.mem, f"{path}\n")), exact(""))
+    }
+}
+
+// Follow named directory links only when explicit and keep dangling links as final entries.
+pub fn test_link_entries(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        run(ctx, ["mkdir", "-p", "src/dir"])
+        write(ctx, "src/dir/one", "")
+        run(ctx, ["ln", "-s", "dir", "src/link"])
+        run(ctx, ["ln", "-s", "..", "src/dir/back"])
+        run(ctx, ["ln", "-s", "removed", "src/dir/missing"])
+        expect_command(ctx, [exe, "-c", "echo src/**/one src/link/**/one src/**/missing src/**/mis*"],
+            0, exact("src/dir/one src/link/one src/dir/missing src/dir/missing\n"), exact(""))
+    }
+}
+
+// Respect quoted stars, hidden components, and a trailing slash after recursion.
+pub fn test_components(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        run(ctx, ["mkdir", "-p", "src/**/sub", "src/.local", "src/visible"])
+        for file in ["src/**/sub/item", "src/.local/item", "src/visible/item"] {
+            write(ctx, str(file), "")
+        }
+        let code = `dir='**'; echo src/**/'**'/**/item src/**/$dir/**/item src/**/.local/item; echo src/**/`
+        expect_command(ctx, [exe, "-c", code], 0,
+            exact("src/**/sub/item src/**/sub/item src/.local/item\nsrc/ src/**/ src/**/sub/ src/visible/\n"), exact(""))
+    }
+}
+
+// Match at the depth limit and reject a deeper tree instead of returning partial results.
+pub fn test_depth(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        let path = nested(ctx, 63)
+        expect_command(ctx, [exe, "-c", "echo src/**/*.jhp"], 0, exact(format(ctx.mem, f"{path}\n")), exact(""))
+        // A missing literal directory after **/ does not add a level.
+        run(ctx, ["mkdir", "src/docs"])
+        write(ctx, "src/docs/guide.md", "")
+        expect_command(ctx, [exe, "-c", "echo src/**/docs/*.md"], 0,
+            exact("src/docs/guide.md\n"), exact(""))
+        nested(ctx, 64)
+        write(ctx, "src/top.jhp", "")
+        expect_command(ctx, [exe, "-c", "echo src/**/*.jhp"], 1,
+            exact(""), includes("glob exceeds 64 directory levels"))
+    }
 }
