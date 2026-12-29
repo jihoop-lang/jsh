@@ -120,4 +120,6 @@ The same keys work in **Ctrl-R** history search. Use **Tab** and **Shift-Tab** t
 
 With an unfinished quote, block or pipeline, Enter continues on another line. Terminals with bracketed paste insert pasted text as one edit. Embedded newlines are visible. Check them before submitting, since Enter can execute several commands.
 
-The editor understands wide characters, combining marks and common emoji sequences. For example, one **Backspace** deletes all of `👩‍⚕️`. Cell widths can vary by terminal. Set `NO_COLOR=1` to disable color. With `TERM=dumb` the basic prompt reads plain lines without the full editor. Run `jsh -` for script input even when attached to a terminal.
+The editor understands wide characters, combining marks and common emoji sequences. For example, one **Backspace** deletes all of `👩‍⚕️`. If an edit joins two characters into one, the cursor moves past the result. Delete the dash in `🇰-🇷` and type `!` to get `🇰🇷!`.
+
+Cell widths can vary by terminal. Set `NO_COLOR=1` to disable color. With `TERM=dumb` the basic prompt reads plain lines without the full editor. Run `jsh -` for script input even when attached to a terminal.

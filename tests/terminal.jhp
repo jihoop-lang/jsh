@@ -59,6 +59,38 @@ pub fn test_editing(ctx: *Context) {
     }
 }
 
+// Inserting, pasting or yanking the left half of a glyph moves the cursor
+// past the newly joined suffix. Undo and redo restore both cursor positions.
+pub fn test_joined_input(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo 🇷\x1b[D🇰!", "🇰🇷!\n")
+        sends(s, "echo 🇰🇷🇵\x1b[D🇯!", "🇰🇷🇯🇵!\n")
+        sends(s, "echo 🇰\x17🇷\x1b[D\x19!", "🇰🇷!\n")
+        sends(s, "echo '\x1b[200~\t\xcc\x81\x1b[201~'\x1b[D\x1b[De!", "\té!\n")
+        sends(s, "echo 💻\x1b[D\x1b[200~👩\xe2\x80\x8d\x1b[201~!", "👩‍💻!\n")
+        sends(s, "echo 👩💻\x1b[D\xe2\x80\x8d\x7fok", "ok\n")
+        sends(s, "echo 🇷\x1b[D🇰\x1fX", "X🇷\n")
+        sends(s, "echo 🇷\x1b[D🇰\x1f\x1f!", "🇰🇷!\n")
+        sends(s, "echo 한글\x1b[D국!", "한국!글\n")
+        quit(s, 0)
+    }
+}
+
+// Removing the separator joins both sides before the next keystroke.
+pub fn test_joined_delete(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo 🇰-🇷\x1b[D\x7f!", "🇰🇷!\n")
+        sends(s, "echo 🇰-🇷\x1b[D\x1b[D\x1b[3~!", "🇰🇷!\n")
+        sends(s, "echo 👩\xe2\x80\x8dX💻\x1b[D\x7f!", "👩‍💻!\n")
+        sends(s, "echo 👩\xe2\x80\x8dX💻\x1b[D\x7f\x7fok", "ok\n")
+        quit(s, 0)
+    }
+}
+
 // Quote filenames safely and cycle matches in both directions.
 pub fn test_files(ctx: *Context) {
     for exe in binaries(ctx) {
