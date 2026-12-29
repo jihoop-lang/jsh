@@ -491,6 +491,86 @@ pub fn test_pipeline(ctx: *Context) {
     }
 }
 
+// Restore the start of a reflowed draft before clearing it, even for wide glyphs.
+pub fn test_resize_draft(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--no-config", "--private"])
+        let wide = repeat(ctx.mem, "한글", 12)
+        let draft = format(ctx.mem, f"echo {wide}-tail")
+        keys(s, draft)
+        until(s, "-tail")
+        let wide_cursor = until(s, "\x1b[?25h")
+        expect(contains(wide_cursor, "\r\x1b7\x1b["))
+        let small = resize_frame(s, 24, 12)
+        expect(contains(small, "\x1b8") && contains(small, "‹") && contains(small, "-tail"))
+        let restored = resize_frame(s, 96, 20)
+        expect(!contains(restored, "\x1b8") && contains(restored, wide))
+        sends(s, "", format(ctx.mem, f"{wide}-tail\n"))
+        quit(s, 0)
+    }
+}
+
+// Preserve a caret at the start of a long command when only the suffix wraps.
+pub fn test_resize_caret(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--no-config", "--private"])
+        frame(s, "echo abcdefghijklmnopqrstuvwxyz", "abcdefghijklmnopqrstuvwxyz")
+        frame(s, "\x01", "abcdefghijklmnopqrstuvwxyz")
+        let left = resize_frame(s, 18, 10)
+        expect(!contains(left, "\x1b8") && contains(left, "›"))
+        frame(s, "\x05", "xyz")
+        let right = resize_frame(s, 11, 8)
+        expect(contains(right, "\x1b8") && contains(right, "xyz"))
+        sends(s, "\x15echo clean", "clean\n")
+        quit(s, 0)
+    }
+}
+
+// A wide character under the caret can wrap from the final column of a smaller window.
+pub fn test_resize_margin(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--no-config", "--private"])
+        // Four prompt cells and nineteen input cells leave the caret in column 24.
+        frame(s, "echo abcdefghijklmn한", "abcdefghijklmn한")
+        frame(s, "\x1b[D", "abcdefghijklmn한")
+        expect(contains(resize_frame(s, 24, 12), "\x1b8"))
+        sends(s, "before-", "abcdefghijklmnbefore-한\n")
+        quit(s, 0)
+    }
+}
+
+// A resize during a bracketed paste can be followed directly by Enter.
+pub fn test_resize_paste(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--no-config", "--private"])
+        frame(s, "echo abcdefghijklmnopqrstuvwxyz", "abcdefghijklmnopqrstuvwxyz")
+        keys(s, "\x1b[200~-한")
+        expect_equal(pty.resize(s.child.master, 22, 8), 0)
+        until(s, "\x1b8")
+        sends(s, "글\x1b[201~", "abcdefghijklmnopqrstuvwxyz-한글\n")
+        quit(s, 0)
+    }
+}
+
+// An open preview saves the input row above the panel.
+pub fn test_resize_preview(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--no-config", "--private"])
+        let text: str = "abcdefghijklmnopqrstuvwxyz"
+        frame(s, format(ctx.mem, f"echo {text}\x07"), "Preview")
+        let small = resize_frame(s, 30, 5)
+        expect(contains(small, "\x1b8") && contains(small, "Preview"))
+        expect(contains(small, "A\r\x1b7\x1b["))
+        sends(s, "\x1b\x1b[F", format(ctx.mem, f"{text}\n"))
+        quit(s, 0)
+    }
+}
+
 // Return control to the prompt after stop, resume or Ctrl-C.
 pub fn test_jobs(ctx: *Context) {
     for exe in binaries(ctx) {
