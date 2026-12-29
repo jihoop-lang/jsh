@@ -33,7 +33,7 @@ printf 'echo piped\n' | jsh
 | `type NAME...`, `which NAME...` | 별칭, 내장 명령, 함수, 실행 파일 확인 |
 | `alias [NAME=COMMAND]`, `unalias NAME` | 단일 명령의 별칭 목록 확인, 설정, 삭제 |
 | `echo [-n] [ARG ...]` | 인자를 공백으로 연결해 출력하고 선택적으로 줄바꿈 생략 |
-| `read [-r] NAME` | 표준 입력에서 한 줄 읽기 |
+| `read [-r] [-p PROMPT] NAME` | 표준 입력에서 한 줄을 읽고 터미널에서만 [질문 표시](scripts.md#입력-받기) |
 | `set`, `export [NAME[=VALUE] ...]`, `unset NAME...` | 변수 목록 확인, 자식에게 전달, 삭제 |
 | `set -o pipefail`, `set +o pipefail` | 파이프라인의 실패 전파 켜기와 끄기 |
 | `why` | 직전 포그라운드 파이프라인 설명 |

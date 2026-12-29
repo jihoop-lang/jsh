@@ -59,6 +59,30 @@ pub fn test_read(ctx: *Context) {
     }
 }
 
+// Keep redirected carriage returns and backslashes intact and suppress terminal prompts.
+pub fn test_read_redirected(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        let cmd = `read -p 'First? ' -r a; read -r -p 'Second? ' b; echo "$a"; echo "$b"`
+        expect_input(ctx, [exe, "-c", cmd], "a\rb\\c\r\n한 글\n", 0,
+            exact("a\rb\\c\r\n한 글\n"), exact(""))
+        expect_input(ctx, [exe], "read -p 'Value? ' v\none\necho \"$v\"\n", 0,
+            exact("one\n"), exact(""))
+        expect_input(ctx, [exe, "-c", "read -p 'Empty? ' v"], "", 1, exact(""), exact(""))
+    }
+}
+
+// Reject incomplete options before consuming any input.
+pub fn test_read_usage(ctx: *Context) {
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        for bad in ["read -p", "read -p 'Missing name'", "read -r -p", "read -x v", "read a b"] {
+            let cmd = format(ctx.mem, f"{bad}; read saved; echo $saved")
+            expect_input(ctx, [exe, "-c", cmd], "kept\n", 0, exact("kept\n"), includes("expected read"))
+        }
+    }
+}
+
 // Continue an unfinished pipeline and loop across lines.
 pub fn test_multiline(ctx: *Context) {
     for exe in binaries(ctx) {
