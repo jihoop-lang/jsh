@@ -32,7 +32,7 @@ pub const FUNCTION = 5
 
 pub struct Part {
     kind: i64, text: *u8, body: *Pipeline, next: *Part
-    integer: *arithmetic.Tree, fallback: *Word, action: u8
+    integer: *arithmetic.Tree, fallback: *Word, action: u8, check_empty: bool
 }
 
 pub struct Word {
@@ -140,13 +140,14 @@ fn parameter(p: *Parse, w: *Word) {
             while digit(s[p.pos]) { p.pos += 1 }
         }
     } else { p.pos += name_end(s + start) }
-    if braced && start != p.pos && !count && s[p.pos] == ':' &&
-        (s[p.pos + 1] == '-' || s[p.pos + 1] == '+' || s[p.pos + 1] == '?') {
+    let op = if braced && s[p.pos] == ':' { p.pos + 1 } else { p.pos }
+    if braced && start != p.pos && !count && (s[op] == '-' || s[op] == '+' || s[op] == '?') {
         if p.depth >= 32 { fail(p, "parameter nesting exceeds 32"); return }
         let t = part(p, w, VARIABLE, start, p.pos)
-        t.action = s[p.pos + 1]
+        t.action = s[op]
+        t.check_empty = op != p.pos
         t.fallback = alloc_one(Word, p.a)
-        p.pos += 2
+        p.pos = op + 1
         p.depth += 1
         read_word(p, t.fallback, true)
         p.depth -= 1
