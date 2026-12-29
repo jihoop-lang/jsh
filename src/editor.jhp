@@ -397,7 +397,7 @@ pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
     e.index = -1
     e.dir = dir
     e.path = view.shorten(a, dir, variable(sh, "HOME"))
-    e.branch = view.branch(a, dir)
+    e.branch = git.branch(a, dir)
     e.color = env.lookup(&sh.vars, "NO_COLOR") == null
     var k = zeroed(key.Key)
     var action = EDIT

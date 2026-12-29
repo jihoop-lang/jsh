@@ -4,6 +4,7 @@ import "state.jhp" *
 import "env.jhp" as env
 import "history.jhp" as hist
 import "files.jhp" as files
+import "git.jhp" as git
 import "system.jhp" as sys
 import std.directory { open_dir, next_file, close_dir }
 import std.path { join as join_path }
@@ -272,6 +273,7 @@ fn branches(m: *Menu, base: *u8, prefix: *u8, q: *u8, depth: i64, budget: *i64) 
         let name = next_file(d)
         if name == null { break }
         *budget -= 1
+        if name[0] == '.' || has_suffix(name, ".lock") { continue }
         let path = files.child(m.a, base, name)
         let label = join(m.a, prefix, name)
         let kind = sys.inspect(path, false)
@@ -281,36 +283,26 @@ fn branches(m: *Menu, base: *u8, prefix: *u8, q: *u8, depth: i64, budget: *i64) 
     close_dir(d);
 }
 
-fn git_refs(m: *Menu, q: *u8) {
+fn git_refs(m: *Menu, q: *u8, project: *u8) {
     let a = m.a
-    var dir = sys.cwd(a)
-    while dir[0] == '/' {
-        let git = files.child(a, dir, ".git")
-        if sys.kind(git) == sys.DIRECTORY {
-            var budget = 2048
-            branches(m, files.child(a, git, "refs/heads"), "", q, 0, &budget)
-            let path = files.child(a, git, "packed-refs")
-            if sys.inspect(path, false) != sys.REGULAR { return }
-            let fd = sys.open_record(path, false)
-            if fd < 0 { return }
-            var line = sys.read_all(a, fd, 1048576)
-            os_close(fd)
-            while line != null && line[0] != 0 && budget > 0 {
-                let n = find(line, '\n')
-                let more = line[n] != 0
-                line[n] = 0
-                let ref = line + find(line, ' ')
-                if starts(ref, " refs/heads/") {
-                    candidate(m, ref + 12, "branch", q)
-                    budget -= 1
-                }
-                if !more { break }
-                line = line + n + 1
-            }
-            return
+    let repo = git.reference_directory(a, project)
+    if repo == null { return }
+    var budget = 2048
+    branches(m, files.child(a, repo, "refs/heads"), "", q, 0, &budget)
+    if budget == 0 { return }
+    var line = git.packed_refs(a, repo)
+    while line != null && line[0] != 0 && budget > 0 {
+        let n = find(line, '\n')
+        let more = line[n] != 0
+        line[n] = 0
+        if n > 0 && line[n - 1] == '\r' { line[n - 1] = 0 }
+        let ref = line + find(line, ' ')
+        if starts(ref, " refs/heads/") {
+            candidate(m, ref + 12, "branch", q)
+            budget -= 1
         }
-        if equal(dir, "/") { break }
-        dir = files.parent(a, dir)
+        if !more { break }
+        line = line + n + 1
     }
 }
 
@@ -420,6 +412,22 @@ struct Invocation {
     env_prefix: *syn.Word, env_home: *syn.Word, source: *syn.Word
 }
 
+// A branch can also supply the starting point for a new branch or worktree.
+fn git_revision(v: *Invocation) -> bool {
+    if !equal(v.cmd, "git") { return false }
+    let checkout = equal(v.sub, "checkout")
+    let switching = equal(v.sub, "switch")
+    if v.count == 2 { return checkout || switching || equal(v.sub, "merge") || equal(v.sub, "rebase") }
+    if v.count == 3 {
+        return ((checkout || switching) && equal(v.action, "--detach")) || (switching && equal(v.action, "-d"))
+    }
+    if v.count != 4 { return false }
+    if equal(v.sub, "worktree") { return equal(v.action, "add") && v.prev[0] != '-' }
+    if checkout { return equal(v.action, "-b") || equal(v.action, "-B") }
+    switching && (equal(v.action, "-c") || equal(v.action, "-C") ||
+        equal(v.action, "--create") || equal(v.action, "--force-create"))
+}
+
 // --entry is a project member, relative to the install source or the
 // current project for stage. A URL or package alias needs the compiler.
 fn entry_paths(m: *Menu, sh: *Shell, v: *Invocation, q: *u8) {
@@ -474,8 +482,17 @@ fn argument(sh: *Shell, a: *Arena, v: *Invocation, w: *syn.Word, aliases: bool) 
     }
     if v.count == 0 { v.cmd = files.basename(w.raw) }
     else if v.count == 1 { v.sub = w.raw }
-    else if v.count == 2 && equal(v.cmd, "jihoop") && equal(v.sub, "-C") && v.project == null {
-        v.project = directory_text(sh, a, w)
+    else if v.count == 2 && equal(v.sub, "-C") &&
+        (equal(v.cmd, "git") || (equal(v.cmd, "jihoop") && v.project == null)) {
+        if equal(v.cmd, "git") {
+            // Git applies successive -C arguments in order and skips an
+            // empty path. Keep an unresolved substitution unavailable.
+            let path = word_text(sh, a, w, true)
+            if path == null { v.project = "" }
+            else if path[0] != 0 && (v.project == null || v.project[0] != 0) {
+                v.project = if v.project == null { path } else { join_path(a, v.project, path) }
+            }
+        } else { v.project = directory_text(sh, a, w) }
         v.count = 1
         v.sub = ""
         v.prev = ""
@@ -696,6 +713,11 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         return m
     }
     let jihoop = equal(cmd, "jihoop")
+    let worktree = equal(cmd, "git") && equal(sub, "worktree")
+    if worktree && count == 2 && q[0] != '-' {
+        options(m, q, "add list lock move prune remove repair unlock", "worktree")
+        return m
+    }
     // The optional language precedes the lesson track. Leave the
     // user's answer untouched after --try, including shell metacharacters.
     if jihoop && equal(sub, "learn") {
@@ -731,7 +753,9 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         if !passive { entry_paths(m, sh, &v, q) }
         return m
     }
-    let dirs = args.directory(cmd, prev) || (jihoop && args.dependency_directory(sub, count, prev, v.before))
+    let dirs = args.directory(cmd, prev) || (jihoop && args.dependency_directory(sub, count, prev, v.before)) ||
+        (count == 2 && equal(cmd, "git") && equal(sub, "-C")) ||
+        (worktree && count == 3 && equal(action, "add") && q[0] != '-')
     if dirs || args.file(cmd, prev) {
         if passive { return m }
         // Tool prefixes must be absolute. An unquoted ~/ already expands to HOME.
@@ -819,9 +843,10 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     }
     if passive || (jihoop && q[0] == '-') { return m }
     let before = m.count
-    if count == 2 && equal(cmd, "git") &&
-        (equal(sub, "switch") || equal(sub, "checkout") || equal(sub, "merge") || equal(sub, "rebase")) {
-        git_refs(m, q)
+    if git_revision(&v) {
+        git_refs(m, q, v.project)
+        // Only a plain checkout can also take a file at this position.
+        if count != 2 || !equal(sub, "checkout") { return m }
     }
     if count == 3 && tool &&
         (equal(action, "run") || equal(action, "remove") || equal(action, "update") ||

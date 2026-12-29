@@ -89,6 +89,7 @@ jihoop build --offline
 
 - Press **Ctrl-G** while typing to inspect arguments, glob matches and file writes.
 - Use **Tab** to complete a name and **Right** at the end to accept a suggestion.
+- Type `git switch ` and press **Tab** to complete local branches, including in [linked worktrees](docs/editor.md#git-worktrees).
 - Press **Ctrl-R** to search history. Filter by failure with **Ctrl-S** and by directory with **Alt-H**.
 - Run `jobs`, `fg`, `bg` and `wait` to manage jobs. Enter `help` for more keys.
 - Type `exit` to return to your original shell.
