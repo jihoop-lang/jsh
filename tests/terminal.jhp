@@ -506,6 +506,77 @@ pub fn test_read_wait(ctx: *Context) {
     }
 }
 
+// Ctrl-C at terminal handoff interrupts every stage, including the last child forked.
+pub fn test_early_interrupt(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        for i in 0..8 {
+            let pipeline = i % 2 == 1
+            let command: str = if pipeline { "sleep 0.2 | sleep 0.2 | sleep 0.2" } else { "sleep 0.2" }
+            let status: str = if pipeline { "[130|130|130]" } else { "[130]" }
+            let screen = foreground(s, command, "\x03").screen
+            if !contains(screen, status) { fail(format(ctx.mem, f"expected {status} after Ctrl-C, got {screen}")) }
+            let detail = execute(s, "why").output
+            expect(contains(detail, "1  sleep  exit 130 (signal 2)"))
+            if pipeline {
+                expect(contains(detail, "2  sleep  exit 130 (signal 2)"))
+                expect(contains(detail, "3  sleep  exit 130 (signal 2)"))
+            }
+        }
+        sends(s, "echo ready", "ready\n")
+        quit(s, 0)
+    }
+}
+
+// A job stopped immediately at handoff can still resume and accept Ctrl-C.
+pub fn test_early_stop(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        for i in 0..6 {
+            expect(contains(foreground(s, "sleep 0.3", "\x1a").output, "stopped"))
+            expect(contains(foreground(s, "fg", "\x03").screen, "[130]"))
+        }
+        sends(s, "echo resumed", "resumed\n")
+        quit(s, 0)
+    }
+}
+
+// Reuse the startup descriptors across pipelines under a small per-process limit.
+pub fn test_job_descriptors(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let wrapper: str = `ulimit -n 16 && exec "$1" --private --no-config`
+        let s = start(ctx, ["/bin/sh", "-c", wrapper, "test", exe])
+        for i in 0..12 { sends(s, "echo done | cat | cat", "done\n") }
+        quit(s, 0)
+    }
+}
+
+// Abort a partially built pipeline without running a waiting stage or leaking its pipes.
+pub fn test_job_start_failure(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        // Leave enough descriptors for one data pipe, but not the next.
+        let wrapper: str = `ulimit -n 10 && exec "$1" --private --no-config`
+        let s = start(ctx, ["/bin/sh", "-c", wrapper, "test", exe])
+        let failed = execute(s, "echo partial >unexpected | cat | cat")
+        expect(contains(failed.output, "too many open files"))
+        expect(!exists(ctx, "unexpected"))
+        sends(s, "echo recovered | cat", "recovered\n")
+        quit(s, 0)
+
+        // Fail while opening the second startup pipe. A redirected builtin
+        // then needs all three free descriptors to save stdin/out/err.
+        let tight: str = `ulimit -n 7 && exec "$1" --private --no-config`
+        let t = start(ctx, ["/bin/sh", "-c", tight, "test", exe])
+        expect(contains(execute(t, "cat /dev/null").output, "too many open files"))
+        sends(t, "echo recovered 1>&2", "recovered\n")
+        quit(t, 0)
+    }
+}
+
 // Retain a partially edited command when a background job exits.
 pub fn test_draft(ctx: *Context) {
     for exe in binaries(ctx) {

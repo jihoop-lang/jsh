@@ -132,10 +132,13 @@ pub fn foreground(s: *Session, command: str, interrupt: str) -> Reply {
     keys(s, format(s.ctx.mem, f"{command}\r"))
     closed(s)
     let fd = s.child.master
-    let deadline = millis() + 3000
+    // An immediate Ctrl-C or Ctrl-Z belongs to the new foreground group.
+    // Probe through the handoff, backing off if launch takes longer.
+    let begin = millis()
     while pty.foreground_group(fd) == s.child.pid {
-        if millis() >= deadline { fail("terminal was never handed to child") }
-        sleep_ms(5)
+        let elapsed = millis() - begin
+        if elapsed >= 3000 { fail("terminal was never handed to child") }
+        if elapsed >= 2 { sleep_ms(1) }
     }
     expect(tty.attributes(fd) == s.child.original)
     keys(s, interrupt)
