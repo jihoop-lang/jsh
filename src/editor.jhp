@@ -144,7 +144,7 @@ fn choose(e: *Editor, delta: i64) {
     else { m.index = (m.index + count + delta) % count }
     if e.search { return }
     let c = m.choices + m.index
-    let tail = m.original + m.end
+    let tail = complete.remaining(m, c)
     let space_after = !c.more && tail[0] == 0
     if m.start + length(c.value) + 1 + length(tail) > LIMIT { return }
     let b = e.text

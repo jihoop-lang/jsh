@@ -807,3 +807,83 @@ pub fn test_escape_prefix(ctx: *Context) {
         quit(s, 0)
     }
 }
+
+// Complete in the middle of a word without duplicating a matching suffix or later arguments.
+pub fn test_word_suffix(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        write(ctx, "report.txt", "")
+        write(ctx, "보고서.txt", "")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        let left = repeat(ctx.mem, "\x1b[D", 4)
+        sends(s, format(ctx.mem, f"echo rep.txt{left}\t"), "report.txt\n")
+        let later = repeat(ctx.mem, "\x1b[D", 10)
+        sends(s, format(ctx.mem, f"echo 보고서.txt next{later}\t"), "보고서.txt next\n")
+        sends(s, "echo $DEMO\x1b[D\t", "inherited\n")
+        sends(s, format(ctx.mem, f"echo rep.bak{left}\t"), "report.txt.bak\n")
+        sends(s, format(ctx.mem, f"echo report.txt.txt{left}\t"), "report.txt.txt\n")
+        sends(s, format(ctx.mem, f"echo rep.txt{left}\t\x1f"), "rep.txt\n")
+        quit(s, 0)
+    }
+}
+
+// Keep quoted paths, their suffixes and literal spaces intact when Tab is inside a quote.
+pub fn test_quote_suffix(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        write(ctx, "report.txt", "")
+        write(ctx, "annual report.txt", "")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo 'rep'\x1b[D\t", "report.txt\n")
+        let left = repeat(ctx.mem, "\x1b[D", 5)
+        sends(s, format(ctx.mem, f"echo \"rep.txt\"{left}\t"), "report.txt\n")
+        let tail = repeat(ctx.mem, "\x1b[D", 12)
+        sends(s, format(ctx.mem, f"echo 'ann report.txt'{tail}\t"), "annual report.txt\n")
+        sends(s, format(ctx.mem, f"echo 'rep now'{left}\t"), "report.txt now\n")
+        let variable = repeat(ctx.mem, "\x1b[D", 6)
+        sends(s, format(ctx.mem, f"echo \"rep$DEMO\"{variable}\t"), "report.txtinherited\n")
+        quit(s, 0)
+    }
+}
+
+// Reuse an existing directory separator, option value or menu choice at the cursor.
+pub fn test_completion_tail(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        let left = repeat(ctx.mem, "\x1b[D", 5)
+        sends(s, format(ctx.mem, f"echo pro/file{left}\t"), "project/file\n")
+        let nested = repeat(ctx.mem, "\x1b[D", 8)
+        sends(s, format(ctx.mem, f"echo 'proct/file'{nested}\t"), "project/file\n")
+        frame(s, format(ctx.mem, f"ls --col=auto{left}\t"), "ls --color=auto")
+        cancel(s)
+        let option = repeat(ctx.mem, "\x1b[D", 6)
+        frame(s, format(ctx.mem, f"ls --colr=auto{option}\t"), "ls --color=auto")
+        cancel(s)
+        sends(s, "echo shared-1\x1b[D\x1b[D\x1b[D\x1b[D\t\t", "shared-1\n")
+        sends(s, "echo shar-2\x1b[D\x1b[D\t\x1b[Z", "shared-2\n")
+        sends(s, "echo shar-2\x1b[D\x1b[D\t\t\x1b\x1b[F", "shar-2\n")
+        quit(s, 0)
+    }
+}
+
+// Leave expansions and operators following a completion intact without running them on Tab.
+pub fn test_suffix_expressions(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        write(ctx, "report.txt", "")
+        write(ctx, "tag$DEMO", "")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        let home = repeat(ctx.mem, "\x1b[C", 8)
+        frame(s, format(ctx.mem, f"echo rep$(echo later >marker)\x01{home}\t"), "echo report.txt$(echo later >marker)")
+        cancel(s)
+        expect(!exists(ctx, "marker"))
+        sends(s, format(ctx.mem, f"echo rep.txt; echo next\x01{home}\t"), "report.txt\nnext\n")
+        let variable = repeat(ctx.mem, "\x1b[D", 5)
+        sends(s, format(ctx.mem, f"echo ta$DEMO{variable}\t"), "tag$DEMOinherited\n")
+        let suffix = repeat(ctx.mem, "\x1b[D", 4)
+        sends(s, format(ctx.mem, f"echo sent >rep.txt{suffix}\t"), "")
+        expect_equal(read(ctx, "report.txt"), "sent\n")
+        quit(s, 0)
+    }
+}

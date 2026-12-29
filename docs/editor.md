@@ -16,6 +16,7 @@ Change `>` to `>>` and watch the output action change to `append`. Press **Esc**
 - **Alt-U** inserts `../` or starts `cd ../` on an empty line. Use `mkcd DIR` to create and enter a directory. Tab after `git switch` suggests local branches in ordinary Git checkouts. Tab after `jihoop tool run`, `doctor`, `info`, `path`, `update` or `remove` suggests installed tools.
 - **Tab** completes names from the command position, paths, environment variables and some subcommands of `git` and `jihoop`. Try `git che` or `echo $HO` followed by Tab.
 - If multiple items match, Tab extends the common prefix first. It keeps whole characters and shell escapes together. For example, if the files are `job-👩‍⚕️` and `job-👩‍💻`, pressing **Tab** after `cat jo` gives you `cat job-`. Cycle with **Tab** and **Shift-Tab** or the arrow keys. **Esc** restores the previous input.
+- You can complete a name in the middle of a line. If `report.txt` is the only match, put the cursor after `rep` in `cat "rep.txt"` and press **Tab**. The existing `.txt` appears once, and later arguments stay in place.
 - File completion escapes spaces. For `cd` it offers directories. A mistyped command may get a spelling hint when run. jsh leaves the correction up to you.
 - A dim suffix comes from a successful command in your [history](history.md). At the end of the line press **Right** or **Ctrl-F** to take it. **Alt-F** takes a word.
 

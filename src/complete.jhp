@@ -17,8 +17,9 @@ pub struct Choice { label: *u8, value: *u8, detail: *u8, rank: i64, more: bool }
 
 pub struct Menu {
     a: *Arena, choices: *Choice, count: i64, index: i64
-    start: i64, end: i64, original: *u8, cursor: i64
-    prefix: bool, search: bool
+    start: i64, original: *u8, cursor: i64
+    raw_tail: *u8, literal_tail: *u8, literal_bytes: i64
+    prefix: bool, search: bool, quote: u8
 }
 
 fn menu(a: *Arena) -> *Menu {
@@ -87,7 +88,7 @@ fn unit_bytes(s: *u8, bytes: i64) -> i64 {
 // An ambiguous first Tab can extend only the shared prefix. Leave a
 // fuzzy or truncated result set alone until a choice is selected.
 pub fn common_prefix(m: *Menu) -> *u8 {
-    if m.count < 2 || m.count == LIMIT || !m.prefix { return "" }
+    if m.count < 2 || m.count == LIMIT || !m.prefix || m.literal_bytes > 0 { return "" }
     let s = m.choices[0].value
     let typed = m.cursor - m.start
     var end = length(s)
@@ -516,9 +517,81 @@ fn learned(m: *Menu, h: *History, q: *u8) {
     }
 }
 
+// Choices are already escaped for unquoted input. If the cursor splits
+// a quote, reopen it around the original suffix or consume its closing mark.
+fn prepare_tail(m: *Menu) {
+    let rest = m.original + m.cursor
+    m.raw_tail = rest
+    if rest[0] == 0 || m.count == 0 { return }
+    if m.quote != 0 {
+        if rest[0] == m.quote { m.raw_tail = rest + 1 }
+        else {
+            let b = buffer(m.a)
+            push(b, m.quote)
+            add(b, rest)
+            m.raw_tail = as_c_string(b)
+        }
+    }
+    if m.raw_tail[0] == 0 || space(m.raw_tail[0]) || syn.operator(m.raw_tail[0]) { return }
+    let w = syn.parse_word(m.a, m.raw_tail)
+    if w == null { return }
+    let b = buffer(m.a)
+    var t = w.parts
+    while t != null {
+        // Only literal text can overlap a choice. Preserve expansions and
+        // globs verbatim without evaluating them during completion.
+        if t.kind != syn.PLAIN && t.kind != syn.LITERAL { return }
+        let s = t.text
+        if t.kind == syn.PLAIN &&
+           (s[find(s, '*')] != 0 || s[find(s, '?')] != 0 || s[find(s, '[')] != 0) { return }
+        add(b, s)
+        t = t.next
+    }
+    let value = escape(m.a, as_c_string(b), false)
+    if value == null || value[0] == 0 { return }
+    // Only the first word is escaped like a choice. The following
+    // arguments and operators are copied byte for byte.
+    m.literal_bytes = length(value)
+    m.literal_tail = join(m.a, value, m.raw_tail + w.end)
+}
+
+// Only consume a matching suffix supplied by the completion itself.
+// A user who already typed report.txt may want a second .txt after it.
+fn overlaps(m: *Menu, value: *u8, suffix: *u8, bytes: i64) -> bool {
+    let n = length(value)
+    if n < bytes || !equal_bytes(value + (n - bytes), suffix, bytes) { return false }
+    var start = m.start
+    if m.quote != 0 && m.original[start] == m.quote { start += 1 }
+    let typed = m.cursor - start
+    typed <= n - bytes || typed > n || !equal_bytes(value, m.original + start, typed)
+}
+
+// Each menu choice starts from the original draft, so cycling and Escape
+// cannot progressively consume the rest of the line.
+pub fn remaining(m: *Menu, c: *Choice) -> *u8 {
+    let n = m.literal_bytes
+    if m.literal_tail != null && overlaps(m, c.value, m.literal_tail, n) { return m.literal_tail + n }
+    if c.more {
+        let size = length(c.value)
+        if size == 0 { return m.raw_tail }
+        // A directory or option can end at an existing / or =. Leave
+        // everything after it alone, even when it includes an expansion.
+        let sep = c.value[size - 1]
+        var i = 0
+        while i < size && m.raw_tail[i] != 0 && m.raw_tail[i] != sep && !syn.needs_quote(m.raw_tail[i]) { i += 1 }
+        if m.raw_tail[i] == sep && overlaps(m, c.value, m.raw_tail, i + 1) { return m.raw_tail + i + 1 }
+        // A quoted directory component can include spaces or escapes.
+        i = 0
+        while i < n && m.literal_tail[i] != '/' { i += 1 }
+        if i < n && overlaps(m, c.value, m.literal_tail, i + 1) { return m.literal_tail + i + 1 }
+    }
+    m.raw_tail
+}
+
 pub fn complete(a: *Arena, sh: *Shell, line: *u8, cursor: i64) -> *Menu {
     let m = collect(a, sh, syn.parse(a, substring(a, line, cursor)), cursor, false)
     m.original = dup(a, line)
+    prepare_tail(m)
     m
 }
 
@@ -545,7 +618,6 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
     let m = menu(a)
     m.cursor = cursor
     m.start = cursor
-    m.end = cursor
     let s = parsed.s
     m.original = s
     var v = Invocation { name: "", cmd: "", sub: "", action: "", prev: "", before: "",
@@ -568,6 +640,7 @@ fn collect(a: *Arena, sh: *Shell, parsed: *syn.Parse, cursor: i64, passive: bool
         while w != null {
             if w.end == cursor && w.raw != null {
                 m.start = cursor - length(w.raw)
+                m.quote = w.open_quote
                 target = w.red != 0
                 if w.raw[0] == '$' && name_end(w.raw + 1) + 1 == length(w.raw) {
                     if !passive { variables(m, sh, w.raw + 1, "$") }

@@ -37,7 +37,7 @@ pub struct Part {
 
 pub struct Word {
     start: i64, end: i64, raw: *u8
-    red: i64, fd: i64, from: i64, assignment: bool
+    red: i64, fd: i64, from: i64, assignment: bool, open_quote: u8
     parts: *Part, tail: *Part, next: *Word
 }
 
@@ -183,7 +183,7 @@ fn read_word(p: *Parse, w: *Word, brace: bool) {
             p.pos += 1
             while s[p.pos] != 0 && s[p.pos] != '\'' { p.pos += 1 }
             part(p, w, LITERAL, start + 1, p.pos);
-            if s[p.pos] == 0 { fail(p, "unclosed single quote"); break }
+            if s[p.pos] == 0 { w.open_quote = '\''; fail(p, "unclosed single quote"); break }
             p.pos += 1
         } else if c == '\\' {
             p.pos += 1
@@ -214,9 +214,20 @@ fn read_word(p: *Parse, w: *Word, brace: bool) {
             part(p, w, if quoted { LITERAL } else { PLAIN }, start, p.pos);
         }
     }
-    if quoted { fail(p, "unclosed double quote") }
+    if quoted { w.open_quote = '"'; fail(p, "unclosed double quote") }
     w.end = p.pos
     w.raw = substring(p.a, s + begin, p.pos - begin)
+}
+
+// Read just the remainder of an argument. Completion must leave any
+// following words or operators alone, even when they are incomplete.
+pub fn parse_word(a: *Arena, s: *u8) -> *Word {
+    var p = zeroed(Parse)
+    p.a = a
+    p.s = s
+    let w = alloc_one(Word, a)
+    word(&p, w)
+    if p.error == null { w } else { null }
 }
 
 fn argument(p: *Parse, cmd: *Command) {
