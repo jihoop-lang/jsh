@@ -76,45 +76,51 @@ pub fn search(a: *Arena, sh: *Shell, query: *u8, dir: *u8, here: bool, failed: b
     m
 }
 
+// Treat a quoting backslash and the character it escapes as one unit.
+// A shared byte prefix can end inside a combining sequence or joined emoji.
+fn unit_bytes(s: *u8, bytes: i64) -> i64 {
+    let skip = if s[0] == '\\' { 1 } else { 0 }
+    if bytes <= skip { return 0 }
+    skip + uni.glyph(s + skip, bytes - skip).bytes
+}
+
 // An ambiguous first Tab can extend only the shared prefix. Leave a
 // fuzzy or truncated result set alone until a choice is selected.
 pub fn common_prefix(m: *Menu) -> *u8 {
     if m.count < 2 || m.count == LIMIT || !m.prefix { return "" }
     let s = m.choices[0].value
+    let typed = m.cursor - m.start
     var end = length(s)
     var i = 1
-    while i < m.count {
+    while i < m.count && end > typed {
         let value = m.choices[i].value
+        let size = length(value)
         var n = 0
-        while n < end && s[n] == value[n] { n += 1 }
+        while n < end && n < size && s[n] == value[n] {
+            let step = unit_bytes(s + n, end - n)
+            if step == 0 || step != unit_bytes(value + n, size - n) || !equal_bytes(s + n, value + n, step) { break }
+            n += step
+        }
         end = n
         i += 1
     }
-    while end > 0 && (s[end] & 0xc0) == 0x80 { end -= 1 }
-    if end > 0 && s[end - 1] == '\\' { end -= 1 }
-    let typed = m.cursor - m.start
-    if end <= typed || !starts(s, substring(m.a, m.original + m.start, typed)) { return "" }
+    if end <= typed || !equal_bytes(s, m.original + m.start, typed) { return "" }
     substring(m.a, s + typed, end - typed)
 }
 
-// Never turn filename bytes into shell syntax when inserting a choice.
+// A printable cluster may start with ASCII, as in é or #️⃣. Quote shell
+// punctuation on the leading byte and preserve the complete character.
 fn escape(a: *Arena, path: *u8, tilde: bool) -> *u8 {
     let b = buffer(a)
     let len = length(path)
     var i = 0
     while i < len {
         let c = path[i]
-        if c < 128 {
-            if c < 32 || c == 127 { return null }
-            if syn.needs_quote(c) && !(c == '~' && tilde) { push(b, '\\') }
-            push(b, c)
-            i += 1
-        } else {
-            let g = uni.glyph(path + i, len - i)
-            if !g.safe { return null }
-            append(b, path + i, g.bytes)
-            i += g.bytes
-        }
+        let g = uni.glyph(path + i, len - i)
+        if !g.safe { return null }
+        if syn.needs_quote(c) && !(c == '~' && tilde) { push(b, '\\') }
+        append(b, path + i, g.bytes)
+        i += g.bytes
     }
     as_c_string(b)
 }

@@ -756,3 +756,54 @@ fn main(argc: i64, argv: **u8) {
         quit(failed, 0)
     }
 }
+
+// Complete accented Latin names and keycaps whose first scalar is ASCII.
+pub fn test_combining_files(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        write(ctx, "café au lait", "coffee\n")
+        write(ctx, "#️⃣ counter", "counter\n")
+        write(ctx, "lesson-1️⃣", "one\n")
+        write(ctx, "split-\nline", "")
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "cat caf\t", "coffee\n")
+        sends(s, "cat cou\t", "counter\n")
+        sends(s, "cat less\t", "one\n")
+        frame(s, "cat split-\t", "No match")
+        cancel(s)
+        quit(s, 130)
+    }
+}
+
+// Extend only through whole shared characters, including decomposed Hangul and flags.
+pub fn test_cluster_prefix(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        for file in ["job-👩‍⚕️", "job-👩‍💻", "flag-🇰🇷", "flag-🇰🇿", "jamo-가", "jamo-그",
+            "accent-é", "accent-è", "base-e", "base-é", "pair-👩‍⚕️-a", "pair-👩‍⚕️-b"] {
+            write(ctx, str(file), "")
+        }
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo jo\t1", "job-1\n")
+        sends(s, "echo fla\t1", "flag-1\n")
+        sends(s, "echo jam\t1", "jamo-1\n")
+        sends(s, "echo acc\t1", "accent-1\n")
+        sends(s, "echo bas\t1", "base-1\n")
+        sends(s, "echo pai\t1", "pair-👩‍⚕️-1\n")
+        quit(s, 0)
+    }
+}
+
+// Common prefixes retain literal backslashes and never insert a dangling escape.
+pub fn test_escape_prefix(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        for file in ["slash-\\x", "slash-\\y", "quote- space", "quote-$value"] {
+            write(ctx, str(file), "")
+        }
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo sla\t1", "slash-\\1\n")
+        sends(s, "echo quo\t1", "quote-1\n")
+        quit(s, 0)
+    }
+}
