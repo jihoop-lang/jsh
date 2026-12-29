@@ -221,16 +221,19 @@ fn line(sh: *Shell, a: *Arena, j: *Job) -> *u8 {
 
 // The raw editor uses CRLF. Move job notifications above its input
 // without dropping or accepting any of the current draft.
-pub fn notify(sh: *Shell, a: *Arena) {
+pub fn notify(sh: *Shell, a: *Arena) -> bool {
     poll(sh)
+    var printed = false
     var j = sh.jobs
     while j != null {
         if !j.notified && !running(j) {
             put(2, "\r\x1b[J"); put(2, line(sh, a, j)); put(2, "\r\n")
             j.notified = true
+            printed = true
         }
         j = j.next
     }
+    printed
 }
 
 pub fn listing(sh: *Shell, a: *Arena, fd: i64, changes: bool) {

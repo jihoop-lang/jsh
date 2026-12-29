@@ -117,6 +117,11 @@ The same keys work in **Ctrl-R** history search. Use **Tab** and **Shift-Tab** t
 
 ## Multiline input and terminals
 
+Narrow the terminal while editing a long command. The prompt follows the
+cursor and marks clipped text with `‹` or `›`. Press **Ctrl-A** or **Ctrl-E**
+to see either end. In terminals that reflow saved cursor positions, such
+as jterm, clearing the draft also removes its wrapped prefix.
+
 With an unfinished quote, block or pipeline, Enter continues on another line. Terminals with bracketed paste insert pasted text as one edit. Embedded newlines are visible. Check them before submitting, since Enter can execute several commands.
 
 The editor understands wide characters, combining marks and common emoji sequences. For example, one **Backspace** deletes all of `👩‍⚕️`. Cell widths can vary by terminal. Set `NO_COLOR=1` to disable color. With `TERM=dumb` the basic prompt reads plain lines without the full editor. Run `jsh -` for script input even when attached to a terminal.

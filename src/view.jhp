@@ -411,7 +411,9 @@ pub fn draw(e: *Editor, commit: bool) {
             }
         }
         if used > 0 { add(b, "\x1b["); number(b, used); push(b, 'A') }
-        push(b, '\r')
+        // Save column one after any panel has scrolled the prompt up.
+        add(b, "\r\x1b7")
+        e.tty.prompt_column = cursor + 1
         if cursor > 0 { add(b, "\x1b["); number(b, cursor); push(b, 'C') }
     }
     add(b, "\x1b[?25h")
