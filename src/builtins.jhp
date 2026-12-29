@@ -10,7 +10,8 @@ fn help() {
   PgUp / PgDn        page through completions, history search or preview
   Ctrl-G             inspect arguments, pipes and file writes
   Ctrl-A / Ctrl-E    start / end        Alt-B / Alt-F   move a word
-  Ctrl-U / Ctrl-K    cut left / right  Ctrl-Y          paste cut text
+  Ctrl-U / Ctrl-K    cut left / right  Ctrl-W / Alt-D  cut a word
+  Ctrl-Y             paste last cut    Alt-Y           cycle older cuts
   Ctrl-C / Ctrl-D    cancel / exit on an empty line
 
   Alt-U              insert ../ or start cd ../

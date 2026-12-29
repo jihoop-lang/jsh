@@ -126,12 +126,23 @@ The same keys work in **Ctrl-R** history search. Use **Tab** and **Shift-Tab** t
 | Ctrl-W or Alt-Backspace | Cut back to the start of the word |
 | Alt-D | Cut forward to the end of the word |
 | Ctrl-U, Ctrl-K | Cut from the cursor to the start or end |
-| Ctrl-Y | Insert the last cut text |
+| Ctrl-Y | Insert the most recent cut |
+| Alt-Y | Just after Ctrl-Y, replace the insertion with an older cut |
 | Ctrl-_ | Switch between the last edit and the preceding text |
 | Ctrl-L | Clear and redraw the screen |
 | Ctrl-C | Discard the line or interrupt the foreground job |
 | Ctrl-D | Delete at the cursor or exit on empty input |
 | Ctrl-Z | Suspend a foreground program |
+
+Type `echo one 'two words' 셋` and press **Ctrl-W** twice. Press **Ctrl-Y**
+to put both arguments back in their original order. Consecutive cuts
+stay together even when you switch direction.
+
+The current prompt remembers up to eight cuts. After **Ctrl-Y**, press
+**Alt-Y** repeatedly to cycle through them. **Ctrl-_** undoes the
+insertion in one step. Moving the cursor or typing ends the cycle.
+Submitting or cancelling the line clears the cuts. A custom **Alt-Y**
+binding takes precedence.
 
 Try **Ctrl-W** after Tab completes `report\ one.txt`. It cuts the whole filename.
 Quotes, escaped spaces and substitutions such as `$(echo two words)` stay

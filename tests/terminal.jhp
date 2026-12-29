@@ -108,6 +108,74 @@ pub fn test_files(ctx: *Context) {
     }
 }
 
+// Combine consecutive cuts in their original order, even when the direction changes.
+pub fn test_join_cuts(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo one 'two words' 한글\x17\x17\x19", "one two words 한글\n")
+        sends(s, "echo one two three\x01\x1bf\x1bd\x1bd\x19", "one two three\n")
+        sends(s, "echo one two\x01\x1bf\x1bf\x17\x0b\x19", "one two\n")
+        sends(s, "echo echo 👩‍⚕️\x01\x1bf\x15\x0b\x19", "echo 👩‍⚕️\n")
+        sends(s, "echo red green blue\x17\x1b\x7f\x19!", "red green blue!\n")
+        sends(s, "echo red green blue\x17\x1b[D\x17\x19", "red green\n")
+        quit(s, 0)
+    }
+}
+
+// Replace just the previous yank, wrap around and undo the whole insertion in one step.
+pub fn test_cycle_cuts(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        sends(s, "echo red\x17blue\x17\x19\x1by", "red\n")
+        sends(s, "echo red\x17blue\x17\x19\x1by\x1by", "blue\n")
+        sends(s, "echo '두 단어'\x17👩‍💻\x17👋\x17\x19\x1by\x1by", "두 단어\n")
+        sends(s, "echo 한글\x17emoji\x17\x19\x1by\x1f!", "!\n")
+        sends(s, "echo 한글\x17emoji\x17\x19\x1by\x1f\x1f!", "한글!\n")
+        sends(s, "echo red\x17blue\x17\x19\x1b[D\x1by!", "blu!e\n")
+        sends(s, "echo red\x17blue\x17\x19!\x1by", "blue!\n")
+        sends(s, "echo short\x17longer\x17tail\x1b[H\x1bf\x1b[C\x19\x1by!", "short!tail\n")
+        quit(s, 0)
+    }
+}
+
+// Keep eight cuts in this prompt only. A configured Alt-Y binding still takes precedence.
+pub fn test_cut_scope(ctx: *Context) {
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        replace_file(ctx, "config/jsh/config.jhp", `import "jsh.jhp" as jsh
+jsh.bind_alt("y", "bound")
+`)
+        let s = start(ctx, [exe])
+        sends(s, "echo red\x17blue\x17\x19\x1by", "bluebound\n")
+        sends(s, "echo ok\x19", "ok\n")
+        quit(s, 0)
+        let p = start(ctx, [exe, "--private", "--no-config"])
+        let cuts: str = "echo a\x17b\x17c\x17d\x17e\x17f\x17g\x17h\x17i\x17\x19"
+        let older = repeat(ctx.mem, "\x1by", 7)
+        sends(p, format(ctx.mem, f"{cuts}{older}"), "b\n")
+        sends(p, format(ctx.mem, f"{cuts}{older}\x1by"), "i\n")
+        sends(p, "echo clean\x19\x1by", "clean\n")
+        quit(p, 0)
+    }
+}
+
+// A cut that cannot fit must leave the current insertion and its undo point intact.
+pub fn test_cut_limit(ctx: *Context) {
+    let fill = repeat(ctx.mem, "a", 65530)
+    let line = format(ctx.mem, f"echo b\x17longer\x17x\x17\x1b[200~{fill}\x1b[201~\x19\x1by")
+    for exe in binaries(ctx) {
+        setup(ctx, exe)
+        let s = start(ctx, [exe, "--private", "--no-config"])
+        // Keep only the last byte of the full line before submitting the command.
+        sends(s, format(ctx.mem, f"{line}\x02\x15echo "), "x\n")
+        sends(s, format(ctx.mem, f"{line}\x1by\x02\x15echo "), "b\n")
+        sends(s, format(ctx.mem, f"{line}\x1f\x02\x15echo "), "a\n")
+        quit(s, 0)
+    }
+}
+
 // Cut and restore whole quoted arguments, including paths escaped by Tab.
 pub fn test_word_cut(ctx: *Context) {
     for exe in binaries(ctx) {

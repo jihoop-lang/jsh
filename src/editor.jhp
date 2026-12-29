@@ -68,10 +68,7 @@ fn cut(e: *Editor, start: i64, end: i64, save: bool) {
     if end <= start { return }
     snapshot(e)
     let b = e.text
-    if save {
-        e.kill.len = 0
-        append(e.kill, b.data + start, end - start)
-    }
+    if save { remember(e, start, end) }
     copy_bytes(b.data + start, b.data + end, b.len - end)
     b.len -= end - start
     e.pos = edit_cursor(b, start)
@@ -91,6 +88,54 @@ fn type_text(e: *Editor, s: *u8, n: i64) {
     copy_bytes(b.data + e.pos, s, n)
     b.len += n
     e.pos = edit_cursor(b, e.pos + n)
+}
+
+// Keep one copy of the original line for a run of adjacent cuts.
+// Extending either end only moves a boundary, even for backward cuts.
+fn remember(e: *Editor, start: i64, end: i64) {
+    let r = &e.cuts
+    let item = &r.entries[0]
+    if r.previous != view.Cutting || item.start != e.pos {
+        let last = r.entries.len - 1
+        let spare = r.entries[last].line
+        var i = last
+        while i > 0 {
+            r.entries[i] = r.entries[i - 1]
+            i -= 1
+        }
+        if r.count < r.entries.len { r.count += 1 }
+        item.line = if spare == null { buffer(e.text.arena) } else { spare }
+        copy(item.line, e.text)
+        item.start = start
+        item.end = end
+    } else if start < e.pos { item.start = start }
+    else { item.end += end - start }
+    r.current = view.Cutting
+}
+
+// Rebuild each rotation from the draft before Ctrl-Y. This preserves
+// its suffix and gives all rotations a single undo point.
+fn yank(e: *Editor, rotate: bool) {
+    let r = &e.cuts
+    if r.count == 0 { return }
+    let i = if rotate && r.index + 1 < r.count { r.index + 1 } else { 0 }
+    if i < 0 || i >= r.entries.len { return }
+    let item = &r.entries[i]
+    let n = item.end - item.start
+    let draft = if rotate { e.undo } else { e.text }
+    if draft.len + n > LIMIT {
+        // Leave the insertion intact so the next Alt-Y can try an older cut.
+        if rotate { r.index = i; r.current = view.Yanking }
+        e.message = "  Input exceeds 64 KiB"
+        return
+    }
+    if rotate {
+        copy(e.text, e.undo)
+        e.pos = e.undo_pos
+    }
+    type_text(e, item.line.data + item.start, n)
+    r.index = i
+    r.current = view.Yanking
 }
 
 // History search is free text, so quotes have no special meaning here.
@@ -295,6 +340,9 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
         return EDIT
     }
     e.message = null
+    // Resizes and job notifications between two keystrokes do not interrupt a cut or yank.
+    e.cuts.previous = e.cuts.current
+    e.cuts.current = view.Other
     if code == key.PASTE_BEGIN { return paste(e) }
     if e.menu != null && (code == key.PAGE_UP || code == key.PAGE_DOWN) {
         page(e, code == key.PAGE_UP)
@@ -371,7 +419,8 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
         if e.pos < b.len { cut(e, e.pos, e.pos + uni.glyph(b.data + e.pos, b.len - e.pos).bytes, false) }
     } else if ctrl(k, 'u') { cut(e, 0, e.pos, true) }
     else if ctrl(k, 'k') { cut(e, e.pos, b.len, true) }
-    else if ctrl(k, 'y') { type_text(e, e.kill.data, e.kill.len) }
+    else if ctrl(k, 'y') { yank(e, false) }
+    else if e.cuts.previous == view.Yanking && alt(k, 'y') { yank(e, true) }
     else if ctrl(k, '_') && e.can_undo {
         let old = e.text
         e.text = e.undo
@@ -395,7 +444,6 @@ pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
     e.choices = arena()
     e.text = buffer(a)
     e.draft = buffer(a)
-    e.kill = buffer(a)
     e.undo = buffer(a)
     e.query = buffer(a)
     e.index = -1
