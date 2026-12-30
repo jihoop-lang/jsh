@@ -43,14 +43,31 @@ fn variable_text(p: *Plan, t: *syn.Part) -> *u8 {
         }
         return decimal(p.a, count)
     }
-    if t.fallback == null { return value }
+    if t.operand == null { return value }
+    if t.action == '#' || t.action == '%' {
+        if value[0] == 0 { return value }
+        let before = p.deferred
+        let mask = buffer(p.a)
+        let pattern = as_c_string(compose(p, t.operand, mask))
+        if p.error != null { return "" }
+        // A plan cannot know which part of the value will survive.
+        if before != p.deferred {
+            let pending = buffer(p.a)
+            add(pending, "${")
+            add(pending, t.text)
+            push(pending, t.action)
+            if t.longest { push(pending, t.action) }
+            add(pending, t.operand.raw)
+            push(pending, '}')
+            return as_c_string(pending)
+        }
+        return files.trim_pattern(p.a, value, pattern, mask.data, t.action == '%', t.longest)
+    }
     let missing = raw == null || (t.check_empty && value[0] == 0)
     let use_word = if t.action == '+' { !missing } else { missing }
     if !use_word { return value }
     // An unused fallback may contain a command substitution.
-    var fields = zeroed(Strings)
-    expand(p, t.fallback, &fields, false)
-    let alt = fields.v[0]
+    let alt = as_c_string(compose(p, t.operand, null))
     if t.action == '?' {
         invalid(p, t.text, if alt[0] == 0 { "parameter is required" } else { alt })
         return ""
@@ -58,10 +75,38 @@ fn variable_text(p: *Plan, t: *syn.Part) -> *u8 {
     alt
 }
 
+// Only unquoted source bytes can act as pattern operators. Keep the
+// same mask for filename expansion and string trimming.
+fn compose(p: *Plan, w: *syn.Word, mask: *Buffer) -> *Buffer {
+    let b = buffer(p.a)
+    var t = w.parts
+    while t != null && p.error == null {
+        var value = t.text
+        if t.kind == syn.HOME {
+            let home = variable(p.sh, "HOME")
+            if home[0] != 0 { value = home }
+        } else if t.kind == syn.VARIABLE || t.kind == syn.LENGTH { value = variable_text(p, t) }
+        else if t.kind == syn.INTEGER {
+            var err: *u8 = null
+            value = arithmetic.evaluate(p.a, t.integer, &p.sh.vars, &err)
+            if err != null { invalid(p, t.text, err) }
+        } else if t.kind == syn.CAPTURE { value = capture(p, t) }
+        add(b, value)
+        if mask != null {
+            reserve(mask, b.len - mask.len)
+            if t.kind == syn.PLAIN {
+                while mask.len < b.len { mask.data[mask.len] = 1; mask.len += 1 }
+            } else { mask.len = b.len }
+        }
+        t = t.next
+    }
+    b
+}
+
 fn expand(p: *Plan, w: *syn.Word, out: *Strings, glob: bool) {
     let a = p.a
     let sh = p.sh
-    var t = w.parts
+    let t = w.parts
     if t != null && t.next == null && (t.kind == syn.PLAIN || t.kind == syn.LITERAL) {
         let s = t.text
         if !glob || t.kind == syn.LITERAL ||
@@ -71,34 +116,14 @@ fn expand(p: *Plan, w: *syn.Word, out: *Strings, glob: bool) {
         }
     }
     if glob && t != null && t.next == null && t.kind == syn.VARIABLE &&
-        t.fallback == null && equal(t.text, "@") {
+        t.operand == null && equal(t.text, "@") {
         var i = 1
         while i < sh.argc { insert(a, out, sh.argv[i]); i += 1 }
         return
     }
-    let b = buffer(a)
-    let mask = buffer(a)
+    let mask = if glob { buffer(a) } else { null }
     let before = p.deferred
-    while t != null && p.error == null {
-        var value = t.text
-        if t.kind == syn.HOME {
-            let home = variable(sh, "HOME")
-            if home[0] != 0 { value = home }
-        } else if t.kind == syn.VARIABLE || t.kind == syn.LENGTH { value = variable_text(p, t) }
-        else if t.kind == syn.INTEGER {
-            var err: *u8 = null
-            value = arithmetic.evaluate(a, t.integer, &sh.vars, &err)
-            if err != null { invalid(p, t.text, err) }
-        } else if t.kind == syn.CAPTURE { value = capture(p, t) }
-        add(b, value)
-        if glob {
-            reserve(mask, b.len - mask.len)
-            if t.kind == syn.PLAIN {
-                while mask.len < b.len { mask.data[mask.len] = 1; mask.len += 1 }
-            } else { mask.len = b.len }
-        }
-        t = t.next
-    }
+    let b = compose(p, w, mask)
     let text = as_c_string(b)
     if glob && p.deferred == before && files.magic(text, mask.data, b.len) {
         match files.glob(a, text, mask.data) {

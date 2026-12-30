@@ -50,6 +50,12 @@ pub fn test_parameter_word(ctx: *Context) {
         "", includes("expected '}'"))
 }
 
+// Trim operators take no colon. Reject a malformed expression before execution.
+pub fn test_trim_operator(ctx: *Context) {
+    sample(ctx, Syntax, `echo ${value:%.*}`, "", 2,
+        "", includes("syntax"))
+}
+
 // Unclosed command substitution.
 pub fn test_command(ctx: *Context) {
     sample(ctx, Syntax, "echo $(echo", "", 2,

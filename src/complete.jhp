@@ -386,7 +386,7 @@ fn word_text(sh: *Shell, a: *Arena, w: *syn.Word, expand_home: bool) -> *u8 {
     var t = w.parts
     while t != null {
         if t.kind == syn.CAPTURE || t.kind == syn.INTEGER || t.kind == syn.LENGTH ||
-            t.fallback != null { return null }
+            t.operand != null { return null }
         if t.kind == syn.VARIABLE { add(b, parameter(sh, a, t.text)) }
         else if expand_home && t.kind == syn.HOME {
             let home = variable(sh, "HOME")
