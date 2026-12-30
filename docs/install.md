@@ -1,6 +1,6 @@
 # Install and run
 
-jsh 0.5.1 runs as a standalone executable on Linux (x86-64 and AArch64) and macOS (Apple Silicon).
+jsh 0.6.0 runs as a standalone executable on Linux (x86-64 and AArch64) and macOS (Apple Silicon).
 External programs such as `ls`, `tr` and `git` come from your `PATH`.
 
 The interactive shell runs on its own. Scripts and startup

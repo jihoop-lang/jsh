@@ -2,12 +2,12 @@ import std.package *
 
 pub fn project() = Package {
     name: "jsh",
-    version: "0.5.1",
+    version: "0.6.0",
     entry: "src/main.jhp",
 }
 
 pub fn dependencies() = [
-    git("tui", "https://github.com/jihoop-lang/tui.git", rev("543ae8f6e6e882c3575177ca2ccd31cb524708a6")),
+    git("tui", "https://github.com/jihoop-lang/tui.git", rev("c703a86cdd14aee9e907b9ade3395851d4513d1e")),
 ]
 
 pub fn resources() = [

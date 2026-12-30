@@ -1,6 +1,6 @@
 # 설치와 실행
 
-jsh 0.5.1은 Linux(x86-64, AArch64)와 macOS(Apple Silicon)에서 실행 파일 하나로 동작합니다.
+jsh 0.6.0은 Linux(x86-64, AArch64)와 macOS(Apple Silicon)에서 실행 파일 하나로 동작합니다.
 `ls`, `tr`, `git` 같은 외부 프로그램은 `PATH`에서 찾습니다.
 
 대화형 셸은 단독으로 실행할 수 있습니다. 스크립트와 시작 설정은

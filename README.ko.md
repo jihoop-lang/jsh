@@ -7,7 +7,7 @@
 [English](README.md) ·
 [Linux와 macOS 다운로드](https://jihoop-lang.github.io/jsh/?lang=ko#install)
 
-jsh 0.5.1은 [jihoop](https://github.com/jihoop-lang/jihoop)으로 만든 Linux와 macOS용 실험적 네이티브 셸입니다.
+jsh 0.6.0은 [jihoop](https://github.com/jihoop-lang/jihoop)으로 만든 Linux와 macOS용 실험적 네이티브 셸입니다.
 Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패한 단계를 찾고, 지금 있는 디렉터리에서 썼던 명령을 검색할 수 있습니다.
 입력 편집, 명령 해석과 프로세스 실행을 jsh가 직접 처리합니다.
 
