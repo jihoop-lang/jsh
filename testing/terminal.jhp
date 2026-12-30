@@ -48,13 +48,17 @@ test "$actual" = "$raw" && echo restored
     home
 }
 
-// Jsh emits CSI controls for color, cursor motion and paste boundaries.
+// Jsh emits CSI controls and saves/restores the prompt with DECSC/DECRC.
 // Leave every visible byte (including spaces and newlines) in place.
 fn plain(s: *Session, bytes: str) -> str {
     let b = buffer(s.ctx.mem)
     var skip = 0
     for i, ch in bytes {
         if i < skip { continue }
+        if ch == 27 && i + 1 < bytes.len && (bytes[i + 1] == '7' || bytes[i + 1] == '8') {
+            skip = i + 2
+            continue
+        }
         if ch == 27 && i + 1 < bytes.len && bytes[i + 1] == '[' {
             let seq = bytes[i..]
             var j = 2
@@ -132,10 +136,13 @@ pub fn foreground(s: *Session, command: str, interrupt: str) -> Reply {
     keys(s, format(s.ctx.mem, f"{command}\r"))
     closed(s)
     let fd = s.child.master
-    let deadline = millis() + 3000
+    // An immediate Ctrl-C or Ctrl-Z belongs to the new foreground group.
+    // Probe through the handoff, backing off if launch takes longer.
+    let begin = millis()
     while pty.foreground_group(fd) == s.child.pid {
-        if millis() >= deadline { fail("terminal was never handed to child") }
-        sleep_ms(5)
+        let elapsed = millis() - begin
+        if elapsed >= 3000 { fail("terminal was never handed to child") }
+        if elapsed >= 2 { sleep_ms(1) }
     }
     expect(tty.attributes(fd) == s.child.original)
     keys(s, interrupt)
@@ -144,9 +151,14 @@ pub fn foreground(s: *Session, command: str, interrupt: str) -> Reply {
     result
 }
 
-pub fn dimensions(s: *Session, cols: i64, rows: i64) {
+// Return the raw frame so callers can check cursor positioning before the redraw.
+pub fn resize_frame(s: *Session, cols: i64, rows: i64) -> str {
     expect_equal(pty.resize(s.child.master, cols, rows), 0)
-    draw(s)
+    until(s, "\x1b[?25h")
+}
+
+pub fn dimensions(s: *Session, cols: i64, rows: i64) {
+    resize_frame(s, cols, rows)
 }
 
 pub fn finish(s: *Session, status: i64) {

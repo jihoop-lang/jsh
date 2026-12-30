@@ -31,7 +31,8 @@ fn capture(p: *Plan, t: *syn.Part) -> *u8 {
 }
 
 fn variable_text(p: *Plan, t: *syn.Part) -> *u8 {
-    let value = parameter(p.sh, p.a, t.text)
+    let raw = lookup_parameter(p.sh, p.a, t.text)
+    let value = if raw == null { "" } else { raw }
     if t.kind == syn.LENGTH {
         let n = length(value)
         var i = 0
@@ -43,7 +44,9 @@ fn variable_text(p: *Plan, t: *syn.Part) -> *u8 {
         return decimal(p.a, count)
     }
     if t.fallback == null { return value }
-    if (value[0] == 0) == (t.action == '+') { return value }
+    let missing = raw == null || (t.check_empty && value[0] == 0)
+    let use_word = if t.action == '+' { !missing } else { missing }
+    if !use_word { return value }
     // An unused fallback may contain a command substitution.
     var fields = zeroed(Strings)
     expand(p, t.fallback, &fields, false)
@@ -98,11 +101,14 @@ fn expand(p: *Plan, w: *syn.Word, out: *Strings, glob: bool) {
     }
     let text = as_c_string(b)
     if glob && p.deferred == before && files.magic(text, mask.data, b.len) {
-        let matches = files.glob(a, text, mask.data)
-        if matches == null { invalid(p, text, "too many glob matches"); return }
-        if matches.n == 0 { invalid(p, text, "no matches (quote to keep literal)"); return }
-        var i = 0
-        while i < matches.n { insert(a, out, matches.v[i]); i += 1 }
+        match files.glob(a, text, mask.data) {
+            Err(error) => { invalid(p, text, error) }
+            Ok(matches) => {
+                if matches.n == 0 { invalid(p, text, "no matches (quote to keep literal)"); return }
+                var i = 0
+                while i < matches.n { insert(a, out, matches.v[i]); i += 1 }
+            }
+        }
     } else { insert(a, out, text) }
 }
 

@@ -13,11 +13,28 @@ Change `>` to `>>` and watch the output action change to `append`. Press **Esc**
 ## Completion and suggestions
 
 - Press **Alt-C** on an empty line to choose a recent directory. Use Tab after `z QUERY` to narrow the list, then Enter to jump.
-- **Alt-U** inserts `../` or starts `cd ../` on an empty line. Use `mkcd DIR` to create and enter a directory. Tab after `git switch` suggests local branches in ordinary Git checkouts. Tab after `jihoop tool run`, `doctor`, `info`, `path`, `update` or `remove` suggests installed tools.
+- **Alt-U** inserts `../` or starts `cd ../` on an empty line. Use `mkcd DIR` to create and enter a directory. Tab after `jihoop tool run`, `doctor`, `info`, `path`, `update` or `remove` suggests installed tools.
 - **Tab** completes names from the command position, paths, environment variables and some subcommands of `git` and `jihoop`. Try `git che` or `echo $HO` followed by Tab.
-- If multiple items match, Tab extends the common prefix first. Cycle with **Tab** and **Shift-Tab** or the arrow keys. **Esc** restores the previous input.
+- If multiple items match, Tab extends the common prefix first. It keeps whole characters and shell escapes together. For example, if the files are `job-👩‍⚕️` and `job-👩‍💻`, pressing **Tab** after `cat jo` gives you `cat job-`. Cycle with **Tab** and **Shift-Tab** or the arrow keys. **Esc** restores the previous input.
+- You can complete a name in the middle of a line. If `report.txt` is the only match, put the cursor after `rep` in `cat "rep.txt"` and press **Tab**. The existing `.txt` appears once, and later arguments stay in place.
 - File completion escapes spaces. For `cd` it offers directories. A mistyped command may get a spelling hint when run. jsh leaves the correction up to you.
 - A dim suffix comes from a successful command in your [history](history.md). At the end of the line press **Right** or **Ctrl-F** to take it. **Alt-F** takes a word.
+
+## Git worktrees
+
+The prompt shows each worktree’s branch or the first eight characters of
+its detached commit. Set `JSH_GIT_STATUS=0` to keep that label and skip
+the background status check.
+
+Press **Tab** after `git switch ` to choose a local branch. Linked worktrees
+share branch names with the main checkout. Tab reads loose refs and the
+first MiB of `packed-refs` directly. You can also complete a starting
+branch in `git switch -c new ` or `git worktree add ../review `.
+
+With `git -C project -C src checkout ma`, jsh looks for the repository
+from `project/src`. Relative file arguments use that directory too.
+Use `git checkout -- ` to complete only paths. Shell redirections such
+as `>log` still use the shell’s working directory.
 
 ## Program arguments
 
@@ -105,18 +122,44 @@ The same keys work in **Ctrl-R** history search. Use **Tab** and **Shift-Tab** t
 | Ctrl-S, Alt-H | In search, toggle failures or this directory |
 | Home, End or Ctrl-A, Ctrl-E | Move to either end |
 | Left, Right or Ctrl-B, Ctrl-F | Move by one displayed character |
-| Alt-B, Alt-F | Move by word |
-| Ctrl-W, Alt-D | Cut the word before or after the cursor |
+| Alt-B, Alt-F or Ctrl-Left, Ctrl-Right | Move by shell word |
+| Ctrl-W or Alt-Backspace | Cut back to the start of the word |
+| Alt-D | Cut forward to the end of the word |
 | Ctrl-U, Ctrl-K | Cut from the cursor to the start or end |
-| Ctrl-Y | Insert the last cut text |
+| Ctrl-Y | Insert the most recent cut |
+| Alt-Y | Just after Ctrl-Y, replace the insertion with an older cut |
 | Ctrl-_ | Switch between the last edit and the preceding text |
 | Ctrl-L | Clear and redraw the screen |
 | Ctrl-C | Discard the line or interrupt the foreground job |
 | Ctrl-D | Delete at the cursor or exit on empty input |
 | Ctrl-Z | Suspend a foreground program |
 
+Type `echo one 'two words' 셋` and press **Ctrl-W** twice. Press **Ctrl-Y**
+to put both arguments back in their original order. Consecutive cuts
+stay together even when you switch direction.
+
+The current prompt remembers up to eight cuts. After **Ctrl-Y**, press
+**Alt-Y** repeatedly to cycle through them. **Ctrl-_** undoes the
+insertion in one step. Moving the cursor or typing ends the cycle.
+Submitting or cancelling the line clears the cuts. A custom **Alt-Y**
+binding takes precedence.
+
+Try **Ctrl-W** after Tab completes `report\ one.txt`. It cuts the whole filename.
+Quotes, escaped spaces and substitutions such as `$(echo two words)` stay
+together during word edits and when **Alt-F** accepts a suggestion. Moving
+the cursor never runs a substitution. In `echo hi|cat`, **Ctrl-W** cuts
+`cat` and leaves the pipe in place. History search treats spaces in the
+query as word boundaries even inside quotes.
+
 ## Multiline input and terminals
+
+Narrow the terminal while editing a long command. The prompt follows the
+cursor and marks clipped text with `‹` or `›`. Press **Ctrl-A** or **Ctrl-E**
+to see either end. In terminals that reflow saved cursor positions, such
+as jterm, clearing the draft also removes its wrapped prefix.
 
 With an unfinished quote, block or pipeline, Enter continues on another line. Terminals with bracketed paste insert pasted text as one edit. Embedded newlines are visible. Check them before submitting, since Enter can execute several commands.
 
-The editor understands wide characters, combining marks and common emoji sequences. For example, one **Backspace** deletes all of `👩‍⚕️`. Cell widths can vary by terminal. Set `NO_COLOR=1` to disable color. With `TERM=dumb` the basic prompt reads plain lines without the full editor. Run `jsh -` for script input even when attached to a terminal.
+The editor understands wide characters, combining marks and common emoji sequences. For example, one **Backspace** deletes all of `👩‍⚕️`. If an edit joins two characters into one, the cursor moves past the result. Delete the dash in `🇰-🇷` and type `!` to get `🇰🇷!`.
+
+Cell widths can vary by terminal. Set `NO_COLOR=1` to disable color. With `TERM=dumb` the basic prompt reads plain lines without the full editor. Run `jsh -` for script input even when attached to a terminal.

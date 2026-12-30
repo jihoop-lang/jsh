@@ -33,7 +33,7 @@ printf 'echo piped\n' | jsh
 | `type NAME...`, `which NAME...` | Resolve an alias, builtin, function or executable |
 | `alias [NAME=COMMAND]`, `unalias NAME` | List, set or remove a single-command shortcut |
 | `echo [-n] [ARG ...]` | Join arguments with spaces and optionally omit the newline |
-| `read [-r] NAME` | Read one line from standard input |
+| `read [-r] [-p PROMPT] NAME` | Read one line and optionally [prompt at a terminal](scripts.md#ask-for-input) |
 | `set`, `export [NAME[=VALUE] ...]`, `unset NAME...` | List variables, export to children, remove |
 | `set -o pipefail`, `set +o pipefail` | Enable or disable failure propagation |
 | `why` | Explain the last foreground pipeline |
@@ -61,6 +61,9 @@ unset tag
 | Form | Meaning |
 | --- | --- |
 | `$name` or `${name}` | Value, or an empty string if missing |
+| `${name-word}` | Substitute word only if unset |
+| `${name+word}` | Substitute word if set, even when empty |
+| `${name?message}` | Fail expansion only if unset |
 | `${name:-word}` | Substitute word if unset or empty |
 | `${name:+word}` | Substitute word only if nonempty |
 | `${name:?message}` | Fail expansion if unset or empty |
@@ -71,9 +74,36 @@ unset tag
 | `$?`, `$PIPESTATUS` | Last status and space-separated pipeline codes |
 | `$(command)`, `$((expression))` | Capture output or compute an integer |
 
+Use a colon to treat an empty value as missing. For example, this prints
+`<> <fallback>` and then `<fallback> <fallback>`.
+
+```jsh
+tag=
+echo "<${tag-fallback}> <${tag:-fallback}>"
+unset tag
+echo "<${tag-fallback}> <${tag:-fallback}>"
+```
+
+An empty argument still counts as supplied, so `${1-default}` preserves
+an explicit `""`. These tests treat `$@` and `$*` as unset when there are
+no positional arguments, and `$!` as unset until a background job starts.
+jsh parses the whole expression but evaluates substitutions in a default,
+alternate or error message only when it uses that word.
+
 ## Patterns and operators
 
 An unquoted `*` matches zero or more characters in one path component. `?` matches one character. Use `[a-z]` for a range, `[!0-9]` for exclusion and `**/` for zero or more directories. Recursive descent skips directory symlinks. To match a hidden name, start that component with a dot. Results are sorted by bytes, duplicates removed, and unmatched patterns fail.
+
+Try `echo src/**/tests/**/*.jhp` with **Ctrl-G** to preview the files.
+If one `tests` directory contains another, each path still appears once.
+Adjacent `**/` components act like a single `**/`. A final name can match
+a symlink even when its target is missing. End the pattern with `/` to
+require a directory.
+
+One pattern can descend 64 directory levels, take 65,536 search steps
+and return 32,768 matches. A step checks a pattern component at one
+path. If a limit is reached before the search finishes, expansion fails
+and the command receives no partial list.
 
 Newlines and `;` separate commands. `&&` and `||` have equal precedence and short-circuit from the left. `|` and `|&` connect pipeline stages. `&` starts a background pipeline. A `#` at the start of a word introduces a comment. See [scripts](scripts.md) for quoting, arithmetic, functions and loops.
 

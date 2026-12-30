@@ -3,16 +3,19 @@ import "state.jhp" *
 import "env.jhp" as env
 import "history.jhp" as hist
 import "files.jhp" as files
-import "system.jhp" as sys
 import "terminal.jhp" as term
 import "syntax.jhp" as syn
 import "runtime.jhp" as rt
 import "complete.jhp" as complete
 import tui as uni
 
+pub type EditAction = Other | Cutting | Yanking
+struct Cut { line: *Buffer, start: i64, end: i64 }
+struct Cuts { entries: [8]Cut, count: i64, index: i64, previous: EditAction, current: EditAction }
+
 pub struct Editor {
     sh: *Shell, tty: term.Terminal, frame: *Arena, choices: *Arena
-    text: *Buffer, pos: i64, kill: *Buffer, undo: *Buffer, undo_pos: i64, can_undo: bool
+    text: *Buffer, pos: i64, cuts: Cuts, undo: *Buffer, undo_pos: i64, can_undo: bool
     draft: *Buffer, draft_pos: i64, index: i64
     menu: *complete.Menu, query: *Buffer, search: bool, here: bool, failed: bool
     dir: *u8, path: *u8, branch: *u8, git_status: *u8, message: *u8, color: bool
@@ -54,30 +57,6 @@ pub fn shorten(a: *Arena, path: *u8, home: *u8) -> *u8 {
         if tail[0] == '/' || tail[0] == 0 { return join(a, "~", tail) }
     }
     path
-}
-
-// Show HEAD immediately while Git computes the full status.
-pub fn branch(a: *Arena, dir: *u8) -> *u8 {
-    var base = dir
-    while base[0] == '/' {
-        let repo = files.child(a, base, ".git")
-        if sys.kind(repo) == sys.REGULAR { return "git" }
-        let path = files.child(a, repo, "HEAD")
-        if sys.kind(path) == sys.REGULAR {
-            let fd = sys.open_record(path, false)
-            if fd < 0 { return "" }
-            let data = sys.read_all(a, fd, 1024)
-            os_close(fd)
-            if data == null { return "" }
-            data[find(data, '\n')] = 0
-            if starts(data, "ref: refs/heads/") { return data + 16 }
-            if length(data) >= 8 { return substring(a, data, 8) }
-            return ""
-        }
-        if equal(base, "/") { break }
-        base = files.parent(a, base)
-    }
-    ""
 }
 
 fn glyph(b: *Buffer, text: *u8, g: uni.Glyph) {
@@ -411,7 +390,9 @@ pub fn draw(e: *Editor, commit: bool) {
             }
         }
         if used > 0 { add(b, "\x1b["); number(b, used); push(b, 'A') }
-        push(b, '\r')
+        // Save column one after any panel has scrolled the prompt up.
+        add(b, "\r\x1b7")
+        e.tty.prompt_column = cursor + 1
         if cursor > 0 { add(b, "\x1b["); number(b, cursor); push(b, 'C') }
     }
     add(b, "\x1b[?25h")

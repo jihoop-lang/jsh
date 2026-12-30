@@ -74,6 +74,64 @@ pub fn test_nested(ctx: *Context) {
         "a b \n", exact(""))
 }
 
+// Without a colon a present empty variable remains distinct from a missing one.
+pub fn test_presence(ctx: *Context) {
+    sample(ctx, Plain, `x=; echo "<${x-none}><${x+set}><${x?required}>"
+echo "<${x:-none}><${x:+set}>"
+unset x
+echo "<${x-none}><${x+set}>"
+x=한글
+echo "<${x-none}><${x+set}><${x?required}>"`, "", 0,
+        "<><set><>\n<none><>\n<none><>\n<한글><set><한글>\n", exact(""))
+}
+
+// A nested alternate may contain spaces, quotes or another parameter expansion.
+pub fn test_unset_word(ctx: *Context) {
+    sample(ctx, Plain, `x=; echo "${missing-${x+'두 단어'}}" "${missing-}" "${x+${missing:-yes}}"
+echo "${missing--flag}" "${DEMO++suffix}" "${x+}"`, "", 0,
+        "두 단어  yes\n-flag +suffix \n", exact(""))
+}
+
+// A skipped word must never evaluate arithmetic, substitutions or required parameters.
+pub fn test_unset_lazy(ctx: *Context) {
+    sample(ctx, Plain, `x=; echo "<${x-$(touch skipped)}><${x?$((1 / 0))}><${missing+${other?bad}}>"
+echo "${missing-$(echo fallback)}" "${x+$((20 + 22))}"`, "", 0,
+        "<><><>\nfallback 42\n", exact(""))
+}
+
+// Check for a missing argument separately from an explicit empty argument.
+pub fn test_positional_presence(ctx: *Context) {
+    sample(ctx, Plain, `fn show {
+    echo "${1-none}:${1+set}:${1:-empty}:${2-no}:${#+count}:${0+name}:${@+args}:${*+args}"
+}
+show
+show ''
+show first second`, "", 0,
+        "none::empty:no:count:name::\n:set:empty:no:count:name:args:args\nfirst:set:first:second:count:name:args:args\n", exact(""))
+}
+
+// Keep the entire positional index inside braces, including a tenth empty argument.
+pub fn test_tenth_parameter(ctx: *Context) {
+    sample(ctx, Plain, `fn ten { echo "<${10-none}><${10+set}><${10:-empty}>"; }
+ten 1 2 3 4 5 6 7 8 9
+ten 1 2 3 4 5 6 7 8 9 ""
+ten 1 2 3 4 5 6 7 8 9 십`, "", 0,
+        "<none><><empty>\n<><set><empty>\n<십><set><십>\n", exact(""))
+}
+
+// The last background PID is absent until a job starts. Status and PID are always set.
+pub fn test_special_presence(ctx: *Context) {
+    sample(ctx, Plain, `echo "${!-none}:${!+job}:${?+status}:${$+pid}:${PIPESTATUS+stages}"
+true & wait
+echo "${!+job}"`, "", 0, "none::status:pid:stages\njob\n", exact(""))
+}
+
+// Reject a missing value without treating an empty one as an error.
+pub fn test_unset_required(ctx: *Context) {
+    sample(ctx, Plain, `x=; echo "${x?first}" "${absent?need $DEMO}"`, "", 1,
+        "", includes("need inherited"))
+}
+
 // Preserve the required-variable error message.
 pub fn test_required(ctx: *Context) {
     sample(ctx, Plain, "echo ${missing:?need a value}", "", 1,

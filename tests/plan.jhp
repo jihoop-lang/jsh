@@ -1,4 +1,4 @@
-import std.task { Context, run, write, output, read }
+import std.task { Context, run, write, output, read, set_env }
 import std.text { contains }
 import std.testing { expect, expect_equal }
 import "../testing/shell.jhp" { shell, binaries, files, exists }
@@ -102,6 +102,19 @@ pub fn test_deferred_arguments(ctx: *Context) {
         expect(contains(plan(ctx, exe, "cat '$(touch nested)' >keep"), "[also an argument]"))
         expect(contains(plan(ctx, exe, "cat $(touch a) keep-link $(touch b) >keep"), "[also an argument]"))
         for path in ["nested", "a", "b"] { expect(!exists(ctx, str(path))) }
+    }
+}
+
+// Defer only substitutions in the selected words and leave all commands unexecuted.
+pub fn test_parameter_branches(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        set_env(ctx, "EMPTY", "")
+        let plain = plan(ctx, exe, `echo "${EMPTY-$(touch skipped)}" "${missing+$(touch skipped)}" "${EMPTY+ready}"`)
+        expect(contains(plain, "ready") && !contains(plain, "Deferred"))
+        let active = plan(ctx, exe, `echo "${DEMO+$(touch selected)}" "${missing-$(touch selected)}"`)
+        expect(contains(active, "Deferred"))
+        expect(!exists(ctx, "selected") && !exists(ctx, "skipped"))
     }
 }
 

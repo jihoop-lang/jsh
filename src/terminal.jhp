@@ -8,14 +8,24 @@ pub const UPDATE = 0x110027
 pub struct Terminal {
     saved: tty.RawMode, watch: sys.Watch, event: *u8
     rows: i64, cols: i64, decoder: key.Decoder, pending: *u8, bytes: i64
+    // One-based caret column. Zero when the saved row is no longer the prompt.
+    prompt_column: i64
     sig: i64, extra: i64, deadline: i64
 }
 
 fn measure(t: *Terminal) {
     var size = zeroed(tty.Size)
     tty.size(2, &size)
+    let old_cols = t.cols
     t.rows = if size.rows > 0 { size.rows } else { 24 }
     t.cols = if size.cols > 0 { size.cols } else { 80 }
+    // A narrower terminal may have reflowed the caret onto another row.
+    // A wide glyph can wrap even from the last column. Restore the prompt
+    // start now, since a paste or Enter can bypass the next editor redraw.
+    if t.cols < old_cols && t.prompt_column >= t.cols {
+        put(2, "\x1b8")
+        t.prompt_column = 0
+    }
 }
 
 pub fn open(t: *Terminal, a: *Arena) -> bool {
@@ -43,10 +53,13 @@ pub fn open(t: *Terminal, a: *Arena) -> bool {
     true
 }
 
-pub fn close(t: *Terminal) {
+// Bytes already waiting here arrived before CR-to-LF conversion resumed.
+pub fn close(t: *Terminal) -> bool {
     put(2, "\x1b[?2004l\x1b[?25h")
+    let pending = ready()
     tty.restore(&t.saved)
     sys.unwatch(&t.watch)
+    pending
 }
 
 // Read only as far as the current key. Input immediately following

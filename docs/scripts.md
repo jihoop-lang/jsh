@@ -77,6 +77,18 @@ done
 
 Use `until` to repeat while a condition fails. Use `break` to leave a loop and `continue` to skip to the next iteration. A condition can be any command. Exit status zero selects the `then` branch, followed by optional `elif` and `else` branches on failure.
 
+## Ask for input
+
+```jsh
+read -r -p 'Name? ' name && echo "Hello, $name"
+```
+
+`-p` writes the prompt to standard error without a newline when standard
+input is a terminal. A pipe, a file or a here-string supplies the answer
+silently. Spaces and backslashes in the answer stay together. In an
+interactive session, you can type the answer and press Return as soon as
+you submit the command. Ctrl-C cancels the read.
+
 ## Read a file in the current shell
 
 Create a newline-terminated text file named `notes.md`, then count its nonempty lines.

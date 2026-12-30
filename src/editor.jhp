@@ -52,17 +52,26 @@ fn replace(e: *Editor, s: *u8, pos: i64) {
     e.pos = pos
 }
 
+// An edit can join the text on both sides of the cursor. Recheck the
+// preceding two glyphs because a trailing emoji joiner, separate in the
+// prefix, can now connect its base to the first character of the suffix.
+fn edit_cursor(b: *Buffer, pos: i64) -> i64 {
+    if pos <= 0 || pos >= b.len || b.data[pos] < 128 { return pos }
+    var i = pos
+    while i > 0 && (b.data[i] & 0xc0) == 0x80 { i -= 1 }
+    i = uni.previous(b.data, uni.previous(b.data, i))
+    while i < pos { i += uni.glyph(b.data + i, b.len - i).bytes }
+    i
+}
+
 fn cut(e: *Editor, start: i64, end: i64, save: bool) {
     if end <= start { return }
     snapshot(e)
     let b = e.text
-    if save {
-        e.kill.len = 0
-        append(e.kill, b.data + start, end - start)
-    }
+    if save { remember(e, start, end) }
     copy_bytes(b.data + start, b.data + end, b.len - end)
     b.len -= end - start
-    e.pos = start
+    e.pos = edit_cursor(b, start)
 }
 
 fn type_text(e: *Editor, s: *u8, n: i64) {
@@ -78,21 +87,78 @@ fn type_text(e: *Editor, s: *u8, n: i64) {
     }
     copy_bytes(b.data + e.pos, s, n)
     b.len += n
-    e.pos += n
+    e.pos = edit_cursor(b, e.pos + n)
 }
 
-fn previous_word(b: *Buffer, pos: i64) -> i64 {
-    var i = pos
+// Keep one copy of the original line for a run of adjacent cuts.
+// Extending either end only moves a boundary, even for backward cuts.
+fn remember(e: *Editor, start: i64, end: i64) {
+    let r = &e.cuts
+    let item = &r.entries[0]
+    if r.previous != view.Cutting || item.start != e.pos {
+        let last = r.entries.len - 1
+        let spare = r.entries[last].line
+        var i = last
+        while i > 0 {
+            r.entries[i] = r.entries[i - 1]
+            i -= 1
+        }
+        if r.count < r.entries.len { r.count += 1 }
+        item.line = if spare == null { buffer(e.text.arena) } else { spare }
+        copy(item.line, e.text)
+        item.start = start
+        item.end = end
+    } else if start < e.pos { item.start = start }
+    else { item.end += end - start }
+    r.current = view.Cutting
+}
+
+// Rebuild each rotation from the draft before Ctrl-Y. This preserves
+// its suffix and gives all rotations a single undo point.
+fn yank(e: *Editor, rotate: bool) {
+    let r = &e.cuts
+    if r.count == 0 { return }
+    let i = if rotate && r.index + 1 < r.count { r.index + 1 } else { 0 }
+    if i < 0 || i >= r.entries.len { return }
+    let item = &r.entries[i]
+    let n = item.end - item.start
+    let draft = if rotate { e.undo } else { e.text }
+    if draft.len + n > LIMIT {
+        // Leave the insertion intact so the next Alt-Y can try an older cut.
+        if rotate { r.index = i; r.current = view.Yanking }
+        e.message = "  Input exceeds 64 KiB"
+        return
+    }
+    if rotate {
+        copy(e.text, e.undo)
+        e.pos = e.undo_pos
+    }
+    type_text(e, item.line.data + item.start, n)
+    r.index = i
+    r.current = view.Yanking
+}
+
+// History search is free text, so quotes have no special meaning here.
+fn query_word(b: *Buffer) -> i64 {
+    var i = b.len
     while i > 0 && space(b.data[i - 1]) { i -= 1 }
     while i > 0 && !space(b.data[i - 1]) { i -= 1 }
     i
 }
 
-fn next_word(b: *Buffer, pos: i64) -> i64 {
-    var i = pos
-    while i < b.len && space(b.data[i]) { i += 1 }
-    while i < b.len && !space(b.data[i]) { i += 1 }
-    i
+fn word_edge(e: *Editor, back: bool, suggestion: *u8) -> i64 {
+    reset_arena(e.frame)
+    let line = as_c_string(e.text)
+    let text = if suggestion == null { line } else { join(e.frame, line, suggestion) }
+    let at = syn.word_edge(e.frame, text, e.pos, back)
+    // A combining mark can attach to a space or operator. Keep the
+    // caret on the matching side of the whole displayed glyph.
+    if at > 0 && text[at] >= 128 && text[at - 1] < 128 {
+        let base = at - 1
+        let g = uni.glyph(text + base, length(text + base))
+        if g.bytes > 1 { return if back { base } else { base + g.bytes } }
+    }
+    at
 }
 
 fn forward(e: *Editor, word: bool) {
@@ -100,14 +166,9 @@ fn forward(e: *Editor, word: bool) {
     if e.pos == b.len {
         let rest = hist.suggest(&e.sh.history, as_c_string(b), e.dir)
         var n = length(rest)
-        if word {
-            var i = 0
-            while i < n && space(rest[i]) { i += 1 }
-            while i < n && !space(rest[i]) { i += 1 }
-            n = i
-        }
+        if word && n > 0 { n = word_edge(e, false, rest) - b.len }
         type_text(e, rest, n)
-    } else if word { e.pos = next_word(b, e.pos) }
+    } else if word { e.pos = word_edge(e, false, null) }
     else { e.pos += uni.glyph(b.data + e.pos, b.len - e.pos).bytes }
 }
 
@@ -144,7 +205,7 @@ fn choose(e: *Editor, delta: i64) {
     else { m.index = (m.index + count + delta) % count }
     if e.search { return }
     let c = m.choices + m.index
-    let tail = m.original + m.end
+    let tail = complete.remaining(m, c)
     let space_after = !c.more && tail[0] == 0
     if m.start + length(c.value) + 1 + length(tail) > LIMIT { return }
     let b = e.text
@@ -152,8 +213,9 @@ fn choose(e: *Editor, delta: i64) {
     append(b, m.original, m.start)
     add(b, c.value)
     if space_after { push(b, ' ') }
-    e.pos = b.len
+    let pos = b.len
     add(b, tail)
+    e.pos = edit_cursor(b, pos)
 }
 
 fn page(e: *Editor, back: bool) {
@@ -223,7 +285,7 @@ fn searching(e: *Editor, k: *key.Key) {
     else if ctrl(k, 's') { e.failed = !e.failed; refresh_search(e) }
     else if alt(k, 'h') { e.here = !e.here; refresh_search(e) }
     else if ctrl(k, 'w') {
-        e.query.len = previous_word(e.query, e.query.len)
+        e.query.len = query_word(e.query)
         while e.query.len > 0 && space(e.query.data[e.query.len - 1]) { e.query.len -= 1 }
         refresh_search(e)
     } else if code == key.BACKSPACE {
@@ -273,8 +335,14 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
     let b = e.text
     if code == key.CLOSE { return EOF }
     if code == key.RESIZE { e.scroll = 0; return EDIT }
-    if code == key.WAKE { jobs.notify(e.sh, e.frame); return EDIT }
+    if code == key.WAKE {
+        if jobs.notify(e.sh, e.frame) { e.tty.prompt_column = 0 }
+        return EDIT
+    }
     e.message = null
+    // Resizes and job notifications between two keystrokes do not interrupt a cut or yank.
+    e.cuts.previous = e.cuts.current
+    e.cuts.current = view.Other
     if code == key.PASTE_BEGIN { return paste(e) }
     if e.menu != null && (code == key.PAGE_UP || code == key.PAGE_DOWN) {
         page(e, code == key.PAGE_UP)
@@ -339,19 +407,20 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
     else if code == key.DOWN || ctrl(k, 'n') { recall(e, 1) }
     else if code == key.HOME || ctrl(k, 'a') { e.pos = 0 }
     else if code == key.END || ctrl(k, 'e') { e.pos = b.len }
-    else if alt(k, 'b') || (code == key.LEFT && k.mods != 0) { e.pos = previous_word(b, e.pos) }
+    else if alt(k, 'b') || (code == key.LEFT && k.mods != 0) { e.pos = word_edge(e, true, null) }
     else if alt(k, 'f') || (code == key.RIGHT && k.mods != 0) { forward(e, true) }
     else if code == key.LEFT || ctrl(k, 'b') { e.pos = uni.previous(b.data, e.pos) }
     else if code == key.RIGHT || ctrl(k, 'f') { forward(e, false) }
     else if ctrl(k, 'w') || (code == key.BACKSPACE && k.mods == key.ALT) {
-        cut(e, previous_word(b, e.pos), e.pos, true)
-    } else if alt(k, 'd') { cut(e, e.pos, next_word(b, e.pos), true) }
+        cut(e, word_edge(e, true, null), e.pos, true)
+    } else if alt(k, 'd') { cut(e, e.pos, word_edge(e, false, null), true) }
     else if code == key.BACKSPACE { cut(e, uni.previous(b.data, e.pos), e.pos, false) }
     else if code == key.DELETE || ctrl(k, 'd') {
         if e.pos < b.len { cut(e, e.pos, e.pos + uni.glyph(b.data + e.pos, b.len - e.pos).bytes, false) }
     } else if ctrl(k, 'u') { cut(e, 0, e.pos, true) }
     else if ctrl(k, 'k') { cut(e, e.pos, b.len, true) }
-    else if ctrl(k, 'y') { type_text(e, e.kill.data, e.kill.len) }
+    else if ctrl(k, 'y') { yank(e, false) }
+    else if e.cuts.previous == view.Yanking && alt(k, 'y') { yank(e, true) }
     else if ctrl(k, '_') && e.can_undo {
         let old = e.text
         e.text = e.undo
@@ -361,26 +430,26 @@ fn handle(e: *Editor, k: *key.Key) -> i64 {
         e.undo_pos = pos
         e.scroll = 0
         e.index = -1
-    } else if ctrl(k, 'l') { put(2, "\x1b[2J\x1b[H") }
+    } else if ctrl(k, 'l') { put(2, "\x1b[2J\x1b[H"); e.tty.prompt_column = 0 }
     else if k.text != null && k.mods == 0 && uni.printable(code) { type_text(e, k.text, k.bytes) }
     EDIT
 }
 
 pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
     var e = zeroed(Editor)
+    sh.typeahead = false
     if equal(variable(sh, "TERM"), "dumb") || !term.open(&e.tty, a) { return basic(a) }
     e.sh = sh
     e.frame = arena()
     e.choices = arena()
     e.text = buffer(a)
     e.draft = buffer(a)
-    e.kill = buffer(a)
     e.undo = buffer(a)
     e.query = buffer(a)
     e.index = -1
     e.dir = dir
     e.path = view.shorten(a, dir, variable(sh, "HOME"))
-    e.branch = view.branch(a, dir)
+    e.branch = git.branch(a, dir)
     e.color = env.lookup(&sh.vars, "NO_COLOR") == null
     var k = zeroed(key.Key)
     var action = EDIT
@@ -425,7 +494,7 @@ pub fn line(sh: *Shell, a: *Arena, dir: *u8) -> *u8 {
     }
     if request != null { git.cancel(sh, request) }
     view.draw(&e, true)
-    term.close(&e.tty)
+    sh.typeahead = term.close(&e.tty)
     release(e.frame)
     release(e.choices)
     if action == EOF {
