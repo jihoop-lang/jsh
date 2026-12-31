@@ -8,6 +8,7 @@ Its editor can show the arguments and files a pipeline will use while you type.
 - [Install and run](install.md) starts a temporary session and explains the startup file.
 - [Editor and keys](editor.md) covers completion, suggestions, paste and undo.
 - [Pipelines and previews](pipelines.md) shows what would be overwritten and why a pipeline failed.
+- [Jsh on Jihoox](jihoox.md) opens a guest console or Jterm session and runs a typed script.
 
 ## Everyday use
 
