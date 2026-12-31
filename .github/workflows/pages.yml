@@ -25,10 +25,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/folio
-          ref: 1116df6cdfcc2303c5f224e62e6d4848f10b2068 # Folio 0.5.0
+          ref: 8db6015ee7f82b24958768dcf912d0c67020a1a1 # Folio with checked Jihoop examples
           path: out/folio
           persist-credentials: false
-      - uses: jihoop-lang/jihoop@0b91b5f4c97f3f43178c58df605a714969c990af # Jihoop 0.30.0
+      - uses: jihoop-lang/jihoop@ba2766ae1adf53070763cc4ebb652bb5c2ea662c # Jihoop 0.30.0
       - run: jihoop fetch
       - name: Check both optimization levels in a controlling terminal
         run: jihoop ci --offline
