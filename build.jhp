@@ -1,5 +1,5 @@
 import "site/pages.jhp" as pages
-import std.build { Context, project, jihoop }
+import std.build { Context, project, jihoop, mkdir }
 import std.vec
 
 // Build the shell for the selected target.
@@ -22,3 +22,10 @@ pub fn bench(ctx: *Context) {
 
 // Build the bilingual site. Pages CI also bundles checked downloads.
 pub fn site(ctx: *Context) { pages.build(ctx) }
+
+// Build the native foreground shell using the built-in Jihoox target.
+pub fn jihoox(ctx: *Context) {
+    mkdir(ctx, "out")
+    jihoop(ctx, ["build", "--offline", ctx.opt, "--target", "jihoox", "--static-safety",
+        "jihoox.jhp", "-o", "out/jsh-jihoox"])
+}

@@ -1,0 +1,289 @@
+// Foreground Jsh commands. Use the same syntax tree, quoting rules, checked
+// arithmetic and environment as the desktop shell. Only complete, supported
+// command lists reach expansion or the process launcher.
+import "common.jhp" *
+import "syntax.jhp" as syn
+import "arithmetic.jhp" as arithmetic
+import "env.jhp" as env
+import std.path as path
+import std.process as proc
+import std.file as file
+import std.directory { open_dir, next_file, close_dir }
+import tui as uni
+
+pub struct Shell {
+    vars: env.Map, status: i64, exiting: bool, korean: bool
+    argc: i64, argv: **u8
+}
+
+pub fn initialize(sh: *Shell, a: *Arena, argc: i64, argv: **u8) {
+    sh.argv = argv
+    sh.argc = 1
+    env.init(a, &sh.vars, argv + argc + 1)
+    if env.lookup(&sh.vars, "HOME") == null { env.set(&sh.vars, "HOME", "/", true) }
+    let dir = path.cwd(a)
+    if dir != null { env.set(&sh.vars, "PWD", dir, true) }
+}
+
+pub fn help(sh: *Shell) {
+    if sh.korean {
+        println("Jsh  /  Jihoox 셸")
+        println("pwd, cd, ls, cat   파일과 디렉터리    echo, export, unset   문자열과 변수")
+        println("run 파일 [인수 ...]    check 파일    status   종료 코드    exit [코드]   닫기")
+        println("예제    n=6; echo $((n * 7))    또는    run /examples/hello.jhp 한글")
+        println("포그라운드 명령만 실행합니다. ; && || 를 지원합니다.")
+    } else {
+        println("Jsh  /  Jihoox shell")
+        println("pwd, cd, ls, cat   Files and directories    echo, export, unset   Text and variables")
+        println("run file [args ...]    check file    status   Last exit code    exit [code]   Leave")
+        println("Try    n=6; echo $((n * 7))    or    run /examples/hello.jhp Jihoox")
+        println("Foreground commands support ; && ||")
+    }
+}
+
+// Reject unsupported syntax even in a skipped branch, before any earlier
+// command can write, launch a child or change the working directory.
+fn unsupported(p: *syn.Parse) -> *u8 {
+    var pipe = p.first
+    while pipe != null {
+        if pipe.block != null { return "compound commands" }
+        if pipe.background { return "background jobs" }
+        if pipe.count != 1 || pipe.first == null { return "pipelines" }
+        var word = pipe.first.words
+        var prefix = true
+        while word != null {
+            if word.red != 0 { return "redirection" }
+            prefix = prefix && word.assignment
+            var part = word.parts
+            while part != null {
+                if part.kind == syn.CAPTURE { return "command substitution" }
+                if part.operand != null { return "parameter operators" }
+                if part.kind == syn.VARIABLE {
+                    if equal(part.text, "!") { return "background job IDs" }
+                    if equal(part.text, "@") && (word.parts != part || part.next != null) {
+                        return "embedded $@"
+                    }
+                }
+                if !prefix && part.kind == syn.PLAIN {
+                    let s = part.text
+                    if s[find(s, '*')] != 0 || s[find(s, '?')] != 0 || s[find(s, '[')] != 0 {
+                        return "filename patterns (quote literal characters)"
+                    }
+                }
+                part = part.next
+            }
+            word = word.next
+        }
+        pipe = pipe.next
+    }
+    null
+}
+
+fn variable(sh: *Shell, a: *Arena, name: *u8) -> *u8 {
+    if equal(name, "?") { return decimal(a, sh.status) }
+    if equal(name, "$") { return decimal(a, os_id()) }
+    if equal(name, "#") { return decimal(a, sh.argc - 1) }
+    if equal(name, "*") { return words(a, sh.argv + 1, sh.argc - 1) }
+    if digit(name[0]) {
+        let i = natural(name)
+        return if i >= 0 && i < sh.argc { sh.argv[i] } else { "" }
+    }
+    env.get(&sh.vars, name)
+}
+
+fn expand(sh: *Shell, a: *Arena, word: *syn.Word, out: *Strings) -> bool {
+    var t = word.parts
+    if t != null && t.kind == syn.VARIABLE && equal(t.text, "@") {
+        for i in 1..sh.argc { insert(a, out, sh.argv[i]) }
+        return true
+    }
+    let b = buffer(a)
+    while t != null {
+        var value = t.text
+        if t.kind == syn.INTEGER {
+            var err: *u8 = null
+            value = arithmetic.evaluate(a, t.integer, &sh.vars, &err)
+            if err != null { complain(t.text, err); return false }
+        } else if t.kind == syn.VARIABLE || t.kind == syn.LENGTH {
+            value = variable(sh, a, t.text)
+            if t.kind == syn.LENGTH {
+                let n = length(value)
+                var pos = 0
+                var count = 0
+                while pos < n {
+                    pos += uni.scalar_bytes(uni.scalar(value + pos, n - pos))
+                    count += 1
+                }
+                value = decimal(a, count)
+            }
+        } else if t.kind == syn.HOME {
+            let home = env.get(&sh.vars, "HOME")
+            if home[0] != 0 { value = home }
+        }
+        add(b, value)
+        t = t.next
+    }
+    insert(a, out, as_c_string(b))
+    true
+}
+
+fn spawn(sh: *Shell, a: *Arena, v: **u8) -> i64 {
+    var cmd = proc.command(v, env.exported(a, &sh.vars))
+    let result = proc.run(a, &cmd)
+    if result.error != 0 {
+        failure(v[0], result.error)
+        return if result.error == -2 { 127 } else { 126 }
+    }
+    if result.signal > 0 { return 128 + result.signal }
+    result.code
+}
+
+pub fn script(sh: *Shell, a: *Arena, check: bool, n: i64, v: **u8) -> i64 {
+    if n < 1 || (check && n > 1) || (!has_suffix(v[0], ".jhp") && !has_suffix(v[0], ".jihoop")) {
+        complain("script", "expected a Jihoop file (.jhp or .jihoop)")
+        return 2
+    }
+    let selected = env.get(&sh.vars, "JIHOOP")
+    var args = zeroed(Strings)
+    insert(a, &args, if selected[0] == 0 { "jihoop" } else { selected })
+    insert(a, &args, if check { "check" } else { "run" })
+    insert(a, &args, "--offline")
+    insert(a, &args, if v[0][0] == '-' { join(a, "./", v[0]) } else { v[0] })
+    if !check {
+        insert(a, &args, "--")
+        for i in 1..n { insert(a, &args, v[i]) }
+    }
+    spawn(sh, a, args.v)
+}
+
+fn list(a: *Arena, folder: *u8) -> i64 {
+    let dir = open_dir(a, folder)
+    let result = buffer(a)
+    while true {
+        let entry = next_file(dir)
+        if entry == null { break }
+        safe(result, entry)
+        if dir.file_type == 4 { push(result, '/') }
+        push(result, '\n')
+    }
+    let status = close_dir(dir)
+    if status < 0 { return failure(folder, status) }
+    if result.len > 0 && !write_all(1, result.data, result.len) { return 1 }
+    0
+}
+
+fn environment(sh: *Shell, a: *Arena, remove: bool, n: i64, v: **u8) -> i64 {
+    if n == 1 { return complain(v[0], "expected a variable name") }
+    for i in 1..n {
+        let arg = v[i]
+        let end = name_end(arg)
+        if end == 0 || (arg[end] != 0 && (remove || arg[end] != '=')) {
+            return complain(arg, "invalid variable")
+        }
+    }
+    for i in 1..n {
+        let arg = v[i]
+        let end = name_end(arg)
+        if remove { env.unset(&sh.vars, arg); }
+        else if arg[end] == '=' { env.set(&sh.vars, substring(a, arg, end), arg + end + 1, true) }
+        else { env.set(&sh.vars, arg, env.get(&sh.vars, arg), true) }
+    }
+    0
+}
+
+fn invoke(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
+    let name = v[0]
+    if equal(name, "true") { return 0 }
+    if equal(name, "false") { return 1 }
+    if equal(name, "help") { help(sh); return 0 }
+    if equal(name, "status") { println(decimal(a, sh.status)); return 0 }
+    if equal(name, "exit") {
+        let code = if n > 1 { natural(v[1]) } else { sh.status }
+        if n > 2 || code < 0 || code > 255 { return complain(name, "expected a code from 0 to 255") }
+        sh.exiting = true
+        return code
+    }
+    if equal(name, "echo") {
+        let first = if n > 1 && equal(v[1], "-n") { 2 } else { 1 }
+        let text = words(a, v + first, n - first)
+        put(1, text)
+        if first == 1 { put(1, "\n") }
+        return 0
+    }
+    if equal(name, "pwd") {
+        let dir = path.cwd(a)
+        if dir == null { return complain(name, "cannot read directory") }
+        println(dir)
+        return 0
+    }
+    if equal(name, "cd") {
+        if n > 2 { return complain(name, "expected one directory") }
+        let folder = if n == 2 { v[1] } else { env.get(&sh.vars, "HOME") }
+        let status = os_chdir(folder)
+        if status < 0 { return failure(folder, status) }
+        let dir = path.cwd(a)
+        if dir == null { return complain(name, "cannot read directory") }
+        env.set(&sh.vars, "PWD", dir, true)
+        return 0
+    }
+    if equal(name, "ls") {
+        if n > 2 { return complain(name, "expected one directory") }
+        return list(a, if n == 2 { v[1] } else { "." })
+    }
+    if equal(name, "cat") {
+        if n == 1 { return complain(name, "expected a file") }
+        let temp = arena()
+        defer release(temp)
+        for i in 1..n {
+            reset_arena(temp)
+            let data = file.read(temp, v[i], 4194304)
+            if data == null { return complain(v[i], "cannot read file up to 4 MiB") }
+            if data.len > 0 && !write_all(1, data.data, data.len) { return 1 }
+        }
+        return 0
+    }
+    if equal(name, "export") || equal(name, "unset") {
+        return environment(sh, a, equal(name, "unset"), n, v)
+    }
+    if equal(name, "run") || equal(name, "check") {
+        return script(sh, a, equal(name, "check"), n - 1, v + 1)
+    }
+    if name[0] == 0 { return complain("command", "empty program name") }
+    spawn(sh, a, v)
+}
+
+fn execute(sh: *Shell, a: *Arena, cmd: *syn.Command) -> i64 {
+    var prefix = zeroed(Strings)
+    var args = zeroed(Strings)
+    var w = cmd.words
+    while w != null {
+        let list = if w.assignment && args.n == 0 { &prefix } else { &args }
+        if !expand(sh, a, w, list) { return 1 }
+        w = w.next
+    }
+    let saved = env.overlay(a, &sh.vars, &prefix, args.n == 0)
+    if args.n == 0 { return 0 }
+    let code = invoke(sh, a, args.n, args.v)
+    env.restore(&sh.vars, saved)
+    code
+}
+
+pub fn evaluate(sh: *Shell, a: *Arena, text: *u8, check: bool) -> i64 {
+    let parsed = syn.parse(a, text)
+    if parsed.error != null { syn.report(parsed); return 2 }
+    let problem = unsupported(parsed)
+    if problem != null {
+        complain(problem, "unsupported in foreground Jsh")
+        return 2
+    }
+    if check { return 0 }
+    var pipe = parsed.first
+    while pipe != null && !sh.exiting {
+        if !(pipe.gate == syn.ON_SUCCESS && sh.status != 0) &&
+            !(pipe.gate == syn.ON_FAILURE && sh.status == 0) {
+            sh.status = execute(sh, a, pipe.first)
+        }
+        pipe = pipe.next
+    }
+    sh.status
+}

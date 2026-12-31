@@ -1,0 +1,50 @@
+// The foreground shell runs directly in Jihoox or as a Jterm session.
+import "src/common.jhp" *
+import "src/foreground.jhp" as shell
+import "src/prompt.jhp" as prompt
+
+fn usage(sh: *shell.Shell, fd: i64) -> i64 {
+    if sh.korean { put(fd, "사용법    jsh [--ko] [-n] [-c 명령 [이름 인수 ...] | 파일 [인수 ...]]\n") }
+    else { put(fd, "Usage    jsh [--ko] [-n] [-c command [name args ...] | file [args ...]]\n") }
+    2
+}
+
+fn dispatch(sh: *shell.Shell, a: *Arena, argc: i64, argv: **u8) -> i64 {
+    var check = false
+    var i = 1
+    while i < argc {
+        let flag = argv[i]
+        if equal(flag, "--version") { println(shell_version()); return 0 }
+        if equal(flag, "--help") || equal(flag, "-h") { usage(sh, 1); shell.help(sh); return 0 }
+        if equal(flag, "--ko") { sh.korean = true }
+        else if equal(flag, "--check") || equal(flag, "-n") { check = true }
+        else if equal(flag, "-c") {
+            if i + 1 >= argc { return usage(sh, 2) }
+            if i + 2 < argc {
+                sh.argv = argv + i + 2
+                sh.argc = argc - i - 2
+            }
+            return shell.evaluate(sh, a, argv[i + 1], check)
+        } else if equal(flag, "--") { i += 1; break }
+        else if flag[0] == '-' { return usage(sh, 2) }
+        else { break }
+        i += 1
+    }
+    if i < argc { return shell.script(sh, a, check, argc - i, argv + i) }
+    prompt.loop(sh, a, check)
+}
+
+// Use the original startup vector so TERM, PATH and JIHOOP survive a
+// launcher wrapper. Jsh never rewrites a child argument as shell text.
+pub fn run(argc: i64, argv: **u8) -> i64 {
+    if argc < 1 || argv == null { return 2 }
+    let a = arena()
+    defer release(a)
+    var sh = zeroed(shell.Shell)
+    shell.initialize(&sh, a, argc, argv)
+    let result = dispatch(&sh, a, argc, argv)
+    if sh.vars.a != null { release(sh.vars.a) }
+    result
+}
+
+fn main(argc: i64, argv: **u8) -> i64 { run(argc, argv) }
