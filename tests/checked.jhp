@@ -1,0 +1,72 @@
+import "../testing/shell.jhp" { shell, binaries, exists }
+import std.task { Context, read, set_env, write }
+import std.testing { expect, expect_command, exact, includes }
+
+fn prepare(ctx: *Context, exe: str) {
+    shell(ctx, exe)
+    set_env(ctx, "JIHOOP", ctx.compiler)
+}
+
+// Keep empty arguments, literal metacharacters and status through a shebang script.
+pub fn test_args(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        write(ctx, "-args.jihoop", `#!/usr/bin/env jsh
+def lines(args : List(String)) : String =
+    match args { nil => "", cons(arg, rest) => arg ++ "\n" ++ lines(rest) }
+def main() : Unit ! IO {
+    let args = getArgs()
+    print(lines(args))
+    exit(37u8)
+}`)
+        expect_command(ctx, [exe, "-n", "--", "-args.jihoop"], 0, exact(""), exact(""))
+        expect_command(ctx, [exe, "--", "-args.jihoop", "두 단어", "", "--help", "$HOME", "$(touch leaked)"],
+            37, exact("두 단어\n\n--help\n$HOME\n$(touch leaked)\n"), exact(""))
+        expect(!exists(ctx, "leaked"))
+        expect_command(ctx, [exe, "wrong.jihoop.bak"], 2, exact(""), includes(".jihoop"))
+    }
+}
+
+// Count binary input and an unterminated UTF-8 record using the checked example.
+pub fn test_records(ctx: *Context) {
+    let sample = read(ctx, "examples/records.jihoop")
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        write(ctx, "records.jihoop", sample)
+        write(ctx, "한 글", "one\0two\r\n\n셋")
+        write(ctx, "empty", "")
+        write(ctx, "lf", "\n")
+        expect_command(ctx, [exe, "--check", "records.jihoop"], 0, exact(""), exact(""))
+        expect_command(ctx, [exe, "records.jihoop", "한 글"], 0, exact("3\n"), exact(""))
+        expect_command(ctx, [exe, "records.jihoop", "empty"], 0, exact("0\n"), exact(""))
+        expect_command(ctx, [exe, "records.jihoop", "lf"], 0, exact("1\n"), exact(""))
+        expect_command(ctx, [exe, "records.jihoop", "missing"], 1, exact(""), exact("Cannot read input.\n"))
+        expect_command(ctx, [exe, "records.jihoop"], 2, exact(""), exact("usage: records FILE\n"))
+    }
+}
+
+// Validate all effects before launch. Failed or malformed records preserve settings.
+pub fn test_settings(ctx: *Context) {
+    for exe in binaries(ctx) {
+        prepare(ctx, exe)
+        write(ctx, "deny.jihoop", `def main() : Unit ! IO {
+    let wrote = createFile("leaked", "unexpected")
+    println("export\tDEMO\tbad")
+}`)
+        expect_command(ctx, [exe, "-n", "deny.jihoop"], 1, exact(""), includes("missing Files"))
+        expect_command(ctx, [exe, "-c", "source deny.jihoop; echo $DEMO"], 0, exact("inherited\n"), includes("missing Files"))
+        expect(!exists(ctx, "leaked"))
+        write(ctx, "partial.jihoop", `def main() : Unit ! IO {
+    println("export\tDEMO\tchanged")
+    println("touch leaked")
+}`)
+        expect_command(ctx, [exe, "-c", "source partial.jihoop; echo $DEMO"], 0,
+            exact("inherited\n"), includes("invalid jsh setting"))
+        expect(!exists(ctx, "leaked"))
+        write(ctx, "good.jihoop", `def main() : Unit ! IO {
+    let args = getArgs()
+    println("export\tDEMO\t" ++ valueOr(headList(args), ""))
+}`)
+        expect_command(ctx, [exe, "-c", "source good.jihoop 'two words'; echo $DEMO"], 0, exact("two words\n"), exact(""))
+    }
+}

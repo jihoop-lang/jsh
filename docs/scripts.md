@@ -28,6 +28,24 @@ jsh greet.jhp Ada "Grace Hopper"
 
 The first command checks the file without running it. The second passes two names in `ctx.args`, keeping `Grace Hopper` together. The script can read standard input and its exit code goes back to the caller.
 
+## Check effects before running
+
+With Jihoop 0.30.0 or later, run these commands from the jsh checkout.
+
+```sh
+out/jsh -n examples/records.jihoop
+out/jsh examples/records.jihoop README.md
+```
+
+The first command checks the script without opening its input. The second
+counts records, including a final line without a newline. The script uses
+`getArgs()` to read the filename. Remove `Files` from the effect list in a
+copy and run `jsh -n` on it to see why `readFile` needs that effect.
+
+Use `source` only with trusted code. A checked script can emit the same
+settings records as a systems script. The shell applies the records together
+after a successful exit. Startup filenames remain `profile.jhp` and `config.jhp`.
+
 ## When to use shell syntax
 
 Use shell syntax for interactive commands, `-c` and standard input. Write files in Jihoop. Port the contents of old shell files before changing the extension.

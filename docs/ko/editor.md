@@ -78,6 +78,9 @@
 | `jihoop build --target aa` | `aarch64` |
 | `jihoop build --target ma` | `macos` |
 | `jihoop build --target wi` | `windows` |
+| `jihoop build --target ji` | `jihoox` |
+| `jihoop init --ch` | `--checked` |
+| `jihoop build --ce` | `--certified` |
 | `ls --color=al` | `--color=always` |
 | `curl -X PO` | `POST` |
 
@@ -93,7 +96,7 @@ WebAssembly에서 `--static-safety`를 지정하면 스택 사용량의 상한�
 입력할 수 있도록 디렉터리만 제안합니다. `test --failed-from` 뒤에서는
 기존 결과 파일 이름을 완성합니다. `--` 뒤에서는 일반 파일도 다시 완성합니다.
 
-로컬 프로젝트 안의 프로그램을 고를 때는 `jihoop install ./project --entry src/ma` 뒤에서 Tab을 눌러 보세요. `./project`를 기준으로 디렉터리와 `.jhp` 파일을 제안합니다. `jihoop stage --entry`에서는 현재 프로젝트를 기준으로 찾습니다. Git URL이나 `@별칭`으로 설치할 때는 진입 파일 경로를 직접 입력하세요.
+로컬 프로젝트 안의 프로그램을 고를 때는 `jihoop install ./project --entry src/ma` 뒤에서 Tab을 눌러 보세요. `./project`를 기준으로 디렉터리와 `.jhp`, `.jihoop` 파일을 제안합니다. `jihoop stage --entry`에서는 현재 프로젝트를 기준으로 찾습니다. Git URL이나 `@별칭`으로 설치할 때는 진입 파일 경로를 직접 입력하세요.
 
 `jihoop tool --prefix ~/tools run ` 뒤에서 Tab을 누르면 `~/tools`에 설치한 도구 이름을 완성합니다. `--prefix`를 생략하면 `JIHOOP_PREFIX`나 `$HOME/.local`을 사용합니다. 명령 앞에 `JIHOOP_PREFIX`를 지정할 수도 있습니다. `--prefix` 뒤에 상대 경로를 입력하면 Tab으로 절대 경로를 완성합니다. 명령 치환을 실행해야 경로를 알 수 있는 경우에는 조회를 건너뜁니다.
 

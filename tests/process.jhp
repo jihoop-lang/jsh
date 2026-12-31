@@ -77,7 +77,7 @@ pub fn test_path(ctx: *Context) {
     }
 }
 
-// Require .jhp files for execution, checking and sourcing.
+// Require Jihoop source files for execution, checking and sourcing.
 pub fn test_extension(ctx: *Context) {
     for exe in binaries(ctx) {
         shell(ctx, exe)

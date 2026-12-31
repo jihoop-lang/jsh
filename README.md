@@ -15,6 +15,7 @@ launcher are part of jsh. Shell input goes directly to the jsh evaluator.
 The interactive shell runs on its own. Scripts and startup
 settings are typed Jihoop programs. To run or check `.jhp` files, put
 Jihoop 0.26.0 or later on `PATH` or set `JIHOOP` to its absolute path.
+Use Jihoop 0.30.0 or later for checked `.jihoop` scripts and settings.
 
 ## Install with Jihoop
 
@@ -98,7 +99,7 @@ jihoop build --offline
 This session uses in-memory history and skips the interactive startup file.
 See the [installation guide](docs/install.md) and [example config](examples/config.jhp)
 for everyday use. Keep running existing POSIX, bash, zsh and fish scripts
-with their own interpreters. Write new [scripts](docs/scripts.md) in Jihoop (`.jhp`).
+with their own interpreters. Write new [scripts](docs/scripts.md) in Jihoop (`.jhp` or `.jihoop`).
 
 ## Development
 
@@ -117,6 +118,11 @@ jihoop ci --offline
 jihoop run --offline -- examples/greet.jhp Ada "Grace Hopper"
 jihoop build bench --offline -- --runs 61
 ```
+
+Try `out/jsh -n examples/records.jihoop` to check the
+[record counter](examples/records.jihoop), then run
+`out/jsh examples/records.jihoop README.md`. Run
+`jihoop test --offline checked` for argument, file and settings tests.
 
 Use `jihoop test --list` to browse the full plan, including the
 [optional groups](tests/optional.jhp). `jihoop ci pages` builds the

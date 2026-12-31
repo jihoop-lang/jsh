@@ -77,6 +77,9 @@ Type `git commit ` including the space to see up to six suggestions below the li
 | `jihoop build --target aa` | `aarch64` |
 | `jihoop build --target ma` | `macos` |
 | `jihoop build --target wi` | `windows` |
+| `jihoop build --target ji` | `jihoox` |
+| `jihoop init --ch` | `--checked` |
+| `jihoop build --ce` | `--certified` |
 | `ls --color=al` | `--color=always` |
 | `curl -X PO` | `POST` |
 
@@ -93,7 +96,7 @@ After `test --report-json`, Tab suggests directories
 so you can type a fresh filename. After `test --failed-from`, Tab completes
 an existing report. After `--`, ordinary file completion resumes.
 
-Try `jihoop install ./project --entry src/ma` to choose a program inside a local project. Tab offers directories and `.jhp` files relative to `./project`. For `jihoop stage --entry`, the current project supplies the files. For a Git URL or an `@alias`, type the entry path yourself.
+Try `jihoop install ./project --entry src/ma` to choose a program inside a local project. Tab offers directories, `.jhp` and `.jihoop` files relative to `./project`. For `jihoop stage --entry`, the current project supplies the files. For a Git URL or an `@alias`, type the entry path yourself.
 
 For `jihoop tool --prefix ~/tools run `, Tab reads installed names under `~/tools`. Without `--prefix`, it uses `JIHOOP_PREFIX` or `$HOME/.local`. You can set `JIHOOP_PREFIX` on the command line. Tab expands relative prefix paths to absolute paths for Jihoop. It skips lookups that would require running a command substitution.
 

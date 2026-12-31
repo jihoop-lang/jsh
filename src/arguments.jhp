@@ -73,22 +73,23 @@ pub fn flags(cmd: *u8, sub: *u8) -> *u8 {
     }
     if equal(cmd, "jihoop") {
         if equal(sub, "test") { return "--list --groups --show --json --report-json --failed-from --filter --all --check --timeout-ms --offline -O0 -O3" }
-        if equal(sub, "build") { return "--list --project -o -e -c -fPIC -g -O0 -O3 --offline --target --ko --en --static-safety --verified --runtime-errors --pcc --inductive" }
+        if equal(sub, "build") { return "--list --project -o -e -c -fPIC -g -O0 -O3 --offline --target --ko --en --checked --certified --static-safety --verified --runtime-errors --pcc --inductive" }
         if equal(sub, "ci") { return "--list --offline --target -O0 -O3" }
         if equal(sub, "stage") { return "--dest --entry --name --offline --target" }
         if equal(sub, "install") { return "--name --entry --offline --prefix --tag --branch --rev" }
         if equal(sub, "deps") { return "--help --cache" }
-        if equal(sub, "init") || equal(sub, "add") || equal(sub, "remove") || equal(sub, "path") ||
+        if equal(sub, "init") { return "--checked --help" }
+        if equal(sub, "add") || equal(sub, "remove") || equal(sub, "path") ||
             equal(sub, "ar") { return "--help" }
         if equal(sub, "lsp") { return "--stdio" }
-        if equal(sub, "run") { return "-e --project --offline --ko --en --static-safety --verified --runtime-errors -O0 -O3" }
-        if equal(sub, "check") { return "-e -O0 -O3 --project --offline --ko --en --static-safety --verified --diagnostics-json --explain --lib --target --incremental --watch --goals --goal-at --theorem --trust --trust-summary --deny-trust --faces --cubical-stats --cubical-budget --cubical-total --cubical-proof --cubical-goals --inductive --core-proof --bv-proof --vc-proof --vc-core --proof --heap-proof" }
-        if equal(sub, "emit-core") { return "-e -O0 -O3 --project --offline --ko --en --static-safety --verified --target" }
+        if equal(sub, "run") { return "-e --project --offline --ko --en --checked --certified --static-safety --verified --runtime-errors -O0 -O3" }
+        if equal(sub, "check") { return "-e -O0 -O3 --project --offline --ko --en --checked --certified --static-safety --verified --diagnostics-json --explain --lib --target --incremental --watch --goals --goal-at --theorem --trust --trust-summary --deny-trust --faces --cubical-stats --cubical-budget --cubical-total --cubical-proof --cubical-goals --inductive --core-proof --bv-proof --vc-proof --vc-core --proof --heap-proof" }
+        if equal(sub, "emit-core") { return "-e -O0 -O3 --project --offline --ko --en --checked --certified --static-safety --verified --target" }
         if equal(sub, "cc") { return "--target -I -D -U -L -l -fsyntax-only -fPIC -c -E -o -g -O0 -O3 -std=c99 -std=c11 -std=c17" }
         if equal(sub, "translate-c") { return "--target -I -D -U -o -std=c99 -std=c11 -std=c17" }
         if equal(sub, "prove") { return "-o" }
-        if equal(sub, "eval") { return "--type --ko --en" }
-        if equal(sub, "repl") { return "--ko --en" }
+        if equal(sub, "eval") { return "--checked --certified --type --ko --en" }
+        if equal(sub, "repl") { return "--checked --check --ko --en" }
         if equal(sub, "fmt") { return "--check --diff --write" }
         if equal(sub, "search") { return "--ko" }
         if equal(sub, "fetch") { return "--locked --offline --local" }
@@ -138,7 +139,7 @@ pub fn values(cmd: *u8, prev: *u8) -> *u8 {
     }
     if equal(cmd, "tar") && (equal(prev, "--format") || equal(prev, "-H")) { return "gnu oldgnu pax posix ustar v7" }
     if equal(cmd, "jihoop") {
-        if equal(prev, "--target") { return "x86_64 aarch64 macos windows wasm32" }
+        if equal(prev, "--target") { return "x86_64 aarch64 macos windows wasm32 jihoox" }
         if equal(prev, "--deny-trust") { return "opaque hit glue ring linarith omega nlinarith finite integer tags vc bits bv_decide" }
     }
     if equal(cmd, "set") && (equal(prev, "-o") || equal(prev, "+o")) { return "pipefail" }

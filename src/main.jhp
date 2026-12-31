@@ -15,7 +15,7 @@ fn usage(fd: i64) -> i64 {
     put(fd, `  ·  Jihoop Shell
 Usage
   jsh [-l] [--private] [--no-config]
-  jsh [-l] [-n] [-c COMMAND [NAME [ARG ...]] | FILE.jhp [ARG ...] | -]
+  jsh [-l] [-n] [-c COMMAND [NAME [ARG ...]] | FILE [ARG ...] | -]
   jsh --plan COMMAND
 
   -c COMMAND     execute shell commands (-lc starts a login shell)
@@ -28,7 +28,7 @@ Usage
   --version      print version
 
 In a terminal, type help for keys and commands. Redirected input uses shell syntax.
-.jhp files use JIHOOP, PATH or the Jihoop installation prefix.
+.jhp and .jihoop files use JIHOOP, PATH or the Jihoop installation prefix.
 `)
     if fd == 1 { return 0 }
     2
@@ -172,7 +172,7 @@ fn run(sh: *Shell, argc: i64, argv: **u8) -> i64 {
     env.set(&sh.vars, "PWD", sys.cwd(a), true)
     let file = script != null && !equal(script, "-")
     if file && !files.is_script(script) {
-        complain(script, "expected a Jihoop file (.jhp)")
+        complain(script, "expected a Jihoop file (.jhp or .jihoop)")
         return 2
     }
     if login { login_path(sh, a) }

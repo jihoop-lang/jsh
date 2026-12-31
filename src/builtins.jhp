@@ -24,7 +24,7 @@ fn help() {
   history --failed   find failures     z NAME          jump by name
   jobs               show jobs         fg %1 / bg %1   resume a job
   alias ll='ls -l'   define a shortcut, unalias ll to remove
-  source FILE.jhp   apply settings from Jihoop
+  source FILE       apply settings from a trusted .jhp or .jihoop file
   type NAME          show where a command comes from
 
   Git  ✓ clean  + staged  ~ unstaged  ? untracked  ! conflicts  ↑ ahead  ↓ behind
@@ -257,7 +257,7 @@ fn builtin(sh: *Shell, a: *Arena, n: i64, v: **u8) -> i64 {
         return complain("set", "use set -o pipefail or set +o pipefail")
     }
     if equal(cmd, "source") || equal(cmd, ".") {
-        if n < 2 { return complain(cmd, "expected a .jhp path") }
+        if n < 2 { return complain(cmd, "expected a .jhp or .jihoop path") }
         return source(sh, n - 1, v + 1)
     }
     if equal(cmd, "read") { return read_line(sh, a, n, v) }
