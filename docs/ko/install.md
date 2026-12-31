@@ -10,7 +10,7 @@ Jihoop 코드로 작성합니다. `.jhp` 파일을 실행하거나 검사하려�
 
 ## Jihoop으로 설치하기
 
-jsh를 설치하거나 빌드하려면 Git과 [Jihoop 0.26.0 이상](https://jihoop-lang.github.io/jihoop/#install)을
+jsh를 설치하거나 빌드하려면 Git과 [Jihoop 0.30.0 이상](https://jihoop-lang.github.io/jihoop/#install)을
 `PATH`에 추가하세요. 다음 명령은 로그인 셸을 유지하면서 새 세션을 엽니다.
 
 ```sh

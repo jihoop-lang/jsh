@@ -1,0 +1,38 @@
+import "../src/integer.jihoop" { decimalStep, sumOverflow, differenceOverflow, productOverflow }
+
+def bounded(prefix : u64, code : u8, negative : Bool) : Bool =
+    let result = decimalStep(prefix, code, negative) in
+    let limit = if negative then 0x8000000000000000u64 else 0x7fffffffffffffffu64 in
+    result == 0xffffffffffffffffu64 || (result <= limit && code >= 48 && code <= 57)
+
+pub def decimalBound(prefix : u64, code : u8, negative : Bool) :
+    bounded(prefix, code, negative) ≡ true by bv_decide
+
+pub def rejectionSticks(code : u8, negative : Bool) :
+    decimalStep(0xffffffffffffffffu64, code, negative) ≡ 0xffffffffffffffffu64 by bv_decide
+
+pub def plusOne(n : u64) :
+    sumOverflow(n, 1u64) ≡ (n == 0x7fffffffffffffffu64) by bv_decide
+
+pub def minusOne(n : u64) :
+    differenceOverflow(n, 1u64) ≡ (n == 0x8000000000000000u64) by bv_decide
+
+pub def negate(n : u64) :
+    productOverflow(n, 0xffffffffffffffffu64) ≡ (n == 0x8000000000000000u64) by bv_decide
+
+// Toggle the sign bit to put signed values in increasing unsigned order.
+// Adding a nonnegative value cannot decrease that rank unless it wraps.
+// Subtracting a nonnegative value reverses the comparison.
+def rank(n : u64) : u64 = n ^ 0x8000000000000000u64
+
+def sumWrapped(a b : u64) : Bool =
+    if b < 0x8000000000000000u64 then rank(a + b) < rank(a)
+    else rank(a + b) > rank(a)
+
+def differenceWrapped(a b : u64) : Bool =
+    if b < 0x8000000000000000u64 then rank(a - b) > rank(a)
+    else rank(a - b) < rank(a)
+
+pub def sumCheck(a b : u64) : sumOverflow(a, b) ≡ sumWrapped(a, b) by bv_decide
+
+pub def differenceCheck(a b : u64) : differenceOverflow(a, b) ≡ differenceWrapped(a, b) by bv_decide

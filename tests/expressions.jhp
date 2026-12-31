@@ -1,6 +1,7 @@
-import std.task { Context }
-import std.testing { exact, includes }
-import "../testing/shell.jhp" { sample, Plain }
+import "../src/integer.jihoop" { productOverflow }
+import std.task { Context, jihoop }
+import std.testing { exact, includes, expect, expect_equal, expect_input }
+import "../testing/shell.jhp" { sample, Plain, binaries, shell, exists }
 
 // Stop immediately and preserve an explicit status.
 pub fn test_exit(ctx: *Context) {
@@ -248,4 +249,57 @@ pub fn test_status(ctx: *Context) {
 pub fn test_control(ctx: *Context) {
     sample(ctx, Plain, `echo control \| \> \& \$ \;`, "", 0,
         "control | > & $ ;\n", exact(""))
+}
+
+// Keep exact signed extrema and reject overflow before a command or redirect can run.
+pub fn test_checked(ctx: *Context) {
+    jihoop(ctx, ["check", "--offline", "tests/integer.jihoop"])
+    for exe in binaries(ctx) {
+        shell(ctx, exe)
+        let valid = `low=-9223372036854775808; high=+9223372036854775807
+echo $((low)) $((high)) $((- 9223372036854775808))
+echo $((-4611686018427387904*2)) $((3037000499*3037000499))
+echo $((low*1)) $((high*0)) $((-1-low)) $((low+high))
+echo "${high:-$((18446744073709551616))}"`
+        expect_input(ctx, [exe, "-c", valid], "", 0,
+            exact("-9223372036854775808 9223372036854775807 -9223372036854775808\n-9223372036854775808 9223372030926249001\n-9223372036854775808 0 9223372036854775807 -1\n+9223372036854775807\n"), exact(""))
+        for expression in ["9223372036854775808", "-9223372036854775809", "184467440737095516160000",
+                "9223372036854775807 + 1", "-9223372036854775808 - 1", "--9223372036854775808",
+                "4611686018427387904*2", "3037000500*3037000500", "4294967296*4294967296",
+                "-9223372036854775808*-1", "-9223372036854775808%-1", "large + 1"] {
+            let cmd = format(ctx.mem, f"large=18446744073709551616; echo $(({expression})) > skipped")
+            expect_input(ctx, [exe, "-c", cmd], "", 1, exact(""), includes("overflow"))
+            expect(!exists(ctx, "skipped"))
+        }
+        expect_input(ctx, [exe, "-c", "exit 18446744073709551616"], "", 2, exact(""), includes("from 0 to 255"))
+    }
+}
+
+// Use division as an independent oracle for the checked multiplication guard.
+fn product(a: u64, b: u64) {
+    let negative = ((a ^ b) >> 63) != 0
+    let limit = if negative { 0x8000000000000000u64 } else { 0x7fffffffffffffffu64 }
+    let x = if a >> 63 != 0 { 0u64 - a } else { a }
+    let y = if b >> 63 != 0 { 0u64 - b } else { b }
+    expect_equal(productOverflow(a, b), y != 0 && x > limit / y)
+}
+
+// Exercise carries on both sides of the signed limit, for all four sign pairs.
+pub fn test_products() {
+    for divisor in 1..4097 {
+        let b = divisor as u64
+        let cutoff = 0x8000000000000000u64 / b
+        for a in [cutoff - 1, cutoff, cutoff + 1, 0u64] {
+            product(a, b)
+            product(a, 0u64 - b)
+            product(0u64 - a, b)
+            product(0u64 - a, 0u64 - b)
+        }
+    }
+    for a in [0x7fffffffu64, 0x80000000u64, 0xffffffffu64, 0x100000000u64, 0x7fffffffffffffffu64] {
+        for b in [0u64, 1u64, 0x80000000u64, 0xffffffffu64, 0x100000000u64, 0x8000000000000000u64] {
+            product(a, b)
+            product(0u64 - a, b)
+        }
+    }
 }

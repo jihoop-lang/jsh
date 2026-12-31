@@ -19,7 +19,7 @@ Use Jihoop 0.30.0 or later for checked `.jihoop` scripts and settings.
 
 ## Install with Jihoop
 
-Put Git and [Jihoop 0.26.0 or later](https://jihoop-lang.github.io/jihoop/#install)
+Put Git and [Jihoop 0.30.0 or later](https://jihoop-lang.github.io/jihoop/#install)
 on `PATH` to install or build jsh. The following commands open a new
 session without changing your login shell.
 

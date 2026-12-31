@@ -93,6 +93,19 @@ done
 
 `$(...)` captures standard output and removes trailing newlines. Standard error still goes to the terminal unless redirected. `$((...))` evaluates integer arithmetic. This loop prints `0 HELLO`, `1 HELLO` and `2 HELLO`.
 
+Arithmetic uses signed 64-bit integers. Values from `-9223372036854775808`
+through `9223372036854775807` are valid. An oversized literal or variable,
+an overflowing operation or division by zero makes expansion fail with
+status 1. For example, `echo $((9223372036854775807 + 1)) > result`
+reports addition overflow before opening `result`. A skipped default in
+`${value:-word}` still leaves `word` unevaluated.
+
+The [checked integer functions](../src/integer.jihoop) also protect decimal
+fields such as job numbers and exit statuses. To verify the decimal bounds,
+addition, subtraction and negation properties, use `jihoop check --offline
+tests/integer.jihoop`. The `expressions/products` test compares the
+multiplication check with independent division at the limits.
+
 Use `until` to repeat while a condition fails. Use `break` to leave a loop and `continue` to skip to the next iteration. A condition can be any command. Exit status zero selects the `then` branch, followed by optional `elif` and `else` branches on failure.
 
 ## Ask for input
