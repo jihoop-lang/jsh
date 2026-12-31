@@ -16,8 +16,9 @@ Jihoop 코드로 작성합니다. `.jhp` 파일을 실행하거나 검사하려�
 `PATH`에 추가하거나 `JIHOOP`에 실행 파일의 절대 경로를 지정하세요.
 효과를 검사하는 `.jihoop` 스크립트와 설정에는 Jihoop 0.30.0 이상을 사용하세요.
 
-Jihoox 게스트에서는 [콘솔이나 Jterm에서 Jsh를 실행](docs/ko/jihoox.md)할 수 있습니다.
-포그라운드 셸에서 두 종류의 Jihoop 프로그램을 모두 검사하고 실행합니다.
+`/bin/jsh`가 있는 Jihoox 이미지에서 `jihoox>` 프롬프트에 `jihoox.jsh_ko()`를
+입력하세요. [콘솔이나 Jterm에서 Jsh를 열고](docs/ko/jihoox.md) 두 종류의
+Jihoop 프로그램을 모두 검사하고 실행할 수 있습니다.
 
 ## Jihoop으로 설치하기
 

@@ -6,11 +6,14 @@ environment and checked integer arithmetic with the Linux and macOS shell.
 
 ## Try a session
 
-On a Jihoox image with `/bin/jsh` installed, enter `:run /bin/jsh` at
-the `jihoox>` prompt. On the desktop, you can start the same shell in a
-terminal window with `:run /bin/jterm -- --no-hold -- /bin/jsh`. The
-terminal closes when Jsh exits. For Korean help on the direct console,
-enter `:run /bin/jsh -- --ko`.
+On a Jihoox image with `/bin/jsh` installed, enter `jihoox.jsh()` at
+`jihoox>`. For Korean help use `jihoox.jsh_ko()`. To open Jsh in a terminal
+window on the desktop image, enter this expression at the same prompt.
+The window closes when Jsh exits.
+
+```jihoop
+jihoox.launch("/bin/jterm", ["--no-hold", "--", "/bin/jsh"])
+```
 
 At `jsh>`, try these commands one line at a time.
 
@@ -43,10 +46,13 @@ before starting a child. The direct console uses Jihoox's own line editor.
 
 ## Run one command
 
-```text
-:run /bin/jsh -- -c "echo $1" demo "two words"
-:run /bin/jsh -- -n /examples/welcome.jihoop
-:run /bin/jsh -- /examples/arguments.jhp "two words" "" 42
+At `jihoox>`, enter each expression separately. The strings in the list
+are separate arguments, including spaces and empty strings.
+
+```jihoop
+jihoox.launch("/bin/jsh", ["-c", "echo $1", "demo", "two words"])
+jihoox.launch("/bin/jsh", ["-n", "/examples/welcome.jihoop"])
+jihoox.launch("/bin/jsh", ["/examples/arguments.jhp", "two words", "", "42"])
 ```
 
 With `-c`, the next argument after the command text becomes `$0`. A

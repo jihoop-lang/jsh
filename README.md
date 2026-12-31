@@ -17,8 +17,9 @@ settings are typed Jihoop programs. To run or check `.jhp` files, put
 Jihoop 0.26.0 or later on `PATH` or set `JIHOOP` to its absolute path.
 Use Jihoop 0.30.0 or later for checked `.jihoop` scripts and settings.
 
-For a Jihoox guest, [run Jsh directly or in Jterm](docs/jihoox.md). The
-native foreground shell can check and run both kinds of Jihoop programs.
+On a Jihoox image with `/bin/jsh`, enter `jihoox.jsh()` at `jihoox>`.
+[Run Jsh directly or in Jterm](docs/jihoox.md) to check and run both
+kinds of Jihoop programs.
 
 ## Install with Jihoop
 

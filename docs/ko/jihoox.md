@@ -7,9 +7,13 @@ Jihoox 안에서 파일을 살펴보고, 프로그램 이름으로 실행하거�
 ## 셸 열기
 
 `/bin/jsh`가 들어 있는 Jihoox 이미지에서 `jihoox>` 프롬프트에
-`:run /bin/jsh -- --ko`를 입력하세요. 데스크톱에서 터미널 창을 열려면
-`:run /bin/jterm -- --ko --no-hold -- /bin/jsh --ko`를 입력하세요.
-Jsh를 종료하면 터미널 창도 닫힙니다.
+`jihoox.jsh_ko()`를 입력하세요. 영어로 열려면 `jihoox.jsh()`를 쓰세요.
+데스크톱 이미지에서 터미널 창으로 열려면 같은 프롬프트에 다음 식을 입력하세요.
+Jsh를 종료하면 창도 닫힙니다.
+
+```jihoop
+jihoox.launch("/bin/jterm", ["--ko", "--no-hold", "--", "/bin/jsh", "--ko"])
+```
 
 `jsh>` 프롬프트에 다음 명령을 한 줄씩 입력해 보세요.
 
@@ -42,10 +46,13 @@ exit 0
 
 ## 명령 하나만 실행하기
 
-```text
-:run /bin/jsh -- -c "echo $1" demo "two words"
-:run /bin/jsh -- -n /examples/welcome.jihoop
-:run /bin/jsh -- /examples/arguments.jhp "two words" "" 42
+`jihoox>` 프롬프트에서 다음 식을 한 줄씩 입력하세요. 목록의 문자열 하나가
+인자 하나입니다. 공백이 들어 있는 문자열과 빈 문자열도 그대로 전달합니다.
+
+```jihoop
+jihoox.launch("/bin/jsh", ["-c", "echo $1", "demo", "two words"])
+jihoox.launch("/bin/jsh", ["-n", "/examples/welcome.jihoop"])
+jihoox.launch("/bin/jsh", ["/examples/arguments.jhp", "two words", "", "42"])
 ```
 
 `-c`에서 명령 문자열 바로 다음 인자가 `$0`입니다. `"$@"`를 단독으로 쓰면
