@@ -5,17 +5,16 @@
 ```text
 jsh [-l] [--private] [--no-config]
 jsh [-l] [-n] -c COMMAND [NAME [ARG ...]]
-jsh [-l] [-n] [--] FILE [ARG ...]
+jsh [-l] [-n] [--] FILE.jhp [ARG ...]
 jsh [-l] [-n] -
 jsh --plan COMMAND
 jsh --version
 jsh --help
 ```
 
-- `FILE`에는 `.jhp` 또는 `.jihoop` 파일 경로를 지정하세요. `.jihoop`은 Jihoop 0.30.0 이상에서 지원합니다.
 - 표준 입력과 표준 오류가 모두 터미널이면 `jsh`는 [편집기](editor.md)를 엽니다. `--private`는 디스크 기록을 끄고 `--no-config`는 [시작 파일](install.md)을 건너뜁니다.
 - `-l`, `--login` 또는 실행 이름의 첫 글자 `-`는 로그인 모드를 켭니다. `-lc COMMAND`는 `-l -c COMMAND`와 같습니다. `--no-config`, `-n`, `--plan`은 로그인 설정 실행도 건너뜁니다.
-- `-c`는 명령 문자열을 실행합니다. 다음 인자가 `$0`이고 이후 인자부터 `$1`에 들어갑니다. 시스템 코드는 `ctx.args`로, 효과를 검사하는 스크립트는 `getArgs()`로 인자를 받습니다. `--`로 옵션 처리를 끝냅니다.
+- `-c`는 명령 문자열을 실행합니다. 다음 인자가 `$0`이고 이후 인자부터 `$1`에 들어갑니다. 스크립트는 `ctx.args`로 인자를 받습니다. `--`로 옵션 처리를 끝냅니다.
 - `-`나 리다이렉트한 입력은 완성된 명령부터 차례로 실행합니다. 뒤에서 문법 오류가 나도 앞서 실행한 명령은 그대로 남습니다.
 - `-n`이나 `--check`는 입력 전체의 문법만 검사하고 확장이나 실행을 하지 않습니다. `--plan`은 [미리보기](pipelines.md)를 출력합니다. 문법이 맞다면 명령을 찾지 못하거나 확장 오류가 표시돼도 미리보기는 0으로 끝날 수 있습니다.
 - `-h`는 `--help`의 짧은 형태입니다. jsh 안에서 `help`를 실행하면 단축키를 볼 수 있습니다.
@@ -39,7 +38,7 @@ printf 'echo piped\n' | jsh
 | `set -o pipefail`, `set +o pipefail` | 파이프라인의 실패 전파 켜기와 끄기 |
 | `why` | 직전 포그라운드 파이프라인 설명 |
 | `jobs`, `fg`, `bg`, `wait` | [작업](jobs.md) 목록 확인, 재개 또는 대기 |
-| `source FILE [ARG ...]`, `. FILE` | Jihoop 설정 적용 |
+| `source FILE.jhp [ARG ...]`, `. FILE.jhp` | Jihoop 설정 적용 |
 | `true`, `:`, `false` | 각각 0, 0, 1 반환 |
 | `break`, `continue` | 반복문 종료 또는 다음 반복으로 이동 |
 | `return [N]`, `exit [N]` | 함수에서 복귀 또는 jsh 종료 |

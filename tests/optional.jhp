@@ -4,5 +4,3 @@ pub import "arm64.jhp" as arm64
 pub import "site.jhp" as site
 // Local Folio preview with Playwright and Chrome.
 pub import "browser.jhp" as browser
-// Scripts with explicit effects using Jihoop 0.30.0 or later.
-pub import "checked.jhp" as checked

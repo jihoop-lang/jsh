@@ -14,15 +14,10 @@ Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패�
 대화형 셸은 단독으로 실행할 수 있습니다. 스크립트와 시작 설정은
 Jihoop 코드로 작성합니다. `.jhp` 파일을 실행하거나 검사하려면 Jihoop 0.26.0 이상을
 `PATH`에 추가하거나 `JIHOOP`에 실행 파일의 절대 경로를 지정하세요.
-효과를 검사하는 `.jihoop` 스크립트와 설정에는 Jihoop 0.30.0 이상을 사용하세요.
-
-`/bin/jsh`가 있는 Jihoox 이미지에서 `jihoox>` 프롬프트에 `jihoox.jsh_ko()`를
-입력하세요. [콘솔이나 Jterm에서 Jsh를 열고](docs/ko/jihoox.md) 두 종류의
-Jihoop 프로그램을 모두 검사하고 실행할 수 있습니다.
 
 ## Jihoop으로 설치하기
 
-jsh를 설치하거나 빌드하려면 Git과 [Jihoop 0.30.0 이상](https://jihoop-lang.github.io/jihoop/#install)을
+jsh를 설치하거나 빌드하려면 Git과 [Jihoop 0.26.0 이상](https://jihoop-lang.github.io/jihoop/#install)을
 `PATH`에 추가하세요. 다음 명령은 로그인 셸을 유지하면서 새 세션을 엽니다.
 
 ```sh
@@ -101,7 +96,7 @@ jihoop build --offline
 위 세션은 기록을 메모리에만 보관하고 시작 파일을 건너뜁니다.
 평소에 사용할 설정은 [설치 안내](docs/ko/install.md)와 [설정 예제](examples/config.jhp)를 참고하세요.
 기존 POSIX, bash, zsh, fish 스크립트는 각 인터프리터로 실행하세요.
-새 [스크립트](docs/ko/scripts.md)는 Jihoop(`.jhp` 또는 `.jihoop`)으로 작성하세요.
+새 [스크립트](docs/ko/scripts.md)는 Jihoop(`.jhp`)로 작성하세요.
 
 ## 개발과 검증
 
@@ -120,10 +115,6 @@ jihoop ci --offline
 jihoop run --offline -- examples/greet.jhp Ada "Grace Hopper"
 jihoop build bench --offline -- --runs 61
 ```
-
-`out/jsh -n examples/records.jihoop`으로 [행 집계 예제](examples/records.jihoop)를
-검사한 뒤 `out/jsh examples/records.jihoop README.md`로 실행하세요.
-`jihoop test --offline checked`는 인자 전달, 파일 읽기와 설정 적용을 검사합니다.
 
 `jihoop test --list`에서 [선택 검사](tests/optional.jhp)를 포함한 전체 목록을
 확인하세요. `jihoop ci pages`는 [영어·한국어 문서](site/README.md)를 빌드하고

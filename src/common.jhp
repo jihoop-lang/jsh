@@ -4,7 +4,6 @@ pub import std.io *
 pub import libjihoop.platform *
 import libjihoop.target { MACOS }
 import tui as uni
-import "integer.jihoop" { decimalStep }
 
 pub import std.arena {
     append_string as add, int_string as decimal, append_int as number
@@ -22,14 +21,15 @@ pub fn dup(a: *Arena, s: *u8) -> *u8 { substring(a, s, length(s)) }
 
 pub fn natural(s: *u8) -> i64 {
     if s[0] == 0 { return -1 }
-    var n = 0u64
+    var n = 0
     var i = 0
     while s[i] != 0 {
-        n = decimalStep(n, s[i], false)
-        if n == 0xffffffffffffffffu64 { return -1 }
+        if !digit(s[i]) || n > 922337203685477580 ||
+            (n == 922337203685477580 && s[i] > '7') { return -1 }
+        n = n * 10 + s[i] as i64 - 48
         i += 1
     }
-    n as i64
+    n
 }
 
 pub fn space(c: u8) -> bool { c == ' ' || c == '\t' || c == '\r' || c == '\n' }

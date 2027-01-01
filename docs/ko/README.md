@@ -8,7 +8,6 @@ jsh는 [jihoop](https://jihoop-lang.github.io/jihoop/)으로 만든 Linux와 mac
 - [설치와 실행](install.md)에서 기본 셸을 바꾸지 않고 jsh를 열고 시작 파일을 설정합니다.
 - [편집기와 단축키](editor.md)에서 자동 완성, 명령 제안, 붙여넣기와 실행 취소를 익힙니다.
 - [파이프라인과 미리보기](pipelines.md)에서 덮어쓸 파일을 확인하고 실패한 명령을 찾습니다.
-- [Jihoox에서 Jsh 사용하기](jihoox.md)에서 게스트 콘솔이나 Jterm을 열고 Jihoop 스크립트를 실행합니다.
 
 ## 일상에서 쓰기
 

@@ -344,8 +344,6 @@ pub fn test_entry_paths(ctx: *Context) {
         write(ctx, "project/src/main-one.jhp", "")
         write(ctx, "project/src/main-two.jhp", "")
         write(ctx, "project/src/manual.txt", "")
-        write(ctx, "project/src/checked.jihoop", "")
-        write(ctx, "project/src/checked.jihoop.bak", "")
         write(ctx, "project/tool box/src/main app.jhp", "")
         run(ctx, ["ln", "-s", "project", "local"])
         run(ctx, ["ln", "-s", "src", "project/link"])
@@ -360,7 +358,6 @@ pub fn test_entry_paths(ctx: *Context) {
         cancel(s)
         execute(s, "alias pack='jihoop -C project tool install \"tool box\"'")
         for pair in [
-            ["jihoop -C project stage --entry src/ch", "--entry src/checked.jihoop "],
             ["jihoop stage --entry src/ma", "jihoop stage --entry src/main-shell.jhp "],
             ["jihoop -C project install . --entry src/main-t", "--entry src/main-two.jhp "],
             ["jihoop install ./local --entry src/main-t", "--entry src/main-two.jhp "],
@@ -456,13 +453,6 @@ pub fn test_jihoop(ctx: *Context) {
             ["jihoop -h scr", "jihoop -h script "],
             ["jihoop lea", "jihoop learn "],
             ["jihoop ch", "jihoop check "],
-            ["jihoop init --ch", "jihoop init --checked "],
-            ["jihoop check --ch", "jihoop check --checked "],
-            ["jihoop run --ch", "jihoop run --checked "],
-            ["jihoop eval --ce", "jihoop eval --certified "],
-            ["jihoop repl --checke", "jihoop repl --checked "],
-            ["jihoop build --ce", "jihoop build --certified "],
-            ["jihoop build --target ji", "jihoop build --target jihoox "],
             ["jihoop check --goal-a", "jihoop check --goal-at "],
             ["jihoop check --deny-trust nlin", "jihoop check --deny-trust nlinarith "],
             ["jihoop check --cubical-b", "jihoop check --cubical-budget "],

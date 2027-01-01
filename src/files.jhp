@@ -26,7 +26,8 @@ pub fn tool_bin(a: *Arena, prefix: *u8, home: *u8) -> *u8 {
 }
 
 pub fn is_script(path: *u8) -> bool {
-    has_suffix(path, ".jhp") || has_suffix(path, ".jihoop")
+    let n = length(path)
+    n >= 4 && equal(path + (n - 4), ".jhp")
 }
 
 // Empty PATH components search the current directory.

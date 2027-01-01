@@ -116,7 +116,7 @@ fn apply_settings(sh: *Shell, a: *Arena, data: *u8) -> i64 {
 }
 
 fn load_settings(sh: *Shell, startup: bool, n: i64, v: **u8) -> i64 {
-    if !files.is_script(v[0]) { return complain(v[0], "expected a Jihoop file (.jhp or .jihoop)") }
+    if !files.is_script(v[0]) { return complain(v[0], "expected a Jihoop file (.jhp)") }
     var pair = zeroed(Pipe)
     if os_pipe(&pair) < 0 { return complain("source", "cannot open pipe") }
     let input = pair.read_fd

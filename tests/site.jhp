@@ -26,7 +26,7 @@ pub fn test_syntax(ctx: *Context) {
     for file in files(ctx, "examples") {
         if file == "examples/jsh.jhp" {
             expect_command(ctx, [ctx.compiler, "check", "--offline", "--lib", file], 0, exact(""), exact(""))
-        } else if ends_with(file, ".jhp") || ends_with(file, ".jihoop") {
+        } else if ends_with(file, ".jhp") {
             expect_command(ctx, [exe, "--check", file], 0, exact(""), exact(""))
         }
     }

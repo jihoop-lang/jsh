@@ -32,5 +32,3 @@ pub import "scripts.jhp" as scripts
 pub import "login.jhp" as login
 // Interactive editing, history, job control and login.
 pub import "terminal.jhp" as terminal
-// Jihoox foreground shell, typed scripts and inherited VT.
-pub import "foreground.jhp" as foreground
