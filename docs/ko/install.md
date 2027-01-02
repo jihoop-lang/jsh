@@ -4,12 +4,12 @@ jsh 0.6.0은 Linux(x86-64, AArch64)와 macOS(Apple Silicon)에서 실행 파일 
 `ls`, `tr`, `git` 같은 외부 프로그램은 `PATH`에서 찾습니다.
 
 대화형 셸은 단독으로 실행할 수 있습니다. 스크립트와 시작 설정은
-Jihoop 코드로 작성합니다. `.jhp` 파일을 실행하거나 검사하려면 Jihoop 0.26.0 이상을
+Jihoop 코드로 작성합니다. `.jhp` 파일을 실행하거나 검사하려면 Jihoop main을
 `PATH`에 추가하거나 `JIHOOP`에 실행 파일의 절대 경로를 지정하세요.
 
 ## Jihoop으로 설치하기
 
-jsh를 설치하거나 빌드하려면 Git과 [Jihoop 0.26.0 이상](https://jihoop-lang.github.io/jihoop/#install)을
+jsh를 설치하거나 빌드하려면 Git과 [Jihoop main](https://github.com/jihoop-lang/jihoop/tree/main)을
 `PATH`에 추가하세요. 다음 명령은 로그인 셸을 유지하면서 새 세션을 엽니다.
 
 ```sh
@@ -72,7 +72,7 @@ install -m 755 ./jsh "$HOME/.local/bin/jsh"
 
 ## 소스에서 빌드하기
 
-고정된 TUI 소스를 한 번 받으면 이후 빌드는 오프라인에서 실행할 수 있습니다.
+TUI의 `main` 브랜치를 받으면 이후 빌드는 오프라인에서 실행할 수 있습니다.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git

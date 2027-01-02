@@ -5,11 +5,11 @@ External programs such as `ls`, `tr` and `git` come from your `PATH`.
 
 The interactive shell runs on its own. Scripts and startup
 settings are typed Jihoop programs. To run or check `.jhp` files, put
-Jihoop 0.26.0 or later on `PATH` or set `JIHOOP` to its absolute path.
+Jihoop main on `PATH` or set `JIHOOP` to its absolute path.
 
 ## Install with Jihoop
 
-Put Git and [Jihoop 0.26.0 or later](https://jihoop-lang.github.io/jihoop/#install)
+Put Git and [Jihoop main](https://github.com/jihoop-lang/jihoop/tree/main)
 on `PATH` to install or build jsh. The following commands open a new
 session without changing your login shell.
 
@@ -73,7 +73,7 @@ Use `jsh` by name if that directory is in `PATH`. To remove it, delete the execu
 
 ## Build from source
 
-Fetch the pinned TUI sources once. Further builds can run offline.
+Fetch TUI from `main`. Further builds can run offline.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git

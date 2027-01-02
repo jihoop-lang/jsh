@@ -82,7 +82,7 @@ Type `git commit ` including the space to see up to six suggestions below the li
 
 With `jihoop -C project run src/ma`, Tab looks in `project/src` and inserts a path such as `src/main.jhp`. Redirections like `>log` still use the shell's working directory. This also works through `alias jc='jihoop -C project'`. After `jihoop add demo path `, `jihoop update demo --local ` or `jihoop fetch --local demo `, Tab offers directories only.
 
-Jihoop 0.26.0 checks bounds and integer division at compile time by default.
+Jihoop main checks bounds and integer division at compile time by default.
 For WebAssembly, `--static-safety` also requires a stack bound.
 With `jihoop build -g` and `jihoop cc -g`, Linux executables and WASI
 modules include function names and source lines. Type

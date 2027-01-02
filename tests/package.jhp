@@ -4,7 +4,7 @@ import std.bytes { length }
 import tui
 import "../testing/shell.jhp" { binary }
 
-// Verify the input and Unicode behavior the editor relies on from its pinned tui.
+// Verify the input and Unicode behavior the editor relies on from tui.
 pub fn test_vendor() {
     var d = zeroed(tui.Decoder)
     var key = zeroed(tui.Key)

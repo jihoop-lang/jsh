@@ -7,10 +7,10 @@ language switch.
 
 ## Local build
 
-Use Git and [Jihoop 0.26.0 or later](https://jihoop-lang.github.io/jihoop/#install) on
+Use Git and [Jihoop main](https://github.com/jihoop-lang/jihoop/tree/main) on
 Linux or Apple Silicon macOS. Set `FOLIO_DIR` to a [Folio checkout](https://github.com/jihoop-lang/folio)
 with `folio verify`, or use a sibling named `folio`. The
-[workflow](../.github/workflows/pages.yml) records the exact revisions.
+[workflow](../.github/workflows/pages.yml) builds Jihoop and Folio from `main`.
 From the root of the Jsh checkout, run
 
 ```sh

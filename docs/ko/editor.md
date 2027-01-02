@@ -83,7 +83,7 @@
 
 `jihoop -C project run src/ma`에서 Tab을 누르면 `project/src` 안에서 파일을 찾아 `src/main.jhp`처럼 입력합니다. `>log` 같은 리다이렉션은 셸의 현재 디렉터리를 기준으로 완성합니다. `alias jc='jihoop -C project'`처럼 별칭을 써도 마찬가지입니다. `jihoop add demo path `, `jihoop update demo --local `, `jihoop fetch --local demo ` 뒤에서는 디렉터리만 제안합니다.
 
-Jihoop 0.26.0은 기본적으로 컴파일 시점에 인덱스 범위와 정수 나눗셈을 검사합니다.
+Jihoop main은 기본적으로 컴파일 시점에 인덱스 범위와 정수 나눗셈을 검사합니다.
 WebAssembly에서 `--static-safety`를 지정하면 스택 사용량의 상한도 증명해야 합니다.
 `jihoop build -g`와 `jihoop cc -g`는 리눅스 실행 파일과 WASI 모듈에 함수
 이름과 소스 줄 정보를 추가합니다. `jihoop build -g --target wa` 뒤에서

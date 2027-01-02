@@ -12,12 +12,12 @@ Enter를 누르기 전에 명령을 살펴보고, 파이프라인에서 실패�
 입력 편집, 명령 해석과 프로세스 실행을 jsh가 직접 처리합니다.
 
 대화형 셸은 단독으로 실행할 수 있습니다. 스크립트와 시작 설정은
-Jihoop 코드로 작성합니다. `.jhp` 파일을 실행하거나 검사하려면 Jihoop 0.26.0 이상을
+Jihoop 코드로 작성합니다. `.jhp` 파일을 실행하거나 검사하려면 Jihoop main을
 `PATH`에 추가하거나 `JIHOOP`에 실행 파일의 절대 경로를 지정하세요.
 
 ## Jihoop으로 설치하기
 
-jsh를 설치하거나 빌드하려면 Git과 [Jihoop 0.26.0 이상](https://jihoop-lang.github.io/jihoop/#install)을
+jsh를 설치하거나 빌드하려면 Git과 [Jihoop main](https://github.com/jihoop-lang/jihoop/tree/main)을
 `PATH`에 추가하세요. 다음 명령은 로그인 셸을 유지하면서 새 세션을 엽니다.
 
 ```sh
@@ -74,7 +74,7 @@ jsh -c 'false | true; why'
 ## 세션 시작하기
 
 Linux x86-64와 AArch64, Apple Silicon macOS에서 [단독 실행 파일](https://jihoop-lang.github.io/jsh/?lang=ko#install)을
-받을 수 있습니다. 직접 빌드하려면 고정된 TUI 의존성을 한 번 받은 다음 오프라인에서 빌드하세요.
+받을 수 있습니다. 직접 빌드하려면 TUI의 `main` 브랜치를 받은 다음 오프라인에서 빌드하세요.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git

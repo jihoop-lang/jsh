@@ -14,11 +14,11 @@ launcher are part of jsh. Shell input goes directly to the jsh evaluator.
 
 The interactive shell runs on its own. Scripts and startup
 settings are typed Jihoop programs. To run or check `.jhp` files, put
-Jihoop 0.26.0 or later on `PATH` or set `JIHOOP` to its absolute path.
+Jihoop main on `PATH` or set `JIHOOP` to its absolute path.
 
 ## Install with Jihoop
 
-Put Git and [Jihoop 0.26.0 or later](https://jihoop-lang.github.io/jihoop/#install)
+Put Git and [Jihoop main](https://github.com/jihoop-lang/jihoop/tree/main)
 on `PATH` to install or build jsh. The following commands open a new
 session without changing your login shell.
 
@@ -76,7 +76,7 @@ failure. [How previews and pipeline reports work](docs/pipelines.md).
 
 [Standalone downloads](https://jihoop-lang.github.io/jsh/#install) support
 Linux x86-64 and AArch64 and macOS on Apple Silicon. To build from source,
-fetch the pinned TUI dependency once before building offline.
+fetch TUI from `main` before building offline.
 
 ```sh
 git clone https://github.com/jihoop-lang/jsh.git
